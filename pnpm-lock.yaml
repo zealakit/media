@@ -191,6 +191,28 @@ importers:
         specifier: ^6.0.3
         version: 6.0.3
 
+  packages/audio: {}
+
+  packages/image: {}
+
+  packages/ui-core:
+    dependencies:
+      '@zealakit/ui-engine':
+        specifier: link:../../../../../starup-projects/ui-engine
+        version: link:../../../../../starup-projects/ui-engine
+    devDependencies:
+      '@zealakit/media-audio':
+        specifier: workspace:*
+        version: link:../audio
+      '@zealakit/media-image':
+        specifier: workspace:*
+        version: link:../image
+      '@zealakit/media-video':
+        specifier: workspace:*
+        version: link:../video
+
+  packages/video: {}
+
 packages:
 
   '@esbuild/aix-ppc64@0.25.12':
