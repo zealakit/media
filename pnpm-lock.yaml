@@ -191,6 +191,30 @@ importers:
         specifier: ^6.0.3
         version: 6.0.3
 
+  examples/browser-studio:
+    dependencies:
+      '@zealakit/media-audio-vanilla':
+        specifier: workspace:*
+        version: link:../../packages/audio-vanilla
+      '@zealakit/media-image-vanilla':
+        specifier: workspace:*
+        version: link:../../packages/image-vanilla
+      '@zealakit/media-video-vanilla':
+        specifier: workspace:*
+        version: link:../../packages/video-vanilla
+
+  examples/node-ai-pipeline:
+    dependencies:
+      '@zealakit/media-audio':
+        specifier: workspace:*
+        version: link:../../packages/audio
+      '@zealakit/media-image':
+        specifier: workspace:*
+        version: link:../../packages/image
+      '@zealakit/media-video':
+        specifier: workspace:*
+        version: link:../../packages/video
+
   packages/audio: {}
 
   packages/audio-react:
