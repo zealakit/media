@@ -1,0 +1,274 @@
+use media_common::error::MediaWasmError;
+use serde::Serialize;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioProbeMeta {
+    pub format: &'static str,
+    pub codec: &'static str,
+    pub duration_ms: f64,
+    pub sample_rate: u32,
+    pub channels: u16,
+    pub bit_depth: Option<u16>,
+    pub bitrate_bps: Option<u64>,
+    pub byte_length: usize,
+}
+
+pub fn probe_audio_bytes(data: &[u8]) -> Result<AudioProbeMeta, MediaWasmError> {
+    if data.len() < 12 {
+        return Err(MediaWasmError::empty_or_truncated(data.len()));
+    }
+    if &data[0..4] == b"RIFF" && &data[8..12] == b"WAVE" {
+        return probe_wav(data);
+    }
+    if &data[0..4] == b"OggS" {
+        return probe_ogg(data);
+    }
+    if &data[0..3] == b"ID3" || (data[0] == 0xFF && (data[1] & 0xE0) == 0xE0) {
+        return probe_mp3(data);
+    }
+    Err(MediaWasmError::invalid_audio("Unrecognized audio container."))
+}
+
+fn probe_wav(data: &[u8]) -> Result<AudioProbeMeta, MediaWasmError> {
+    let mut pos = 12usize;
+    let mut sample_rate = 0u32;
+    let mut channels = 0u16;
+    let mut bit_depth = 16u16;
+    let mut byte_rate = 0u32;
+    let mut data_len = 0u32;
+
+    while pos + 8 <= data.len() {
+        let id = &data[pos..pos + 4];
+        let sz = u32::from_le_bytes([data[pos + 4], data[pos + 5], data[pos + 6], data[pos + 7]]);
+        let payload_start = pos + 8;
+        let payload_end = payload_start.saturating_add(sz as usize).min(data.len());
+        let p = &data[payload_start..payload_end];
+        if id == b"fmt " && p.len() >= 16 {
+            channels = u16::from_le_bytes([p[2], p[3]]);
+            sample_rate = u32::from_le_bytes([p[4], p[5], p[6], p[7]]);
+            byte_rate = u32::from_le_bytes([p[8], p[9], p[10], p[11]]);
+            bit_depth = u16::from_le_bytes([p[14], p[15]]);
+        } else if id == b"data" {
+            data_len = sz;
+        }
+        pos = payload_start.saturating_add((sz as usize).saturating_add((sz as usize) & 1));
+    }
+
+    if !(8_000..=192_000).contains(&sample_rate) {
+        return Err(MediaWasmError::unsupported_sample_rate(sample_rate));
+    }
+    let bytes_per_sample = (u32::from(channels.max(1)) * u32::from(bit_depth.max(8))) / 8;
+    let total_frames = if bytes_per_sample > 0 {
+        f64::from(data_len) / f64::from(bytes_per_sample)
+    } else {
+        0.0
+    };
+    let duration_ms = (total_frames / f64::from(sample_rate)) * 1000.0;
+
+    Ok(AudioProbeMeta {
+        format: "wav",
+        codec: "pcm",
+        duration_ms,
+        sample_rate,
+        channels: channels.max(1),
+        bit_depth: Some(bit_depth),
+        bitrate_bps: Some(u64::from(byte_rate) * 8),
+        byte_length: data.len(),
+    })
+}
+
+fn probe_ogg(data: &[u8]) -> Result<AudioProbeMeta, MediaWasmError> {
+    // Parse OggS pages for OpusHead or Vorbis identification header and last granule_position
+    let mut sample_rate = 48_000u32;
+    let mut channels = 1u16;
+    let mut codec: &'static str = "vorbis";
+    let mut max_granule = 0u64;
+    let mut pos = 0usize;
+
+    while pos + 27 <= data.len() {
+        if &data[pos..pos + 4] != b"OggS" {
+            break;
+        }
+        let granule = u64::from_le_bytes([
+            data[pos + 6],
+            data[pos + 7],
+            data[pos + 8],
+            data[pos + 9],
+            data[pos + 10],
+            data[pos + 11],
+            data[pos + 12],
+            data[pos + 13],
+        ]);
+        if granule != u64::MAX {
+            max_granule = max_granule.max(granule);
+        }
+        let seg_count = usize::from(data[pos + 26]);
+        let seg_table_end = pos + 27 + seg_count;
+        if seg_table_end > data.len() {
+            break;
+        }
+        let body_len: usize = data[pos + 27..seg_table_end]
+            .iter()
+            .map(|&s| usize::from(s))
+            .sum();
+        let body_start = seg_table_end;
+        let body_end = body_start.saturating_add(body_len).min(data.len());
+        let body = &data[body_start..body_end];
+        if body.starts_with(b"OpusHead") && body.len() >= 16 {
+            codec = "opus";
+            channels = u16::from(body[9]).max(1);
+            sample_rate = 48_000;
+        } else if body.len() >= 16 && &body[1..7] == b"vorbis" && body[0] == 1 {
+            codec = "vorbis";
+            channels = u16::from(body[11]).max(1);
+            sample_rate = u32::from_le_bytes([body[12], body[13], body[14], body[15]]);
+        }
+        pos = body_end;
+    }
+
+    if !(8_000..=192_000).contains(&sample_rate) {
+        return Err(MediaWasmError::unsupported_sample_rate(sample_rate));
+    }
+    let duration_ms = (max_granule as f64 / f64::from(sample_rate)) * 1000.0;
+    Ok(AudioProbeMeta {
+        format: "ogg",
+        codec,
+        duration_ms,
+        sample_rate,
+        channels,
+        bit_depth: None,
+        bitrate_bps: if duration_ms > 0.0 {
+            Some(((data.len() as f64 * 8_000.0) / duration_ms) as u64)
+        } else {
+            None
+        },
+        byte_length: data.len(),
+    })
+}
+
+fn probe_mp3(data: &[u8]) -> Result<AudioProbeMeta, MediaWasmError> {
+    let mut pos = 0usize;
+    if data.len() >= 10 && &data[0..3] == b"ID3" {
+        let sz = ((usize::from(data[6] & 0x7F)) << 21)
+            | ((usize::from(data[7] & 0x7F)) << 14)
+            | ((usize::from(data[8] & 0x7F)) << 7)
+            | usize::from(data[9] & 0x7F);
+        pos = (10 + sz).min(data.len());
+    }
+
+    const BITRATES_V1_L3: [u32; 16] = [
+        0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0,
+    ];
+    const BITRATES_V2_L3: [u32; 16] = [
+        0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0,
+    ];
+    const SR_V1: [u32; 4] = [44_100, 48_000, 32_000, 0];
+    const SR_V2: [u32; 4] = [22_050, 24_000, 16_000, 0];
+    const SR_V25: [u32; 4] = [11_025, 12_000, 8_000, 0];
+
+    let mut total_duration_ms = 0.0f64;
+    let mut first_sr = 0u32;
+    let mut first_ch = 2u16;
+    let mut total_bitrate = 0u64;
+    let mut frames = 0u64;
+
+    while pos + 4 <= data.len() {
+        if data[pos] != 0xFF || (data[pos + 1] & 0xE0) != 0xE0 {
+            pos += 1;
+            continue;
+        }
+        let b1 = data[pos + 1];
+        let b2 = data[pos + 2];
+        let b3 = data[pos + 3];
+        let version_id = (b1 >> 3) & 0x03;
+        let layer = (b1 >> 1) & 0x03;
+        let br_idx = usize::from((b2 >> 4) & 0x0F);
+        let sr_idx = usize::from((b2 >> 2) & 0x03);
+        let padding = usize::from((b2 >> 1) & 0x01);
+        let ch_mode = (b3 >> 6) & 0x03;
+
+        if version_id == 1 || layer == 0 || br_idx == 0 || br_idx == 15 || sr_idx == 3 {
+            pos += 1;
+            continue;
+        }
+        let sr = match version_id {
+            3 => SR_V1[sr_idx],
+            2 => SR_V2[sr_idx],
+            0 => SR_V25[sr_idx],
+            _ => 0,
+        };
+        if sr == 0 {
+            pos += 1;
+            continue;
+        }
+        let kbps = if version_id == 3 {
+            BITRATES_V1_L3[br_idx]
+        } else {
+            BITRATES_V2_L3[br_idx]
+        };
+        let samples_per_frame = if version_id == 3 { 1152 } else { 576 };
+        let frame_len = ((samples_per_frame / 8) * (kbps as usize * 1000) / sr as usize) + padding;
+        if frame_len < 4 || pos + frame_len > data.len() {
+            break;
+        }
+
+        if first_sr == 0 {
+            first_sr = sr;
+            first_ch = if ch_mode == 3 { 1 } else { 2 };
+            // Check Xing / Info marker
+            let xing_off = if version_id == 3 {
+                if first_ch == 1 { 21 } else { 36 }
+            } else if first_ch == 1 {
+                13
+            } else {
+                21
+            };
+            if pos + xing_off + 12 <= data.len() {
+                let marker = &data[pos + xing_off..pos + xing_off + 4];
+                if marker == b"Xing" || marker == b"Info" {
+                    let flags = u32::from_be_bytes([
+                        data[pos + xing_off + 4],
+                        data[pos + xing_off + 5],
+                        data[pos + xing_off + 6],
+                        data[pos + xing_off + 7],
+                    ]);
+                    if (flags & 0x01) != 0 {
+                        let fc = u32::from_be_bytes([
+                            data[pos + xing_off + 8],
+                            data[pos + xing_off + 9],
+                            data[pos + xing_off + 10],
+                            data[pos + xing_off + 11],
+                        ]);
+                        total_duration_ms =
+                            (f64::from(fc) * f64::from(samples_per_frame as u32) / f64::from(sr))
+                                * 1000.0;
+                        frames = u64::from(fc);
+                        total_bitrate = u64::from(kbps) * 1000 * frames;
+                        break;
+                    }
+                }
+            }
+        }
+
+        total_duration_ms += (f64::from(samples_per_frame as u32) / f64::from(sr)) * 1000.0;
+        total_bitrate += u64::from(kbps) * 1000;
+        frames += 1;
+        pos += frame_len;
+    }
+
+    if frames == 0 || first_sr == 0 {
+        return Err(MediaWasmError::invalid_audio("No valid MPEG audio frames found."));
+    }
+
+    Ok(AudioProbeMeta {
+        format: "mp3",
+        codec: "mp3",
+        duration_ms: total_duration_ms,
+        sample_rate: first_sr,
+        channels: first_ch,
+        bit_depth: None,
+        bitrate_bps: Some(total_bitrate / frames),
+        byte_length: data.len(),
+    })
+}
