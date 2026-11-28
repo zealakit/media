@@ -1,0 +1,146 @@
+import { MediaError } from "../types.js";
+import type { ImageTransformOptions, MediaSafetyLimits } from "../types.js";
+import {
+  initImageWasm,
+  runDecodeRgbaWasm,
+  runProbeWasm,
+  runTransformWasm,
+} from "../wasm-bridge.js";
+
+export type ImageWorkerRequest =
+  | {
+      readonly type: "probe";
+      readonly jobId: number;
+      readonly bytes: Uint8Array;
+      readonly limits?: MediaSafetyLimits | undefined;
+    }
+  | {
+      readonly type: "transform";
+      readonly jobId: number;
+      readonly bytes: Uint8Array;
+      readonly overlayBytes: Uint8Array;
+      readonly options: ImageTransformOptions;
+    }
+  | {
+      readonly type: "decodeRgba";
+      readonly jobId: number;
+      readonly bytes: Uint8Array;
+      readonly options?:
+        | {
+            readonly maxLongEdge?: number | undefined;
+            readonly autoOrient?: boolean | undefined;
+            readonly limits?: MediaSafetyLimits | undefined;
+          }
+        | undefined;
+    }
+  | {
+      readonly type: "init";
+      readonly jobId: number;
+      readonly coreBytes?: Uint8Array | undefined;
+      readonly avifBytes?: Uint8Array | undefined;
+    }
+  | {
+      readonly type: "cancel";
+      readonly jobId: number;
+    };
+
+export type ImageWorkerResponse =
+  | {
+      readonly type: "result";
+      readonly jobId: number;
+      readonly data: unknown;
+      readonly transfer: readonly ArrayBuffer[];
+    }
+  | {
+      readonly type: "error";
+      readonly jobId: number;
+      readonly error: {
+        readonly code: MediaError["code"];
+        readonly domain: MediaError["domain"];
+        readonly message: string;
+        readonly recoverable: boolean;
+        readonly details: MediaError["details"];
+      };
+    };
+
+const cancelledJobs = new Set<number>();
+
+export async function handleImageWorkerRequest(
+  req: ImageWorkerRequest,
+): Promise<ImageWorkerResponse | null> {
+  if (req.type === "cancel") {
+    cancelledJobs.add(req.jobId);
+    return null;
+  }
+  if (cancelledJobs.has(req.jobId)) {
+    cancelledJobs.delete(req.jobId);
+    return {
+      type: "error",
+      jobId: req.jobId,
+      error: {
+        code: "MD1005_ABORTED",
+        domain: "runtime",
+        message: "Image job aborted.",
+        recoverable: true,
+        details: {},
+      },
+    };
+  }
+  try {
+    if (req.type === "init") {
+      await initImageWasm(req.coreBytes, req.avifBytes);
+      return { type: "result", jobId: req.jobId, data: true, transfer: [] };
+    }
+    if (req.type === "probe") {
+      const data = await runProbeWasm(req.bytes, req.limits);
+      return { type: "result", jobId: req.jobId, data, transfer: [] };
+    }
+    if (req.type === "transform") {
+      const result = await runTransformWasm(
+        req.bytes,
+        req.overlayBytes,
+        req.options,
+      );
+      const transfer =
+        result.data.byteOffset === 0 &&
+        result.data.byteLength === result.data.buffer.byteLength &&
+        result.data.buffer instanceof ArrayBuffer
+          ? [result.data.buffer]
+          : [];
+      return { type: "result", jobId: req.jobId, data: result, transfer };
+    }
+    const rgbaRes = await runDecodeRgbaWasm(req.bytes, req.options);
+    const transfer =
+      rgbaRes.rgba.byteOffset === 0 &&
+      rgbaRes.rgba.byteLength === rgbaRes.rgba.buffer.byteLength &&
+      rgbaRes.rgba.buffer instanceof ArrayBuffer
+        ? [rgbaRes.rgba.buffer]
+        : [];
+    return { type: "result", jobId: req.jobId, data: rgbaRes, transfer };
+  } catch (err) {
+    if (err instanceof MediaError) {
+      return {
+        type: "error",
+        jobId: req.jobId,
+        error: {
+          code: err.code,
+          domain: err.domain,
+          message: err.message,
+          recoverable: err.recoverable,
+          details: err.details,
+        },
+      };
+    }
+    return {
+      type: "error",
+      jobId: req.jobId,
+      error: {
+        code: "MD1004_WASM_TRAP",
+        domain: "runtime",
+        message: err instanceof Error ? err.message : String(err),
+        recoverable: false,
+        details: {},
+      },
+    };
+  }
+}

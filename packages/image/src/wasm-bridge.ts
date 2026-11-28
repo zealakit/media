@@ -1,0 +1,392 @@
+import { MediaError } from "./types.js";
+import type {
+  ImageProbeResult,
+  ImageTransformOptions,
+  ImageTransformResult,
+  MediaInput,
+  MediaSafetyLimits,
+  RawRgbaResult,
+  WasmSource,
+} from "./types.js";
+
+type WasmImageExports = {
+  readonly memory: WebAssembly.Memory;
+  readonly alloc_bytes: (len: number) => number;
+  readonly dealloc_bytes: (ptr: number, len: number) => void;
+  readonly result_header_ptr: () => number;
+  readonly img_probe: (
+    ptr: number,
+    len: number,
+    optsPtr: number,
+    optsLen: number,
+  ) => number;
+  readonly img_transform: (
+    ptr: number,
+    len: number,
+    overlayPtr: number,
+    overlayLen: number,
+    optsPtr: number,
+    optsLen: number,
+  ) => number;
+  readonly img_decode_rgba: (
+    ptr: number,
+    len: number,
+    optsPtr: number,
+    optsLen: number,
+  ) => number;
+};
+
+type WasmAvifExports = {
+  readonly memory: WebAssembly.Memory;
+  readonly alloc_bytes: (len: number) => number;
+  readonly dealloc_bytes: (ptr: number, len: number) => void;
+  readonly result_header_ptr: () => number;
+  readonly avif_encode_rgba: (
+    rgbaPtr: number,
+    rgbaLen: number,
+    width: number,
+    height: number,
+    quality: number,
+    lossless: number,
+  ) => number;
+};
+
+const TEXT_ENCODER = new TextEncoder();
+const TEXT_DECODER = new TextDecoder();
+
+let coreSourceOverride: WasmSource | undefined;
+let avifSourceOverride: WasmSource | undefined;
+let coreInstancePromise: Promise<WasmImageExports> | null = null;
+let avifInstancePromise: Promise<WasmAvifExports> | null = null;
+
+async function loadWasmBytes(url: URL): Promise<Uint8Array> {
+  if (url.protocol === "file:") {
+    const fs = await import("node:fs/promises");
+    const buf = await fs.readFile(url);
+    return buf.subarray(0, buf.byteLength);
+  }
+  const resp = await fetch(url);
+  if (!resp.ok) {
+    throw new MediaError(
+      "MD1007_WASM_INIT_FAILED",
+      "runtime",
+      `Failed to fetch Wasm binary (${resp.status})`,
+      false,
+    );
+  }
+  return new Uint8Array(await resp.arrayBuffer());
+}
+
+async function instantiateFromSource<T extends WebAssembly.Exports>(
+  source: WasmSource | undefined,
+  defaultRelPath: string,
+): Promise<T> {
+  try {
+    const resolved = source ?? new URL(defaultRelPath, import.meta.url);
+    if (resolved instanceof WebAssembly.Module) {
+      const inst = await WebAssembly.instantiate(resolved, {});
+      return inst.exports as T;
+    }
+    if (typeof resolved === "string" || resolved instanceof URL) {
+      const url =
+        typeof resolved === "string"
+          ? new URL(resolved, import.meta.url)
+          : resolved;
+      const bytes = await loadWasmBytes(url);
+      const copy = new Uint8Array(bytes.byteLength);
+      copy.set(bytes.subarray(0, bytes.byteLength));
+      const { instance } = await WebAssembly.instantiate(copy.buffer, {});
+      return instance.exports as T;
+    }
+    const { instance } = await WebAssembly.instantiate(resolved, {});
+    return instance.exports as T;
+  } catch (err) {
+    if (err instanceof MediaError) throw err;
+    throw new MediaError(
+      "MD1007_WASM_INIT_FAILED",
+      "runtime",
+      `Wasm initialization failed: ${err instanceof Error ? err.message : String(err)}`,
+      false,
+    );
+  }
+}
+
+export async function initImageWasm(
+  core?: WasmSource,
+  avifEncoder?: WasmSource,
+): Promise<void> {
+  if (core !== undefined) {
+    coreSourceOverride = core;
+    coreInstancePromise = null;
+  }
+  if (avifEncoder !== undefined) {
+    avifSourceOverride = avifEncoder;
+    avifInstancePromise = null;
+  }
+  await getCoreInstance();
+}
+
+async function getCoreInstance(): Promise<WasmImageExports> {
+  if (coreInstancePromise === null) {
+    coreInstancePromise = instantiateFromSource<WasmImageExports>(
+      coreSourceOverride,
+      "../wasm/media_image_wasm.wasm",
+    );
+  }
+  return coreInstancePromise;
+}
+
+async function getAvifInstance(): Promise<WasmAvifExports> {
+  if (avifInstancePromise === null) {
+    avifInstancePromise = instantiateFromSource<WasmAvifExports>(
+      avifSourceOverride,
+      "../wasm/media_image_avif_wasm.wasm",
+    );
+  }
+  return avifInstancePromise;
+}
+
+function writeToWasm(
+  exports: {
+    readonly memory: WebAssembly.Memory;
+    readonly alloc_bytes: (len: number) => number;
+  },
+  view: Uint8Array,
+): number {
+  const ptr = exports.alloc_bytes(view.byteLength);
+  if (view.byteLength > 0) {
+    new Uint8Array(exports.memory.buffer, ptr, view.byteLength).set(
+      view.subarray(0, view.byteLength),
+    );
+  }
+  return ptr;
+}
+
+function readResult(exports: {
+  readonly memory: WebAssembly.Memory;
+  readonly result_header_ptr: () => number;
+}): {
+  readonly status: number;
+  readonly outBytes: Uint8Array;
+  readonly metaText: string;
+} {
+  const hdrPtr = exports.result_header_ptr();
+  const hdr = new Uint32Array(exports.memory.buffer, hdrPtr, 5);
+  const status = hdr[0] ?? 1;
+  const outPtr = hdr[1] ?? 0;
+  const outLen = hdr[2] ?? 0;
+  const metaPtr = hdr[3] ?? 0;
+  const metaLen = hdr[4] ?? 0;
+  const outBytes =
+    outLen > 0
+      ? new Uint8Array(exports.memory.buffer, outPtr, outLen).slice()
+      : new Uint8Array(0);
+  const metaText =
+    metaLen > 0
+      ? TEXT_DECODER.decode(
+          new Uint8Array(exports.memory.buffer, metaPtr, metaLen),
+        )
+      : "{}";
+  return { status, outBytes, metaText };
+}
+
+function throwFromWasmMeta(metaText: string): never {
+  const parsed = JSON.parse(metaText) as {
+    readonly code?: MediaError["code"] | undefined;
+    readonly domain?: MediaError["domain"] | undefined;
+    readonly recoverable?: boolean | undefined;
+    readonly message?: string | undefined;
+    readonly details?: MediaError["details"] | undefined;
+  };
+  throw new MediaError(
+    parsed.code ?? "MD1004_WASM_TRAP",
+    parsed.domain ?? "image",
+    parsed.message ?? "Wasm image operation failed.",
+    parsed.recoverable ?? false,
+    parsed.details ?? {},
+  );
+}
+
+export async function normalizeMediaInput(
+  input: MediaInput,
+): Promise<Uint8Array> {
+  if (input instanceof Uint8Array) {
+    return input.subarray(0, input.byteLength);
+  }
+  if (input instanceof ArrayBuffer) {
+    return new Uint8Array(input);
+  }
+  return new Uint8Array(await input.arrayBuffer());
+}
+
+export async function runProbeWasm(
+  bytes: Uint8Array,
+  limits?: MediaSafetyLimits,
+): Promise<ImageProbeResult> {
+  const core = await getCoreInstance();
+  const optsBytes = TEXT_ENCODER.encode(JSON.stringify(limits ?? {}));
+  const inPtr = writeToWasm(core, bytes);
+  const optsPtr = writeToWasm(core, optsBytes);
+  try {
+    const status = core.img_probe(
+      inPtr,
+      bytes.byteLength,
+      optsPtr,
+      optsBytes.byteLength,
+    );
+    const res = readResult(core);
+    if (status !== 0 || res.status !== 0) {
+      throwFromWasmMeta(res.metaText);
+    }
+    return JSON.parse(res.metaText) as ImageProbeResult;
+  } finally {
+    core.dealloc_bytes(inPtr, bytes.byteLength);
+    core.dealloc_bytes(optsPtr, optsBytes.byteLength);
+  }
+}
+
+export async function runTransformWasm(
+  bytes: Uint8Array,
+  overlayBytes: Uint8Array,
+  options: ImageTransformOptions,
+): Promise<ImageTransformResult> {
+  const core = await getCoreInstance();
+  const wasmOpts = {
+    autoOrient: options.autoOrient,
+    crop: options.crop,
+    resize: options.resize,
+    rotate: options.rotate,
+    flipHorizontal: options.flipHorizontal,
+    flipVertical: options.flipVertical,
+    background: options.background,
+    watermark: options.watermark
+      ? {
+          anchor: options.watermark.anchor,
+          x: options.watermark.x,
+          y: options.watermark.y,
+          unit: options.watermark.unit,
+          scale: options.watermark.scale,
+          opacity: options.watermark.opacity,
+          marginPx: options.watermark.marginPx,
+        }
+      : undefined,
+    format: options.format,
+    quality: options.quality,
+    lossless: options.lossless,
+    stripAll: options.metadata?.stripAll,
+    preserveIcc: options.metadata?.preserveIcc,
+    limits: options.limits,
+  };
+  const optsBytes = TEXT_ENCODER.encode(JSON.stringify(wasmOpts));
+  const inPtr = writeToWasm(core, bytes);
+  const ovPtr = writeToWasm(core, overlayBytes);
+  const optsPtr = writeToWasm(core, optsBytes);
+  let outData: Uint8Array;
+  let meta: {
+    readonly format: ImageTransformResult["format"];
+    readonly mimeType?: string | undefined;
+    readonly width: number;
+    readonly height: number;
+    readonly needsAvifEncode?: boolean | undefined;
+  };
+  try {
+    const status = core.img_transform(
+      inPtr,
+      bytes.byteLength,
+      ovPtr,
+      overlayBytes.byteLength,
+      optsPtr,
+      optsBytes.byteLength,
+    );
+    const res = readResult(core);
+    if (status !== 0 || res.status !== 0) {
+      throwFromWasmMeta(res.metaText);
+    }
+    outData = res.outBytes;
+    meta = JSON.parse(res.metaText) as typeof meta;
+  } finally {
+    core.dealloc_bytes(inPtr, bytes.byteLength);
+    core.dealloc_bytes(ovPtr, overlayBytes.byteLength);
+    core.dealloc_bytes(optsPtr, optsBytes.byteLength);
+  }
+
+  if (meta.needsAvifEncode === true) {
+    const avif = await getAvifInstance();
+    const rgbaLen = outData.byteLength;
+    const rgbaPtr = writeToWasm(avif, outData);
+    try {
+      const avifStatus = avif.avif_encode_rgba(
+        rgbaPtr,
+        rgbaLen,
+        meta.width,
+        meta.height,
+        options.quality ?? 75,
+        options.lossless ? 1 : 0,
+      );
+      const avifRes = readResult(avif);
+      if (avifStatus !== 0 || avifRes.status !== 0) {
+        throwFromWasmMeta(avifRes.metaText);
+      }
+      outData = avifRes.outBytes;
+    } finally {
+      avif.dealloc_bytes(rgbaPtr, rgbaLen);
+    }
+  }
+
+  const origLen = bytes.byteLength;
+  const outLen = outData.byteLength;
+  const savingsRatio =
+    origLen > 0 ? Number(((origLen - outLen) / origLen).toFixed(4)) : 0;
+
+  return {
+    data: outData,
+    format: meta.format,
+    mimeType:
+      meta.mimeType ??
+      (meta.format === "avif" ? "image/avif" : `image/${meta.format}`),
+    width: meta.width,
+    height: meta.height,
+    byteLength: outLen,
+    originalByteLength: origLen,
+    savingsRatio,
+  };
+}
+
+export async function runDecodeRgbaWasm(
+  bytes: Uint8Array,
+  options?: {
+    readonly maxLongEdge?: number | undefined;
+    readonly autoOrient?: boolean | undefined;
+    readonly limits?: MediaSafetyLimits | undefined;
+  },
+): Promise<RawRgbaResult> {
+  const core = await getCoreInstance();
+  const optsBytes = TEXT_ENCODER.encode(JSON.stringify(options ?? {}));
+  const inPtr = writeToWasm(core, bytes);
+  const optsPtr = writeToWasm(core, optsBytes);
+  try {
+    const status = core.img_decode_rgba(
+      inPtr,
+      bytes.byteLength,
+      optsPtr,
+      optsBytes.byteLength,
+    );
+    const res = readResult(core);
+    if (status !== 0 || res.status !== 0) {
+      throwFromWasmMeta(res.metaText);
+    }
+    const meta = JSON.parse(res.metaText) as {
+      readonly width: number;
+      readonly height: number;
+    };
+    const rgba = new Uint8ClampedArray(
+      res.outBytes.buffer,
+      res.outBytes.byteOffset,
+      res.outBytes.byteLength,
+    );
+    return { rgba, width: meta.width, height: meta.height };
+  } finally {
+    core.dealloc_bytes(inPtr, bytes.byteLength);
+    core.dealloc_bytes(optsPtr, optsBytes.byteLength);
+  }
+}

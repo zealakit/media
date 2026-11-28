@@ -1,0 +1,428 @@
+import { tryBrowserHeicToPng } from "./heic-fallback.js";
+import { MediaError } from "./types.js";
+import type {
+  CropRect,
+  ImageFormat,
+  ImageProbeResult,
+  ImageTransformOptions,
+  ImageTransformResult,
+  MediaCallOptions,
+  MediaInput,
+  OptimizeForAiOptions,
+  OptimizeForAiResult,
+  RawRgbaResult,
+  ResizeOptions,
+  WatermarkOptions,
+} from "./types.js";
+import { initImageWasm, normalizeMediaInput } from "./wasm-bridge.js";
+import {
+  configureImageRuntime,
+  dispatchImageJob,
+  disposeImageWorkers,
+} from "./worker-pool.js";
+
+export { initImageWasm, configureImageRuntime, disposeImageWorkers };
+
+function toTransferableBytes(
+  view: Uint8Array,
+  transferInput: boolean,
+): { readonly bytes: Uint8Array; readonly transfer: readonly Transferable[] } {
+  if (
+    transferInput &&
+    view.byteOffset === 0 &&
+    view.byteLength === view.buffer.byteLength &&
+    view.buffer instanceof ArrayBuffer
+  ) {
+    return { bytes: view, transfer: [view.buffer] };
+  }
+  const copy = view.subarray(0, view.byteLength);
+  if (transferInput) {
+    const owned = new Uint8Array(copy.byteLength);
+    owned.set(copy);
+    return { bytes: owned, transfer: [owned.buffer] };
+  }
+  return { bytes: copy, transfer: [] };
+}
+
+export async function probeImage(
+  input: MediaInput,
+  options?: MediaCallOptions,
+): Promise<ImageProbeResult> {
+  const raw = await normalizeMediaInput(input);
+  const { bytes, transfer } = toTransferableBytes(
+    raw,
+    options?.transferInput ?? false,
+  );
+  return dispatchImageJob<ImageProbeResult>(
+    (jobId) => ({
+      type: "probe",
+      jobId,
+      bytes,
+      limits: options?.limits,
+    }),
+    {
+      worker: options?.worker,
+      signal: options?.signal,
+      transfer,
+    },
+  );
+}
+
+export async function transformImage(
+  input: MediaInput,
+  options: ImageTransformOptions,
+): Promise<ImageTransformResult> {
+  let raw = await normalizeMediaInput(input);
+  const overlayRaw = options.watermark
+    ? await normalizeMediaInput(options.watermark.overlay)
+    : new Uint8Array(0);
+
+  const runOnce = async (
+    sourceBytes: Uint8Array,
+  ): Promise<ImageTransformResult> => {
+    const { bytes, transfer } = toTransferableBytes(
+      sourceBytes,
+      options.transferInput ?? false,
+    );
+    const { bytes: ovBytes, transfer: ovTransfer } = toTransferableBytes(
+      overlayRaw,
+      false,
+    );
+    const serializableOpts: ImageTransformOptions = {
+      autoOrient: options.autoOrient,
+      crop: options.crop,
+      resize: options.resize,
+      rotate: options.rotate,
+      flipHorizontal: options.flipHorizontal,
+      flipVertical: options.flipVertical,
+      background: options.background,
+      watermark: options.watermark
+        ? {
+            overlay: new Uint8Array(0),
+            anchor: options.watermark.anchor,
+            x: options.watermark.x,
+            y: options.watermark.y,
+            unit: options.watermark.unit,
+            scale: options.watermark.scale,
+            opacity: options.watermark.opacity,
+            marginPx: options.watermark.marginPx,
+          }
+        : undefined,
+      format: options.format,
+      quality: options.quality,
+      lossless: options.lossless,
+      metadata: options.metadata,
+      limits: options.limits,
+    };
+    return dispatchImageJob<ImageTransformResult>(
+      (jobId) => ({
+        type: "transform",
+        jobId,
+        bytes,
+        overlayBytes: ovBytes,
+        options: serializableOpts,
+      }),
+      {
+        worker: options.worker,
+        signal: options.signal,
+        transfer: [...transfer, ...ovTransfer],
+      },
+    );
+  };
+
+  try {
+    return await runOnce(raw);
+  } catch (err) {
+    if (
+      err instanceof MediaError &&
+      err.code === "MD2003_HEIC_UNSUPPORTED" &&
+      options.allowBrowserDecodeFallback === true
+    ) {
+      raw = await tryBrowserHeicToPng(raw);
+      return await runOnce(raw);
+    }
+    throw err;
+  }
+}
+
+export async function resizeImage(
+  input: MediaInput,
+  options: ResizeOptions &
+    MediaCallOptions & {
+      readonly format?: ImageFormat | undefined;
+      readonly quality?: number | undefined;
+    },
+): Promise<ImageTransformResult> {
+  return transformImage(input, {
+    resize: {
+      width: options.width,
+      height: options.height,
+      fit: options.fit,
+      filter: options.filter,
+      withoutEnlargement: options.withoutEnlargement,
+    },
+    format: options.format,
+    quality: options.quality,
+    signal: options.signal,
+    worker: options.worker,
+    transferInput: options.transferInput,
+    limits: options.limits,
+  });
+}
+
+export async function cropImage(
+  input: MediaInput,
+  crop: CropRect,
+  options?: MediaCallOptions & {
+    readonly format?: ImageFormat | undefined;
+    readonly quality?: number | undefined;
+  },
+): Promise<ImageTransformResult> {
+  return transformImage(input, {
+    crop,
+    format: options?.format,
+    quality: options?.quality,
+    signal: options?.signal,
+    worker: options?.worker,
+    transferInput: options?.transferInput,
+    limits: options?.limits,
+  });
+}
+
+export async function rotateImage(
+  input: MediaInput,
+  degrees: number,
+  options?: MediaCallOptions & {
+    readonly format?: ImageFormat | undefined;
+    readonly quality?: number | undefined;
+  },
+): Promise<ImageTransformResult> {
+  return transformImage(input, {
+    rotate: degrees,
+    format: options?.format,
+    quality: options?.quality,
+    signal: options?.signal,
+    worker: options?.worker,
+    transferInput: options?.transferInput,
+    limits: options?.limits,
+  });
+}
+
+export async function flipImage(
+  input: MediaInput,
+  direction: {
+    readonly horizontal?: boolean | undefined;
+    readonly vertical?: boolean | undefined;
+  },
+  options?: MediaCallOptions & {
+    readonly format?: ImageFormat | undefined;
+    readonly quality?: number | undefined;
+  },
+): Promise<ImageTransformResult> {
+  return transformImage(input, {
+    flipHorizontal: direction.horizontal,
+    flipVertical: direction.vertical,
+    format: options?.format,
+    quality: options?.quality,
+    signal: options?.signal,
+    worker: options?.worker,
+    transferInput: options?.transferInput,
+    limits: options?.limits,
+  });
+}
+
+export async function convertImage(
+  input: MediaInput,
+  format: ImageFormat,
+  options?: MediaCallOptions & {
+    readonly quality?: number | undefined;
+    readonly lossless?: boolean | undefined;
+  },
+): Promise<ImageTransformResult> {
+  return transformImage(input, {
+    format,
+    quality: options?.quality,
+    lossless: options?.lossless,
+    signal: options?.signal,
+    worker: options?.worker,
+    transferInput: options?.transferInput,
+    limits: options?.limits,
+  });
+}
+
+export async function compressImage(
+  input: MediaInput,
+  options?: MediaCallOptions & {
+    readonly format?: ImageFormat | undefined;
+    readonly quality?: number | undefined;
+  },
+): Promise<ImageTransformResult> {
+  return transformImage(input, {
+    format: options?.format,
+    quality: options?.quality ?? 78,
+    signal: options?.signal,
+    worker: options?.worker,
+    transferInput: options?.transferInput,
+    limits: options?.limits,
+  });
+}
+
+export async function stripImageMetadata(
+  input: MediaInput,
+  options?: MediaCallOptions & {
+    readonly preserveIcc?: boolean | undefined;
+    readonly format?: ImageFormat | undefined;
+  },
+): Promise<ImageTransformResult> {
+  return transformImage(input, {
+    format: options?.format,
+    metadata: {
+      stripAll: true,
+      preserveIcc: options?.preserveIcc ?? true,
+    },
+    signal: options?.signal,
+    worker: options?.worker,
+    transferInput: options?.transferInput,
+    limits: options?.limits,
+  });
+}
+
+export async function compositeWatermark(
+  input: MediaInput,
+  watermark: WatermarkOptions,
+  options?: MediaCallOptions & {
+    readonly format?: ImageFormat | undefined;
+    readonly quality?: number | undefined;
+  },
+): Promise<ImageTransformResult> {
+  return transformImage(input, {
+    watermark,
+    format: options?.format,
+    quality: options?.quality,
+    signal: options?.signal,
+    worker: options?.worker,
+    transferInput: options?.transferInput,
+    limits: options?.limits,
+  });
+}
+
+export async function optimizeImageForAi(
+  input: MediaInput,
+  options?: OptimizeForAiOptions,
+): Promise<OptimizeForAiResult> {
+  const preset = options?.preset ?? "vision-high";
+  const presetDefaults =
+    preset === "vision-low"
+      ? { maxLongEdge: 512, maxBytes: 65_536 }
+      : preset === "ocr-document"
+        ? { maxLongEdge: 2560, maxBytes: 1_048_576 }
+        : { maxLongEdge: 2048, maxBytes: 524_288 };
+
+  const targetMaxBytes = options?.maxBytes ?? presetDefaults.maxBytes;
+  const minQuality = Math.max(1, Math.min(92, options?.minQuality ?? 45));
+  const formats = options?.preferredFormats ?? ["webp", "jpeg"];
+  const raw = await normalizeMediaInput(input);
+  const probe = await probeImage(raw, {
+    signal: options?.signal,
+    worker: options?.worker,
+    limits: options?.limits,
+  });
+
+  let longEdge = Math.min(
+    Math.max(probe.displayWidth, probe.displayHeight),
+    options?.maxLongEdge ?? presetDefaults.maxLongEdge,
+  );
+  const align = options?.alignMultiple ?? 1;
+  if (align > 1) {
+    longEdge = Math.max(align, Math.floor(longEdge / align) * align);
+  }
+
+  let scaleFactor = 1.0;
+  for (let pass = 0; pass < 4; pass += 1) {
+    const passEdge = Math.max(
+      16,
+      align > 1
+        ? Math.floor((longEdge * scaleFactor) / align) * align
+        : Math.round(longEdge * scaleFactor),
+    );
+    for (const fmt of formats) {
+      let lo = minQuality;
+      let hi = 92;
+      let best: {
+        readonly res: ImageTransformResult;
+        readonly q: number;
+      } | null = null;
+      while (lo <= hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        const res = await transformImage(raw, {
+          resize: {
+            width: passEdge,
+            height: passEdge,
+            fit: "inside",
+            withoutEnlargement: true,
+          },
+          format: fmt,
+          quality: mid,
+          metadata: { stripAll: true, preserveIcc: false },
+          signal: options?.signal,
+          worker: options?.worker,
+          limits: options?.limits,
+        });
+        if (res.byteLength <= targetMaxBytes) {
+          best = { res, q: mid };
+          lo = mid + 1;
+        } else {
+          hi = mid - 1;
+        }
+      }
+      if (best) {
+        return {
+          ...best.res,
+          metadataStripped: true,
+          scaleApplied: scaleFactor,
+          qualityUsed: best.q,
+        };
+      }
+    }
+    scaleFactor *= 0.85;
+  }
+
+  throw new MediaError(
+    "MD2006_TARGET_SIZE_UNREACHABLE",
+    "image",
+    `Unable to optimize image under ${targetMaxBytes} bytes.`,
+    true,
+    { maxBytes: targetMaxBytes },
+  );
+}
+
+export async function decodeImageToRgba(
+  input: MediaInput,
+  options?: MediaCallOptions & {
+    readonly maxLongEdge?: number | undefined;
+    readonly autoOrient?: boolean | undefined;
+  },
+): Promise<RawRgbaResult> {
+  const raw = await normalizeMediaInput(input);
+  const { bytes, transfer } = toTransferableBytes(
+    raw,
+    options?.transferInput ?? false,
+  );
+  return dispatchImageJob<RawRgbaResult>(
+    (jobId) => ({
+      type: "decodeRgba",
+      jobId,
+      bytes,
+      options: {
+        maxLongEdge: options?.maxLongEdge,
+        autoOrient: options?.autoOrient,
+        limits: options?.limits,
+      },
+    }),
+    {
+      worker: options?.worker,
+      signal: options?.signal,
+      transfer,
+    },
+  );
+}

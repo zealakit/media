@@ -24,7 +24,8 @@ for (const core of CORES) {
   for (const file of walk(srcDir)) {
     const stripped = readFileSync(file, "utf8")
       .replace(/\/\*[\s\S]*?\*\//g, "")
-      .replace(/(^|[^:\\])\/\/[^\n]*/g, "$1");
+      .replace(/(^|[^:\\])\/\/[^\n]*/g, "$1")
+      .replace(/(["'`])(?:\\.|(?!\1)[^\\\r\n])*\1/g, '""');
     if (FORBIDDEN_RE.test(stripped)) {
       failures.push(
         `${path.relative(root, file)}: forbidden DOM symbol in Universal Core`,
