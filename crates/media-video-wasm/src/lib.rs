@@ -1,0 +1,188 @@
+#![deny(clippy::unwrap_used, clippy::expect_used)]
+
+pub mod demux_audio;
+pub mod drm_guard;
+pub mod ebml;
+pub mod isobmff;
+pub mod scene_delta;
+pub mod trim_mux;
+
+use media_common::error::{MediaDomain, MediaWasmError};
+use media_common::wasm_abi::{with_input_bytes, write_err, write_ok};
+use serde_json::json;
+
+pub use media_common::wasm_abi::{alloc_bytes, dealloc_bytes, result_header_ptr};
+
+pub fn probe_video_buffer(data: &[u8]) -> Result<isobmff::VideoProbeMeta, MediaWasmError> {
+    if data.len() < 8 {
+        return Err(MediaWasmError::empty_or_truncated(data.len()));
+    }
+    if data[..4] == [0x1A, 0x45, 0xDF, 0xA3] {
+        return ebml::probe_ebml(data);
+    }
+    let parsed = isobmff::parse_isobmff(data, data.len() as u64)?;
+    Ok(isobmff::to_probe_meta(&parsed, data.len() as u64))
+}
+
+#[no_mangle]
+pub extern "C" fn vid_probe_buffer(
+    ptr: u32,
+    len: u32,
+    _opts_ptr: u32,
+    _opts_len: u32,
+) -> u32 {
+    with_input_bytes(ptr, len, |data| match probe_video_buffer(data) {
+        Ok(meta) => write_ok(Vec::new(), serde_json::to_vec(&meta).unwrap_or_default()),
+        Err(e) => write_err(&e),
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn vid_scan_box_ranges(
+    chunk_ptr: u32,
+    chunk_len: u32,
+    total_lo: u32,
+    total_hi: u32,
+    offset_lo: u32,
+    offset_hi: u32,
+) -> u32 {
+    let total_len = (u64::from(total_hi) << 32) | u64::from(total_lo);
+    let offset = (u64::from(offset_hi) << 32) | u64::from(offset_lo);
+    with_input_bytes(chunk_ptr, chunk_len, |chunk| {
+        match trim_mux::scan_box_ranges(chunk, total_len, offset) {
+            Ok(outcome) => write_ok(Vec::new(), serde_json::to_vec(&outcome).unwrap_or_default()),
+            Err(e) => write_err(&e),
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn vid_trim_keyframe(
+    ptr: u32,
+    len: u32,
+    opts_ptr: u32,
+    opts_len: u32,
+) -> u32 {
+    let opts: trim_mux::VideoTrimOpts = match with_input_bytes(opts_ptr, opts_len, |raw| {
+        serde_json::from_slice(raw).map_err(|e| {
+            MediaWasmError::new(
+                "MD1006_INVALID_TOOL_ARGS",
+                MediaDomain::Video,
+                true,
+                format!("Invalid trim options JSON: {e}"),
+                json!({}),
+            )
+        })
+    }) {
+        Ok(o) => o,
+        Err(e) => return write_err(&e),
+    };
+
+    with_input_bytes(ptr, len, |data| match trim_mux::trim_mp4_buffer(data, &opts) {
+        Ok(bytes) => write_ok(bytes, b"{}".to_vec()),
+        Err(e) => write_err(&e),
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn vid_build_trimmed_mp4(
+    moov_ptr: u32,
+    moov_len: u32,
+    mdat_slice_ptr: u32,
+    mdat_slice_len: u32,
+    opts_ptr: u32,
+    opts_len: u32,
+) -> u32 {
+    let opts: trim_mux::VideoTrimOpts = match with_input_bytes(opts_ptr, opts_len, |raw| {
+        serde_json::from_slice(raw).map_err(|e| {
+            MediaWasmError::new(
+                "MD1006_INVALID_TOOL_ARGS",
+                MediaDomain::Video,
+                true,
+                format!("Invalid trim options JSON: {e}"),
+                json!({}),
+            )
+        })
+    }) {
+        Ok(o) => o,
+        Err(e) => return write_err(&e),
+    };
+    with_input_bytes(moov_ptr, moov_len, |moov| {
+        with_input_bytes(mdat_slice_ptr, mdat_slice_len, |mdat_slice| {
+            let mut combined = Vec::with_capacity(moov.len() + mdat_slice.len() + 24);
+            combined.extend_from_slice(&isobmff::make_box(b"ftyp", b"isom\x00\x00\x02\x00isom"));
+            combined.extend_from_slice(moov);
+            combined.extend_from_slice(mdat_slice);
+            match trim_mux::trim_mp4_buffer(&combined, &opts) {
+                Ok(bytes) => write_ok(bytes, b"{}".to_vec()),
+                Err(e) => write_err(&e),
+            }
+        })
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn vid_demux_audio(ptr: u32, len: u32, track_index: u32) -> u32 {
+    with_input_bytes(ptr, len, |data| {
+        match demux_audio::demux_audio_track(data, track_index as usize) {
+            Ok(bytes) => write_ok(bytes, b"{}".to_vec()),
+            Err(e) => write_err(&e),
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn vid_mux_mp4_from_chunks(
+    chunks_ptr: u32,
+    chunks_len: u32,
+    meta_ptr: u32,
+    meta_len: u32,
+) -> u32 {
+    let opts: trim_mux::MuxMp4Opts = match with_input_bytes(meta_ptr, meta_len, |raw| {
+        serde_json::from_slice(raw).map_err(|e| {
+            MediaWasmError::new(
+                "MD1006_INVALID_TOOL_ARGS",
+                MediaDomain::Video,
+                true,
+                format!("Invalid mux options JSON: {e}"),
+                json!({}),
+            )
+        })
+    }) {
+        Ok(o) => o,
+        Err(e) => return write_err(&e),
+    };
+    with_input_bytes(chunks_ptr, chunks_len, |buf| {
+        match trim_mux::mux_mp4_from_chunks(buf, &opts) {
+            Ok(bytes) => write_ok(bytes, b"{}".to_vec()),
+            Err(e) => write_err(&e),
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn vid_scene_histogram_delta(
+    rgba_ptr: u32,
+    rgba_len: u32,
+    _width: u32,
+    _height: u32,
+    prev_hist_ptr: u32,
+    threshold_milli: u32,
+) -> u32 {
+    let threshold = f64::from(threshold_milli) / 1000.0;
+    with_input_bytes(rgba_ptr, rgba_len, |rgba| {
+        let prev_opt: Option<Vec<f32>> = if prev_hist_ptr != 0 {
+            with_input_bytes(prev_hist_ptr, 64 * 4, |raw| {
+                let mut v = Vec::with_capacity(64);
+                for chunk in raw.as_chunks::<4>().0 {
+                    v.push(f32::from_le_bytes(*chunk));
+                }
+                Some(v)
+            })
+        } else {
+            None
+        };
+        let res = scene_delta::evaluate_scene_delta(rgba, prev_opt.as_deref(), threshold);
+        write_ok(Vec::new(), serde_json::to_vec(&res).unwrap_or_default())
+    })
+}

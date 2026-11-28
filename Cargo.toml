@@ -4,6 +4,7 @@ members = [
   "crates/media-common",
   "crates/media-image-wasm",
   "crates/media-image-avif-wasm",
+  "crates/media-video-wasm",
 ]
 
 [workspace.package]
