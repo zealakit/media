@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@zealakit/media — Vanilla Example</title>
+  </head>
+  <body>
+    <main id="app">
+      <h1>@zealakit/media — Vanilla DOM Studio</h1>
+      <section class="panel">
+        <h2>Image Studio</h2>
+        <div id="image-studio">
+          <div data-slot="image-crop-box">
+            <button data-slot="image-crop-handle" data-handle="nw" aria-label="Crop NW"></button>
+            <button data-slot="image-crop-handle" data-handle="ne" aria-label="Crop NE"></button>
+            <button data-slot="image-crop-handle" data-handle="sw" aria-label="Crop SW"></button>
+            <button data-slot="image-crop-handle" data-handle="se" aria-label="Crop SE"></button>
+          </div>
+          <div data-slot="image-compare-handle" aria-label="Compare split"></div>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>Video Trimmer</h2>
+        <div id="video-trimmer">
+          <div data-slot="video-trimmer">
+            <button data-slot="video-trim-handle" data-side="start">Start</button>
+            <button data-slot="video-trim-handle" data-side="end">End</button>
+          </div>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>Audio Waveform &amp; Trimmer</h2>
+        <div id="audio-trimmer">
+          <canvas data-slot="audio-waveform" width="480" height="72"></canvas>
+          <button data-slot="audio-trim-handle" data-side="start">Start</button>
+          <button data-slot="audio-trim-handle" data-side="end">End</button>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

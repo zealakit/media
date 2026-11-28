@@ -1,0 +1,29 @@
+{
+  "name": "@zealakit/media-nextjs-example",
+  "version": "1.0.0-beta.1",
+  "private": true,
+  "type": "module",
+  "author": "nqhed - Huy Ed. Nguyen",
+  "license": "MIT",
+  "scripts": {
+    "dev": "next dev --port 3011",
+    "build": "next build",
+    "start": "next start --port 3011",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@zealakit/media-audio-react": "workspace:*",
+    "@zealakit/media-image": "workspace:*",
+    "@zealakit/media-image-react": "workspace:*",
+    "@zealakit/media-video-react": "workspace:*",
+    "@zealakit/ui-engine": "link:../../../../starup-projects/ui-engine",
+    "next": "^16.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0"
+  }
+}

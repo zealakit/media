@@ -1,0 +1,30 @@
+body {
+  font-family: system-ui, sans-serif;
+  margin: 2rem auto;
+  max-width: 720px;
+  color: #111827;
+}
+.panel {
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+[data-slot="image-root"] {
+  position: relative;
+  height: 220px;
+  background: #f3f4f6;
+  border-radius: 6px;
+}
+[data-slot="image-crop-box"] {
+  position: absolute;
+  border: 2px dashed #2563eb;
+}
+[data-slot="video-trimmer"],
+[data-slot="audio-waveform"] {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  background: #f9fafb;
+  border-radius: 6px;
+}
