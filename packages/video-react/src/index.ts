@@ -7,6 +7,11 @@ export {
   type VideoTrimHandleProps,
   type VideoTrimmerProps,
 } from "./primitives.js";
+export {
+  VideoSegmentTrack,
+  type VideoSegmentItem,
+  type VideoSegmentTrackProps,
+} from "./video-segment-track.js";
 export { useVideoContext, type VideoContextValue } from "./context.js";
 export {
   MediaError,

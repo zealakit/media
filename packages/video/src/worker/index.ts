@@ -2,6 +2,11 @@ import { MediaError } from "../types.js";
 import {
   demuxAudioFromBuffer,
   probeVideoInput,
+  runExportAnimationWasm,
+  runFormatSubtitlesWasm,
+  runParseSubtitlesWasm,
+  runRemapSubtitlesWasm,
+  runSpliceVideoWasm,
   setVideoWasmSource,
   trimVideoKeyframe,
 } from "../wasm-bridge.js";
@@ -37,6 +42,27 @@ export async function dispatchVideoWorkerOp(
       return demuxAudioFromBuffer(
         p["bytes"] as Uint8Array,
         (p["trackIndex"] as number) ?? 0,
+      );
+    case "splice":
+      return runSpliceVideoWasm(p["bytes"] as Uint8Array, p["options"] ?? {});
+    case "parseSubtitles":
+      return runParseSubtitlesWasm(
+        p["text"] as string,
+        p["format"] as string | undefined,
+      );
+    case "formatSubtitles":
+      return runFormatSubtitlesWasm(
+        p["cues"],
+        (p["format"] as string) ?? "vtt",
+      );
+    case "remapSubtitles":
+      return runRemapSubtitlesWasm(p["cues"], p["keptSegments"]);
+    case "exportAnimation":
+      return runExportAnimationWasm(
+        p["packedRgba"] as Uint8Array,
+        p["width"] as number,
+        p["height"] as number,
+        p["options"] ?? {},
       );
     default:
       throw new MediaError(

@@ -1,10 +1,13 @@
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
+pub mod anim;
 pub mod demux_audio;
 pub mod drm_guard;
 pub mod ebml;
 pub mod isobmff;
 pub mod scene_delta;
+pub mod splice;
+pub mod subtitles;
 pub mod trim_mux;
 
 use media_common::error::{MediaDomain, MediaWasmError};
@@ -184,5 +187,143 @@ pub extern "C" fn vid_scene_histogram_delta(
         };
         let res = scene_delta::evaluate_scene_delta(rgba, prev_opt.as_deref(), threshold);
         write_ok(Vec::new(), serde_json::to_vec(&res).unwrap_or_default())
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn vid_splice_keyframe(
+    ptr: u32,
+    len: u32,
+    opts_ptr: u32,
+    opts_len: u32,
+) -> u32 {
+    let opts: splice::SpliceVideoOpts = match with_input_bytes(opts_ptr, opts_len, |raw| {
+        serde_json::from_slice(raw).map_err(|e| {
+            MediaWasmError::new(
+                "MD1006_INVALID_TOOL_ARGS",
+                MediaDomain::Video,
+                true,
+                format!("Invalid splice options JSON: {e}"),
+                json!({}),
+            )
+        })
+    }) {
+        Ok(o) => o,
+        Err(e) => return write_err(&e),
+    };
+    with_input_bytes(ptr, len, |data| match splice::splice_video_keyframe(data, &opts) {
+        Ok((bytes, meta)) => write_ok(bytes, serde_json::to_vec(&meta).unwrap_or_default()),
+        Err(e) => write_err(&e),
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn vid_parse_subtitles(
+    ptr: u32,
+    len: u32,
+    opts_ptr: u32,
+    opts_len: u32,
+) -> u32 {
+    #[derive(Default, serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct SubOpts {
+        format: Option<String>,
+    }
+    let opts: SubOpts = with_input_bytes(opts_ptr, opts_len, |raw| {
+        if raw.is_empty() {
+            SubOpts::default()
+        } else {
+            serde_json::from_slice(raw).unwrap_or_default()
+        }
+    });
+    with_input_bytes(ptr, len, |raw| {
+        let text = String::from_utf8_lossy(raw);
+        match subtitles::parse_subtitles(&text, opts.format.as_deref()) {
+            Ok(cues) => write_ok(Vec::new(), serde_json::to_vec(&cues).unwrap_or_default()),
+            Err(e) => write_err(&e),
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn vid_format_subtitles(
+    ptr: u32,
+    len: u32,
+    opts_ptr: u32,
+    opts_len: u32,
+) -> u32 {
+    #[derive(Default, serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct FmtOpts {
+        format: Option<String>,
+    }
+    let opts: FmtOpts = with_input_bytes(opts_ptr, opts_len, |raw| {
+        if raw.is_empty() {
+            FmtOpts::default()
+        } else {
+            serde_json::from_slice(raw).unwrap_or_default()
+        }
+    });
+    with_input_bytes(ptr, len, |raw| {
+        let cues: Vec<subtitles::SubtitleCue> = match serde_json::from_slice(raw) {
+            Ok(c) => c,
+            Err(e) => {
+                return write_err(&MediaWasmError::subtitle_cues_invalid(&format!(
+                    "invalid cues JSON: {e}"
+                )));
+            }
+        };
+        let fmt = opts.format.as_deref().unwrap_or("vtt");
+        match subtitles::format_subtitles(&cues, fmt) {
+            Ok(text) => write_ok(text.into_bytes(), b"{}".to_vec()),
+            Err(e) => write_err(&e),
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn vid_remap_subtitles(ptr: u32, len: u32) -> u32 {
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct RemapPayload {
+        cues: Vec<subtitles::SubtitleCue>,
+        kept_segments: Vec<subtitles::TimeSegment>,
+    }
+    with_input_bytes(ptr, len, |raw| {
+        let payload: RemapPayload = match serde_json::from_slice(raw) {
+            Ok(p) => p,
+            Err(e) => {
+                return write_err(&MediaWasmError::subtitle_cues_invalid(&format!(
+                    "invalid remap JSON: {e}"
+                )));
+            }
+        };
+        let remapped =
+            subtitles::remap_subtitles_for_segments(&payload.cues, &payload.kept_segments);
+        write_ok(Vec::new(), serde_json::to_vec(&remapped).unwrap_or_default())
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn vid_export_animation(
+    frames_ptr: u32,
+    frames_len: u32,
+    width: u32,
+    height: u32,
+    opts_ptr: u32,
+    opts_len: u32,
+) -> u32 {
+    let opts: anim::ExportAnimOpts = with_input_bytes(opts_ptr, opts_len, |raw| {
+        if raw.is_empty() {
+            anim::ExportAnimOpts::default()
+        } else {
+            serde_json::from_slice(raw).unwrap_or_default()
+        }
+    });
+    with_input_bytes(frames_ptr, frames_len, |frames| {
+        match anim::export_animation_from_rgba(frames, width, height, &opts) {
+            Ok((bytes, meta)) => write_ok(bytes, meta),
+            Err(e) => write_err(&e),
+        }
     })
 }

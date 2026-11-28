@@ -80,4 +80,36 @@ export const VIDEO_TOOL_DEFINITIONS: readonly MediaToolDefinition[] = [
       },
     },
   },
+  {
+    name: "media_video_splice",
+    description:
+      "Multi-cut splice an MP4/MOV video by keepSegments or removeSegments with keyframe alignment.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["fileRef"],
+      properties: {
+        fileRef: { type: "string", minLength: 1 },
+        keepSegments: { type: "array" },
+        removeSegments: { type: "array" },
+        includeAudio: { type: "boolean" },
+      },
+    },
+  },
+  {
+    name: "media_video_export_animation",
+    description:
+      "Export a short video clip into a lightweight animated WebP or GIF89a preview under a byte budget.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["fileRef"],
+      properties: {
+        fileRef: { type: "string", minLength: 1 },
+        format: { type: "string", enum: ["webp", "gif"] },
+        fps: { type: "number", minimum: 1, maximum: 60 },
+        maxBytes: { type: "integer", minimum: 1024 },
+      },
+    },
+  },
 ];

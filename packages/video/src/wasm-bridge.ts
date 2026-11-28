@@ -56,6 +56,33 @@ type WasmExports = {
     prevHistPtr: number,
     thresholdMilli: number,
   ) => number;
+  readonly vid_splice_keyframe: (
+    ptr: number,
+    len: number,
+    optsPtr: number,
+    optsLen: number,
+  ) => number;
+  readonly vid_parse_subtitles: (
+    ptr: number,
+    len: number,
+    optsPtr: number,
+    optsLen: number,
+  ) => number;
+  readonly vid_format_subtitles: (
+    ptr: number,
+    len: number,
+    optsPtr: number,
+    optsLen: number,
+  ) => number;
+  readonly vid_remap_subtitles: (ptr: number, len: number) => number;
+  readonly vid_export_animation: (
+    framesPtr: number,
+    framesLen: number,
+    width: number,
+    height: number,
+    optsPtr: number,
+    optsLen: number,
+  ) => number;
 };
 
 let wasmExports: WasmExports | null = null;
@@ -403,5 +430,132 @@ export async function evaluateSceneDelta(
     keep: parsed.keep,
     score: parsed.score,
     histogram: new Float32Array(parsed.histogram),
+  };
+}
+
+export async function runSpliceVideoWasm(
+  bytes: Uint8Array,
+  options: unknown,
+): Promise<{
+  readonly data: Uint8Array;
+  readonly keptSegments: readonly {
+    readonly startMs: number;
+    readonly endMs: number;
+  }[];
+  readonly durationMs: number;
+  readonly byteLength: number;
+}> {
+  const exp = await ensureVideoWasm();
+  const optsBytes = textEncoder.encode(JSON.stringify(options));
+  let res: { readonly out: Uint8Array; readonly metaText: string } | undefined;
+  withAlloc(exp, bytes, (ptr, len) => {
+    withAlloc(exp, optsBytes, (oPtr, oLen) => {
+      exp.vid_splice_keyframe(ptr, len, oPtr, oLen);
+      res = readResult(exp);
+    });
+  });
+  const meta = JSON.parse(res?.metaText ?? "{}") as {
+    readonly keptSegments: readonly {
+      readonly startMs: number;
+      readonly endMs: number;
+    }[];
+    readonly durationMs: number;
+    readonly byteLength: number;
+  };
+  return {
+    data: res?.out ?? new Uint8Array(0),
+    keptSegments: meta.keptSegments ?? [],
+    durationMs: meta.durationMs ?? 0,
+    byteLength: meta.byteLength ?? 0,
+  };
+}
+
+export async function runParseSubtitlesWasm<T>(
+  text: string,
+  format?: string,
+): Promise<T> {
+  const exp = await ensureVideoWasm();
+  const raw = textEncoder.encode(text);
+  const optsBytes = textEncoder.encode(JSON.stringify({ format }));
+  let metaText = "[]";
+  withAlloc(exp, raw, (ptr, len) => {
+    withAlloc(exp, optsBytes, (oPtr, oLen) => {
+      exp.vid_parse_subtitles(ptr, len, oPtr, oLen);
+      metaText = readResult(exp).metaText;
+    });
+  });
+  return JSON.parse(metaText) as T;
+}
+
+export async function runFormatSubtitlesWasm(
+  cues: unknown,
+  format: string,
+): Promise<string> {
+  const exp = await ensureVideoWasm();
+  const raw = textEncoder.encode(JSON.stringify(cues));
+  const optsBytes = textEncoder.encode(JSON.stringify({ format }));
+  let out: Uint8Array | undefined;
+  withAlloc(exp, raw, (ptr, len) => {
+    withAlloc(exp, optsBytes, (oPtr, oLen) => {
+      exp.vid_format_subtitles(ptr, len, oPtr, oLen);
+      out = readResult(exp).out;
+    });
+  });
+  return textDecoder.decode(out ?? new Uint8Array(0));
+}
+
+export async function runRemapSubtitlesWasm<T>(
+  cues: unknown,
+  keptSegments: unknown,
+): Promise<T> {
+  const exp = await ensureVideoWasm();
+  const raw = textEncoder.encode(JSON.stringify({ cues, keptSegments }));
+  let metaText = "[]";
+  withAlloc(exp, raw, (ptr, len) => {
+    exp.vid_remap_subtitles(ptr, len);
+    metaText = readResult(exp).metaText;
+  });
+  return JSON.parse(metaText) as T;
+}
+
+export async function runExportAnimationWasm(
+  packedRgba: Uint8Array,
+  width: number,
+  height: number,
+  options: unknown,
+): Promise<{
+  readonly data: Uint8Array;
+  readonly format: "webp" | "gif";
+  readonly mimeType: "image/webp" | "image/gif";
+  readonly width: number;
+  readonly height: number;
+  readonly frameCount: number;
+  readonly byteLength: number;
+}> {
+  const exp = await ensureVideoWasm();
+  const optsBytes = textEncoder.encode(JSON.stringify(options));
+  let res: { readonly out: Uint8Array; readonly metaText: string } | undefined;
+  withAlloc(exp, packedRgba, (ptr, len) => {
+    withAlloc(exp, optsBytes, (oPtr, oLen) => {
+      exp.vid_export_animation(ptr, len, width, height, oPtr, oLen);
+      res = readResult(exp);
+    });
+  });
+  const meta = JSON.parse(res?.metaText ?? "{}") as {
+    readonly format: "webp" | "gif";
+    readonly mimeType: "image/webp" | "image/gif";
+    readonly width: number;
+    readonly height: number;
+    readonly frameCount: number;
+    readonly byteLength: number;
+  };
+  return {
+    data: res?.out ?? new Uint8Array(0),
+    format: meta.format,
+    mimeType: meta.mimeType,
+    width: meta.width,
+    height: meta.height,
+    frameCount: meta.frameCount,
+    byteLength: meta.byteLength,
   };
 }

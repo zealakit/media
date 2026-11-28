@@ -1,7 +1,9 @@
 import {
   demuxAudioTrack,
+  exportVideoAnimation,
   extractVideoFrames,
   probeVideo,
+  spliceVideo,
   trimVideo,
 } from "../api.js";
 import {
@@ -10,6 +12,7 @@ import {
   type MediaDomain,
   type MediaErrorCode,
   type VideoFrameFormat,
+  type VideoTimeSegment,
   type VideoTrimMode,
 } from "../types.js";
 import {
@@ -196,6 +199,57 @@ export function createMediaToolExecutor(
               durationMs: res.durationMs,
               sampleRate: res.sampleRate,
               channels: res.channels,
+              byteLength: res.byteLength,
+            },
+          };
+        }
+        case "media_video_splice": {
+          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const res = await spliceVideo(bytes, {
+            limits,
+            keepSegments: args["keepSegments"] as
+              | readonly VideoTimeSegment[]
+              | undefined,
+            removeSegments: args["removeSegments"] as
+              | readonly VideoTimeSegment[]
+              | undefined,
+            includeAudio:
+              typeof args["includeAudio"] === "boolean"
+                ? args["includeAudio"]
+                : undefined,
+          });
+          const outputRef = await host.putBytes(res.data, "video/mp4");
+          return {
+            ok: true,
+            data: {
+              outputRef,
+              keptSegments: res.keptSegments,
+              durationMs: res.durationMs,
+              byteLength: res.byteLength,
+            },
+          };
+        }
+        case "media_video_export_animation": {
+          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const res = await exportVideoAnimation(bytes, {
+            limits,
+            format: args["format"] as "webp" | "gif" | undefined,
+            fps: typeof args["fps"] === "number" ? args["fps"] : undefined,
+            maxBytes:
+              typeof args["maxBytes"] === "number"
+                ? args["maxBytes"]
+                : undefined,
+          });
+          const outputRef = await host.putBytes(res.data, res.mimeType);
+          return {
+            ok: true,
+            data: {
+              outputRef,
+              format: res.format,
+              mimeType: res.mimeType,
+              width: res.width,
+              height: res.height,
+              frameCount: res.frameCount,
               byteLength: res.byteLength,
             },
           };

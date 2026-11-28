@@ -122,3 +122,8 @@ export function createVideoTrimmer(
     },
   };
 }
+
+export {
+  attachVideoSegmentTrack,
+  type VideoVanillaSegmentTrackOptions,
+} from "./video-segment-track.js";

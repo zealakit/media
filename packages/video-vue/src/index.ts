@@ -191,3 +191,8 @@ export const VideoTrimHandle = defineComponent({
     };
   },
 });
+
+export {
+  VideoSegmentTrack,
+  type VideoSegmentItem,
+} from "./video-segment-track.js";

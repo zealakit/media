@@ -14,6 +14,9 @@ export type MediaErrorCode =
   | "MD3003_CODEC_UNSUPPORTED"
   | "MD3004_WEBCODECS_UNAVAILABLE"
   | "MD3005_INVALID_TRIM_RANGE"
+  | "MD3006_INVALID_SUBTITLE_FORMAT"
+  | "MD3007_SUBTITLE_CUES_INVALID"
+  | "MD3008_ANIMATION_BUDGET_EXCEEDED"
   | "MD5001_MISSING_CONTEXT"
   | "MD5002_INVALID_AS_CHILD";
 
@@ -180,4 +183,49 @@ export type VideoCodecAdapter = {
         options: VideoTrimOptions,
       ) => Promise<VideoTrimResult>)
     | undefined;
+};
+
+export type VideoTimeSegment = {
+  readonly startMs: number;
+  readonly endMs: number;
+};
+
+export type SpliceVideoOptions = MediaCallOptions & {
+  readonly keepSegments?: readonly VideoTimeSegment[] | undefined;
+  readonly removeSegments?: readonly VideoTimeSegment[] | undefined;
+  readonly includeAudio?: boolean | undefined;
+};
+
+export type SpliceVideoResult = {
+  readonly data: Uint8Array;
+  readonly keptSegments: readonly VideoTimeSegment[];
+  readonly durationMs: number;
+  readonly byteLength: number;
+};
+
+export type SubtitleFormat = "srt" | "vtt";
+
+export type SubtitleCue = {
+  readonly id?: string | undefined;
+  readonly startMs: number;
+  readonly endMs: number;
+  readonly text: string;
+  readonly voice?: string | undefined;
+};
+
+export type ExportAnimationOptions = MediaCallOptions & {
+  readonly format?: "webp" | "gif" | undefined;
+  readonly fps?: number | undefined;
+  readonly delayMs?: number | undefined;
+  readonly maxBytes?: number | undefined;
+};
+
+export type ExportAnimationResult = {
+  readonly data: Uint8Array;
+  readonly format: "webp" | "gif";
+  readonly mimeType: "image/webp" | "image/gif";
+  readonly width: number;
+  readonly height: number;
+  readonly frameCount: number;
+  readonly byteLength: number;
 };

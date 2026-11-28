@@ -2,14 +2,21 @@ import {
   MediaError,
   type DemuxAudioOptions,
   type DemuxAudioResult,
+  type ExportAnimationOptions,
+  type ExportAnimationResult,
   type ExtractFramesOptions,
   type ExtractedFrame,
   type FilmstripOptions,
   type MediaCallOptions,
   type MediaInput,
+  type SpliceVideoOptions,
+  type SpliceVideoResult,
+  type SubtitleCue,
+  type SubtitleFormat,
   type VideoCapabilities,
   type VideoCodecAdapter,
   type VideoProbeResult,
+  type VideoTimeSegment,
   type VideoTrimOptions,
   type VideoTrimResult,
   type WasmSource,
@@ -157,4 +164,146 @@ export async function demuxAudioTrack(
     channels: track?.channels ?? 2,
     byteLength: out.byteLength,
   };
+}
+
+export async function probeVideoStream(
+  stream: ReadableStream<Uint8Array>,
+  options?: MediaCallOptions & { readonly maxPrefixBytes?: number | undefined },
+): Promise<VideoProbeResult> {
+  const cap = options?.maxPrefixBytes ?? 2_097_152;
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (total < cap) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      if (value && value.byteLength > 0) {
+        const take = Math.min(value.byteLength, cap - total);
+        chunks.push(
+          take === value.byteLength ? value : value.subarray(0, take),
+        );
+        total += take;
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    merged.set(c, offset);
+    offset += c.byteLength;
+  }
+  return probeVideo(merged, options);
+}
+
+export async function spliceVideo(
+  input: MediaInput,
+  options: SpliceVideoOptions,
+): Promise<SpliceVideoResult> {
+  const bytes = await normalizeVideoBufferInput(input, options.limits);
+  return runVideoOp<SpliceVideoResult>(
+    "splice",
+    {
+      bytes,
+      options: {
+        keepSegments: options.keepSegments,
+        removeSegments: options.removeSegments,
+        includeAudio: options.includeAudio,
+      },
+    },
+    options.signal,
+  );
+}
+
+export async function parseSubtitles(
+  text: string,
+  format?: SubtitleFormat,
+  options?: MediaCallOptions,
+): Promise<readonly SubtitleCue[]> {
+  return runVideoOp<readonly SubtitleCue[]>(
+    "parseSubtitles",
+    { text, format },
+    options?.signal,
+  );
+}
+
+export async function formatSubtitles(
+  cues: readonly SubtitleCue[],
+  format: SubtitleFormat = "vtt",
+  options?: MediaCallOptions,
+): Promise<string> {
+  return runVideoOp<string>(
+    "formatSubtitles",
+    { cues, format },
+    options?.signal,
+  );
+}
+
+export async function remapSubtitles(
+  cues: readonly SubtitleCue[],
+  keptSegments: readonly VideoTimeSegment[],
+  options?: MediaCallOptions,
+): Promise<readonly SubtitleCue[]> {
+  return runVideoOp<readonly SubtitleCue[]>(
+    "remapSubtitles",
+    { cues, keptSegments },
+    options?.signal,
+  );
+}
+
+export async function exportVideoAnimation(
+  input: MediaInput | readonly ExtractedFrame[],
+  options?: ExportAnimationOptions,
+): Promise<ExportAnimationResult> {
+  let frames: readonly ExtractedFrame[];
+  if (Array.isArray(input)) {
+    frames = input;
+  } else {
+    frames = await extractVideoFrames(input as MediaInput, {
+      strategy: "uniform",
+      count: 8,
+      format: "raw-rgba",
+      maxDimension: 480,
+      signal: options?.signal,
+      limits: options?.limits,
+    });
+  }
+  const first = frames[0];
+  if (!first) {
+    throw new MediaError(
+      "MD3005_INVALID_TRIM_RANGE",
+      "video",
+      "No frames available for animation export.",
+      true,
+    );
+  }
+  const frameLen = first.width * first.height * 4;
+  const packed = new Uint8Array(frameLen * frames.length);
+  let offset = 0;
+  for (const f of frames) {
+    if (f.data.byteLength === frameLen) {
+      packed.set(f.data, offset);
+    }
+    offset += frameLen;
+  }
+  return runVideoOp<ExportAnimationResult>(
+    "exportAnimation",
+    {
+      packedRgba: packed,
+      width: first.width,
+      height: first.height,
+      options: {
+        format: options?.format,
+        fps: options?.fps,
+        delayMs: options?.delayMs,
+        maxBytes: options?.maxBytes,
+      },
+    },
+    options?.signal,
+  );
 }

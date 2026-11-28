@@ -8,6 +8,7 @@ license.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+image-webp = { version = "0.2" }
 media-common = { path = "../media-common" }
 serde.workspace = true
 serde_json.workspace = true
