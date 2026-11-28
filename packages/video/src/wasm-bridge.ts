@@ -1,0 +1,407 @@
+import {
+  MediaError,
+  type MediaDomain,
+  type MediaErrorCode,
+  type MediaInput,
+  type MediaSafetyLimits,
+  type VideoProbeResult,
+  type WasmSource,
+} from "./types.js";
+
+const DEFAULT_MAX_UINT8_BYTES = 268_435_456; // 256 MB
+const DEFAULT_MAX_BLOB_BYTES = 2_147_483_648; // 2 GB
+const SLICE_CHUNK_BYTES = 4_194_304; // 4 MB
+
+type WasmExports = {
+  readonly memory: WebAssembly.Memory;
+  readonly alloc_bytes: (len: number) => number;
+  readonly dealloc_bytes: (ptr: number, len: number) => void;
+  readonly result_header_ptr: () => number;
+  readonly vid_probe_buffer: (
+    ptr: number,
+    len: number,
+    optsPtr: number,
+    optsLen: number,
+  ) => number;
+  readonly vid_scan_box_ranges: (
+    chunkPtr: number,
+    chunkLen: number,
+    totalLo: number,
+    totalHi: number,
+    offsetLo: number,
+    offsetHi: number,
+  ) => number;
+  readonly vid_trim_keyframe: (
+    ptr: number,
+    len: number,
+    optsPtr: number,
+    optsLen: number,
+  ) => number;
+  readonly vid_demux_audio: (
+    ptr: number,
+    len: number,
+    trackIndex: number,
+  ) => number;
+  readonly vid_mux_mp4_from_chunks: (
+    chunksPtr: number,
+    chunksLen: number,
+    metaPtr: number,
+    metaLen: number,
+  ) => number;
+  readonly vid_scene_histogram_delta: (
+    rgbaPtr: number,
+    rgbaLen: number,
+    width: number,
+    height: number,
+    prevHistPtr: number,
+    thresholdMilli: number,
+  ) => number;
+};
+
+let wasmExports: WasmExports | null = null;
+let wasmInitPromise: Promise<WasmExports> | null = null;
+let configuredSource: WasmSource | undefined;
+
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
+
+export function setVideoWasmSource(source?: WasmSource): void {
+  if (source !== undefined) {
+    configuredSource = source;
+    wasmExports = null;
+    wasmInitPromise = null;
+  }
+}
+
+function isBlobLike(input: MediaInput): input is Blob {
+  return (
+    typeof input === "object" &&
+    input !== null &&
+    !(input instanceof Uint8Array) &&
+    !(input instanceof ArrayBuffer) &&
+    typeof (input as Blob).slice === "function" &&
+    typeof (input as Blob).size === "number"
+  );
+}
+
+export async function normalizeVideoBufferInput(
+  input: MediaInput,
+  limits?: MediaSafetyLimits,
+): Promise<Uint8Array> {
+  if (input instanceof Uint8Array) {
+    const maxBytes = limits?.maxInputBytes ?? DEFAULT_MAX_UINT8_BYTES;
+    if (input.byteLength > maxBytes) {
+      throw new MediaError(
+        "MD1003_INPUT_TOO_LARGE",
+        "runtime",
+        `Uint8Array byteLength ${input.byteLength} exceeds ${maxBytes}.`,
+        false,
+        { byteLength: input.byteLength, maxBytes },
+      );
+    }
+    return new Uint8Array(
+      input.buffer,
+      input.byteOffset,
+      input.byteLength,
+    ).slice();
+  }
+  if (input instanceof ArrayBuffer) {
+    const maxBytes = limits?.maxInputBytes ?? DEFAULT_MAX_UINT8_BYTES;
+    if (input.byteLength > maxBytes) {
+      throw new MediaError(
+        "MD1003_INPUT_TOO_LARGE",
+        "runtime",
+        `ArrayBuffer byteLength ${input.byteLength} exceeds ${maxBytes}.`,
+        false,
+        { byteLength: input.byteLength, maxBytes },
+      );
+    }
+    return new Uint8Array(input).slice();
+  }
+  if (isBlobLike(input)) {
+    const maxBytes = limits?.maxInputBytes ?? DEFAULT_MAX_BLOB_BYTES;
+    if (input.size > maxBytes) {
+      throw new MediaError(
+        "MD1003_INPUT_TOO_LARGE",
+        "runtime",
+        `Blob size ${input.size} exceeds ${maxBytes}.`,
+        false,
+        { byteLength: input.size, maxBytes },
+      );
+    }
+    const ab = await input.arrayBuffer();
+    return new Uint8Array(ab);
+  }
+  throw new MediaError(
+    "MD1001_EMPTY_OR_TRUNCATED",
+    "runtime",
+    "Unsupported video input.",
+    false,
+  );
+}
+
+async function loadWasmModule(
+  source?: WasmSource,
+): Promise<WebAssembly.Instance> {
+  if (source instanceof WebAssembly.Module) {
+    return WebAssembly.instantiate(source, {});
+  }
+  if (
+    source !== undefined &&
+    (ArrayBuffer.isView(source) || source instanceof ArrayBuffer)
+  ) {
+    const res = await WebAssembly.instantiate(source, {});
+    return res.instance;
+  }
+  const url =
+    source instanceof URL
+      ? source
+      : typeof source === "string"
+        ? new URL(source, import.meta.url)
+        : new URL("../wasm/media_video_wasm.wasm", import.meta.url);
+
+  if (url.protocol === "file:") {
+    const { readFile } = await import("node:fs/promises");
+    const bytes = await readFile(url);
+    const res = await WebAssembly.instantiate(bytes, {});
+    return res.instance;
+  }
+  const resp = await fetch(url);
+  if (!resp.ok) {
+    throw new MediaError(
+      "MD1004_WASM_TRAP",
+      "runtime",
+      `Wasm fetch failed (${resp.status}).`,
+    );
+  }
+  const res = await WebAssembly.instantiate(await resp.arrayBuffer(), {});
+  return res.instance;
+}
+
+export async function ensureVideoWasm(): Promise<WasmExports> {
+  if (wasmExports !== null) {
+    return wasmExports;
+  }
+  if (wasmInitPromise !== null) {
+    return wasmInitPromise;
+  }
+  wasmInitPromise = loadWasmModule(configuredSource).then((inst) => {
+    wasmExports = inst.exports as unknown as WasmExports;
+    return wasmExports;
+  });
+  return wasmInitPromise;
+}
+
+type WasmErrPayload = {
+  readonly code: MediaErrorCode;
+  readonly domain: MediaDomain;
+  readonly recoverable: boolean;
+  readonly message: string;
+  readonly details?: Readonly<Record<string, unknown>> | undefined;
+};
+
+function readResult(exp: WasmExports): {
+  readonly out: Uint8Array;
+  readonly metaText: string;
+} {
+  const hdrPtr = exp.result_header_ptr();
+  const view = new DataView(exp.memory.buffer, hdrPtr, 20);
+  const status = view.getUint32(0, true);
+  const outPtr = view.getUint32(4, true);
+  const outLen = view.getUint32(8, true);
+  const metaPtr = view.getUint32(12, true);
+  const metaLen = view.getUint32(16, true);
+
+  const metaBytes =
+    metaLen > 0
+      ? new Uint8Array(exp.memory.buffer, metaPtr, metaLen).slice()
+      : new Uint8Array(0);
+  const metaText = textDecoder.decode(metaBytes);
+  if (status !== 0) {
+    const parsed = JSON.parse(metaText) as WasmErrPayload;
+    throw new MediaError(
+      parsed.code,
+      parsed.domain,
+      parsed.message,
+      parsed.recoverable,
+      parsed.details ?? {},
+    );
+  }
+  const out: Uint8Array =
+    outLen > 0
+      ? new Uint8Array(exp.memory.buffer, outPtr, outLen).slice()
+      : new Uint8Array(0);
+  return { out, metaText };
+}
+
+function withAlloc(
+  exp: WasmExports,
+  bytes: Uint8Array,
+  fn: (ptr: number, len: number) => void,
+): void {
+  const len = bytes.byteLength;
+  const ptr = len > 0 ? exp.alloc_bytes(len) : 0;
+  try {
+    if (len > 0) {
+      new Uint8Array(exp.memory.buffer, ptr, len).set(bytes);
+    }
+    fn(ptr, len);
+  } finally {
+    if (len > 0) {
+      exp.dealloc_bytes(ptr, len);
+    }
+  }
+}
+
+export async function probeVideoInput(
+  input: MediaInput,
+  limits?: MediaSafetyLimits,
+): Promise<VideoProbeResult> {
+  if (isBlobLike(input)) {
+    const maxBytes = limits?.maxInputBytes ?? DEFAULT_MAX_BLOB_BYTES;
+    if (input.size > maxBytes) {
+      throw new MediaError(
+        "MD1003_INPUT_TOO_LARGE",
+        "runtime",
+        `Blob size ${input.size} exceeds ${maxBytes}.`,
+        false,
+        { byteLength: input.size, maxBytes },
+      );
+    }
+    const exp = await ensureVideoWasm();
+    let offset = 0;
+    let length = Math.min(65_536, input.size);
+    for (let step = 0; step < 8; step++) {
+      const sliceAb = await input
+        .slice(offset, offset + Math.min(length, SLICE_CHUNK_BYTES))
+        .arrayBuffer();
+      const chunk = new Uint8Array(sliceAb);
+      const totalLo = input.size >>> 0;
+      const totalHi = Math.floor(input.size / 4_294_967_296) >>> 0;
+      const offLo = offset >>> 0;
+      const offHi = Math.floor(offset / 4_294_967_296) >>> 0;
+      let metaText = "{}";
+      withAlloc(exp, chunk, (cPtr, cLen) => {
+        exp.vid_scan_box_ranges(cPtr, cLen, totalLo, totalHi, offLo, offHi);
+        metaText = readResult(exp).metaText;
+      });
+      const outcome = JSON.parse(metaText) as
+        | {
+            readonly status: "needRange" | "need_range";
+            readonly nextRange?:
+              | { readonly offset: number; readonly length: number }
+              | undefined;
+            readonly next_range?:
+              | { readonly offset: number; readonly length: number }
+              | undefined;
+          }
+        | { readonly status: "ready"; readonly probe: VideoProbeResult };
+      if (outcome.status === "ready") {
+        return outcome.probe;
+      }
+      const next = outcome.nextRange ?? outcome.next_range;
+      if (next === undefined) {
+        throw new MediaError(
+          "MD3001_INVALID_CONTAINER",
+          "video",
+          "Missing nextRange in scan.",
+        );
+      }
+      offset = next.offset;
+      length = next.length;
+    }
+    throw new MediaError(
+      "MD3001_INVALID_CONTAINER",
+      "video",
+      "Could not resolve moov atom.",
+    );
+  }
+
+  const bytes = await normalizeVideoBufferInput(input, limits);
+  const exp = await ensureVideoWasm();
+  let metaText = "{}";
+  withAlloc(exp, bytes, (ptr, len) => {
+    exp.vid_probe_buffer(ptr, len, 0, 0);
+    metaText = readResult(exp).metaText;
+  });
+  return JSON.parse(metaText) as VideoProbeResult;
+}
+
+export async function trimVideoKeyframe(
+  bytes: Uint8Array,
+  opts: {
+    readonly startMs: number;
+    readonly endMs: number;
+    readonly includeAudio?: boolean | undefined;
+  },
+): Promise<Uint8Array> {
+  const exp = await ensureVideoWasm();
+  const optsBytes = textEncoder.encode(JSON.stringify(opts));
+  let out: Uint8Array = new Uint8Array(0);
+  withAlloc(exp, bytes, (bPtr, bLen) => {
+    withAlloc(exp, optsBytes, (oPtr, oLen) => {
+      exp.vid_trim_keyframe(bPtr, bLen, oPtr, oLen);
+      out = readResult(exp).out;
+    });
+  });
+  return out;
+}
+
+export async function demuxAudioFromBuffer(
+  bytes: Uint8Array,
+  trackIndex: number,
+): Promise<Uint8Array> {
+  const exp = await ensureVideoWasm();
+  let out: Uint8Array = new Uint8Array(0);
+  withAlloc(exp, bytes, (bPtr, bLen) => {
+    exp.vid_demux_audio(bPtr, bLen, trackIndex);
+    out = readResult(exp).out;
+  });
+  return out;
+}
+
+export async function evaluateSceneDelta(
+  rgba: Uint8Array,
+  width: number,
+  height: number,
+  prevHist: Float32Array | null,
+  threshold = 0.15,
+): Promise<{
+  readonly keep: boolean;
+  readonly score: number;
+  readonly histogram: Float32Array;
+}> {
+  const exp = await ensureVideoWasm();
+  const prevBytes =
+    prevHist !== null
+      ? new Uint8Array(
+          prevHist.buffer,
+          prevHist.byteOffset,
+          prevHist.byteLength,
+        )
+      : new Uint8Array(0);
+  let metaText = "{}";
+  withAlloc(exp, rgba, (rPtr, rLen) => {
+    withAlloc(exp, prevBytes, (pPtr) => {
+      exp.vid_scene_histogram_delta(
+        rPtr,
+        rLen,
+        width,
+        height,
+        prevHist !== null ? pPtr : 0,
+        Math.round(threshold * 1000),
+      );
+      metaText = readResult(exp).metaText;
+    });
+  });
+  const parsed = JSON.parse(metaText) as {
+    readonly keep: boolean;
+    readonly score: number;
+    readonly histogram: readonly number[];
+  };
+  return {
+    keep: parsed.keep,
+    score: parsed.score,
+    histogram: new Float32Array(parsed.histogram),
+  };
+}

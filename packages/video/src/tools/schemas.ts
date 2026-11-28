@@ -1,0 +1,83 @@
+export type JsonSchema = Readonly<Record<string, unknown>>;
+
+export type MediaToolDefinition = {
+  readonly name: string;
+  readonly description: string;
+  readonly inputSchema: JsonSchema;
+};
+
+export const VIDEO_TOOL_DEFINITIONS: readonly MediaToolDefinition[] = [
+  {
+    name: "media_video_inspect",
+    description:
+      "Inspect video container, duration, resolution, fps, tracks, and keyframe timestamps.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["fileRef"],
+      properties: {
+        fileRef: { type: "string", minLength: 1 },
+      },
+    },
+  },
+  {
+    name: "media_video_trim",
+    description:
+      "Trim a video between startMs and endMs using keyframe or accurate mode.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["fileRef", "startMs", "endMs"],
+      properties: {
+        fileRef: { type: "string", minLength: 1 },
+        startMs: { type: "number", minimum: 0 },
+        endMs: { type: "number", exclusiveMinimum: 0 },
+        mode: { type: "string", enum: ["keyframe", "accurate"] },
+        includeAudio: { type: "boolean" },
+      },
+    },
+  },
+  {
+    name: "media_video_extract_frames",
+    description:
+      "Extract representative frames from a video by timestamps, keyframes, or scene delta.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["fileRef", "strategy"],
+      properties: {
+        fileRef: { type: "string", minLength: 1 },
+        strategy: {
+          type: "string",
+          enum: [
+            "timestamps",
+            "uniform",
+            "interval",
+            "keyframes",
+            "scene-delta",
+          ],
+        },
+        timestampsMs: { type: "array", items: { type: "number", minimum: 0 } },
+        count: { type: "integer", minimum: 1, maximum: 32 },
+        intervalMs: { type: "number", minimum: 100 },
+        sceneDeltaThreshold: { type: "number", minimum: 0, maximum: 1 },
+        maxDimension: { type: "integer", minimum: 64, maximum: 2048 },
+        format: { type: "string", enum: ["webp", "jpeg", "png", "raw-rgba"] },
+      },
+    },
+  },
+  {
+    name: "media_video_demux_audio",
+    description:
+      "Demux an audio track from a video container into a standalone audio file.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["fileRef"],
+      properties: {
+        fileRef: { type: "string", minLength: 1 },
+        trackIndex: { type: "integer", minimum: 0, maximum: 15 },
+      },
+    },
+  },
+];

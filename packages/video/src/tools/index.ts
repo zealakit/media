@@ -1,0 +1,278 @@
+import {
+  demuxAudioTrack,
+  extractVideoFrames,
+  probeVideo,
+  trimVideo,
+} from "../api.js";
+import {
+  MediaError,
+  type FrameExtractStrategy,
+  type MediaDomain,
+  type MediaErrorCode,
+  type VideoFrameFormat,
+  type VideoTrimMode,
+} from "../types.js";
+import {
+  VIDEO_TOOL_DEFINITIONS,
+  type JsonSchema,
+  type MediaToolDefinition,
+} from "./schemas.js";
+
+export { VIDEO_TOOL_DEFINITIONS, type JsonSchema, type MediaToolDefinition };
+
+export type MediaToolHost = {
+  readonly getBytes: (ref: string) => Promise<Uint8Array>;
+  readonly putBytes: (bytes: Uint8Array, mimeType: string) => Promise<string>;
+};
+
+export type MediaToolPolicy = {
+  readonly maxInputBytes?: number | undefined;
+};
+
+export type MediaToolResult =
+  | { readonly ok: true; readonly data: unknown }
+  | {
+      readonly ok: false;
+      readonly error: {
+        readonly code: MediaErrorCode;
+        readonly domain: MediaDomain;
+        readonly recoverable: boolean;
+        readonly message: string;
+        readonly details?: Readonly<Record<string, unknown>> | undefined;
+      };
+    };
+
+const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+function sanitizeNullProto(val: unknown, depth = 0): unknown {
+  if (depth > 16) {
+    throw new MediaError(
+      "MD1006_INVALID_TOOL_ARGS",
+      "runtime",
+      "Tool argument nesting exceeds max depth (16).",
+      true,
+    );
+  }
+  if (val === null || typeof val !== "object") {
+    return val;
+  }
+  if (Array.isArray(val)) {
+    return val.map((item) => sanitizeNullProto(item, depth + 1));
+  }
+  const clean = Object.create(null) as Record<string, unknown>;
+  for (const key of Object.keys(val)) {
+    if (FORBIDDEN_KEYS.has(key)) {
+      throw new MediaError(
+        "MD1006_INVALID_TOOL_ARGS",
+        "runtime",
+        `Forbidden property key "${key}" in tool arguments.`,
+        true,
+        { key },
+      );
+    }
+    clean[key] = sanitizeNullProto(
+      (val as Record<string, unknown>)[key],
+      depth + 1,
+    );
+  }
+  return clean;
+}
+
+export function createMediaToolExecutor(
+  host: MediaToolHost,
+  policy?: MediaToolPolicy,
+) {
+  const limits =
+    policy?.maxInputBytes !== undefined
+      ? { maxInputBytes: policy.maxInputBytes }
+      : undefined;
+
+  return async function executeMediaTool(
+    toolName: string,
+    rawArgs: unknown,
+  ): Promise<MediaToolResult> {
+    try {
+      const args = sanitizeNullProto(rawArgs) as Record<string, unknown>;
+      if (args === null || typeof args !== "object" || Array.isArray(args)) {
+        throw new MediaError(
+          "MD1006_INVALID_TOOL_ARGS",
+          "runtime",
+          "Tool arguments must be a JSON object.",
+          true,
+        );
+      }
+
+      switch (toolName) {
+        case "media_video_inspect": {
+          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const data = await probeVideo(bytes, { limits });
+          return { ok: true, data };
+        }
+        case "media_video_trim": {
+          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const res = await trimVideo(bytes, {
+            limits,
+            startMs: Number(args["startMs"] ?? 0),
+            endMs: Number(args["endMs"] ?? 0),
+            mode: args["mode"] as VideoTrimMode | undefined,
+            includeAudio:
+              typeof args["includeAudio"] === "boolean"
+                ? args["includeAudio"]
+                : undefined,
+          });
+          const outputRef = await host.putBytes(res.data, "video/mp4");
+          return {
+            ok: true,
+            data: {
+              outputRef,
+              container: res.container,
+              actualStartMs: res.actualStartMs,
+              actualEndMs: res.actualEndMs,
+              durationMs: res.durationMs,
+              byteLength: res.byteLength,
+            },
+          };
+        }
+        case "media_video_extract_frames": {
+          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const frames = await extractVideoFrames(bytes, {
+            limits,
+            strategy: String(
+              args["strategy"] ?? "keyframes",
+            ) as FrameExtractStrategy,
+            timestampsMs: Array.isArray(args["timestampsMs"])
+              ? (args["timestampsMs"] as number[])
+              : undefined,
+            count:
+              typeof args["count"] === "number" ? args["count"] : undefined,
+            intervalMs:
+              typeof args["intervalMs"] === "number"
+                ? args["intervalMs"]
+                : undefined,
+            sceneDeltaThreshold:
+              typeof args["sceneDeltaThreshold"] === "number"
+                ? args["sceneDeltaThreshold"]
+                : undefined,
+            maxDimension:
+              typeof args["maxDimension"] === "number"
+                ? args["maxDimension"]
+                : undefined,
+            format: args["format"] as VideoFrameFormat | undefined,
+          });
+          const outFrames = [];
+          for (const f of frames) {
+            const mime =
+              f.format === "raw-rgba"
+                ? "application/octet-stream"
+                : `image/${f.format}`;
+            const outputRef = await host.putBytes(f.data, mime);
+            outFrames.push({
+              index: f.index,
+              timestampMs: f.timestampMs,
+              outputRef,
+              width: f.width,
+              height: f.height,
+              byteLength: f.byteLength,
+            });
+          }
+          return { ok: true, data: { frames: outFrames } };
+        }
+        case "media_video_demux_audio": {
+          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const res = await demuxAudioTrack(bytes, {
+            limits,
+            trackIndex:
+              typeof args["trackIndex"] === "number"
+                ? args["trackIndex"]
+                : undefined,
+          });
+          const outputRef = await host.putBytes(res.data, "audio/mp4");
+          return {
+            ok: true,
+            data: {
+              outputRef,
+              codec: res.codec,
+              container: res.container,
+              durationMs: res.durationMs,
+              sampleRate: res.sampleRate,
+              channels: res.channels,
+              byteLength: res.byteLength,
+            },
+          };
+        }
+        default:
+          throw new MediaError(
+            "MD1006_INVALID_TOOL_ARGS",
+            "runtime",
+            `Unknown video tool: ${toolName}`,
+            true,
+          );
+      }
+    } catch (err) {
+      if (err instanceof MediaError) {
+        return {
+          ok: false,
+          error: {
+            code: err.code,
+            domain: err.domain,
+            recoverable: err.recoverable,
+            message: err.message,
+            details: err.details,
+          },
+        };
+      }
+      return {
+        ok: false,
+        error: {
+          code: "MD1004_WASM_TRAP",
+          domain: "runtime",
+          recoverable: false,
+          message: err instanceof Error ? err.message : String(err),
+        },
+      };
+    }
+  };
+}
+
+export function toGeminiTools(
+  defs: readonly MediaToolDefinition[] = VIDEO_TOOL_DEFINITIONS,
+) {
+  return defs.map((t) => ({
+    name: t.name,
+    description: t.description,
+    parametersJsonSchema: t.inputSchema,
+  }));
+}
+
+export function toOpenAiTools(
+  defs: readonly MediaToolDefinition[] = VIDEO_TOOL_DEFINITIONS,
+) {
+  return defs.map((t) => ({
+    type: "function" as const,
+    function: {
+      name: t.name,
+      description: t.description,
+      parameters: t.inputSchema,
+    },
+  }));
+}
+
+export function toAnthropicTools(
+  defs: readonly MediaToolDefinition[] = VIDEO_TOOL_DEFINITIONS,
+) {
+  return defs.map((t) => ({
+    name: t.name,
+    description: t.description,
+    input_schema: t.inputSchema,
+  }));
+}
+
+export function toMcpTools(
+  defs: readonly MediaToolDefinition[] = VIDEO_TOOL_DEFINITIONS,
+) {
+  return defs.map((t) => ({
+    name: t.name,
+    description: t.description,
+    inputSchema: t.inputSchema,
+  }));
+}
