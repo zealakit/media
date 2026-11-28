@@ -1,0 +1,167 @@
+export type MediaDomain = "runtime" | "image" | "video" | "audio" | "ui";
+export type MediaInput = Uint8Array | ArrayBuffer | Blob | File;
+export type WasmSource = WebAssembly.Module | BufferSource | URL | string;
+
+export type MediaErrorCode =
+  | "MD1001_EMPTY_OR_TRUNCATED"
+  | "MD1002_UNSUPPORTED_FORMAT"
+  | "MD1003_INPUT_TOO_LARGE"
+  | "MD1004_WASM_TRAP"
+  | "MD1005_ABORTED"
+  | "MD1006_INVALID_TOOL_ARGS"
+  | "MD4001_INVALID_AUDIO"
+  | "MD4002_UNSUPPORTED_SAMPLE_RATE"
+  | "MD4003_ENCODER_UNAVAILABLE"
+  | "MD4004_CHUNK_LIMIT_IMPOSSIBLE";
+
+export type MediaErrorDetails = Readonly<Record<string, unknown>>;
+
+export class MediaError extends Error {
+  readonly code: MediaErrorCode;
+  readonly domain: MediaDomain;
+  readonly recoverable: boolean;
+  readonly details: MediaErrorDetails;
+
+  constructor(
+    code: MediaErrorCode,
+    domain: MediaDomain,
+    message: string,
+    recoverable = false,
+    details: MediaErrorDetails = {},
+  ) {
+    super(message);
+    this.name = "MediaError";
+    this.code = code;
+    this.domain = domain;
+    this.recoverable = recoverable;
+    this.details = Object.freeze({ ...details });
+  }
+}
+
+export type MediaSafetyLimits = {
+  readonly maxInputBytes?: number | undefined;
+};
+
+export type MediaRuntimeConfig = {
+  readonly worker?: boolean | "auto" | undefined;
+  readonly maxWorkers?: number | undefined;
+  readonly idleTimeoutMs?: number | undefined;
+  readonly workerUrl?: URL | string | undefined;
+};
+
+export type MediaCallOptions = {
+  readonly signal?: AbortSignal | undefined;
+  readonly limits?: MediaSafetyLimits | undefined;
+};
+
+export type AudioInputFormat = "wav" | "mp3" | "ogg";
+export type AudioOutputFormat = "wav" | "ogg" | "mp3";
+
+export type AudioProbeResult = {
+  readonly format: AudioInputFormat;
+  readonly codec: "pcm" | "mp3" | "opus" | "vorbis";
+  readonly durationMs: number;
+  readonly sampleRate: number;
+  readonly channels: number;
+  readonly bitDepth: number | null;
+  readonly bitrateBps: number | null;
+  readonly byteLength: number;
+};
+
+export type ConvertAudioOptions = MediaCallOptions & {
+  readonly format: AudioOutputFormat;
+  readonly sampleRate?: number | undefined;
+  readonly channels?: 1 | 2 | undefined;
+  readonly bitrateKbps?: number | undefined;
+  readonly startMs?: number | undefined;
+  readonly endMs?: number | undefined;
+};
+
+export type ConvertAudioResult = {
+  readonly data: Uint8Array;
+  readonly format: AudioOutputFormat;
+  readonly durationMs: number;
+  readonly sampleRate: number;
+  readonly channels: number;
+  readonly byteLength: number;
+};
+
+export type TimeSegment = {
+  readonly startMs: number;
+  readonly endMs: number;
+  readonly durationMs: number;
+};
+
+export type SilenceDetectOptions = MediaCallOptions & {
+  readonly thresholdDb?: number | undefined;
+  readonly minSilenceDurationMs?: number | undefined;
+  readonly paddingMs?: number | undefined;
+  readonly windowMs?: number | undefined;
+  readonly hopMs?: number | undefined;
+};
+
+export type SilenceDetectResult = {
+  readonly durationMs: number;
+  readonly speechSegments: readonly TimeSegment[];
+  readonly silenceSegments: readonly TimeSegment[];
+  readonly totalSpeechMs: number;
+  readonly totalSilenceMs: number;
+};
+
+export type TrimSilenceOptions = SilenceDetectOptions & {
+  readonly mode?: "edges" | "all" | undefined;
+  readonly maxInternalSilenceMs?: number | undefined;
+  readonly fadeMs?: number | undefined;
+  readonly format?: AudioOutputFormat | undefined;
+  readonly sampleRate?: number | undefined;
+  readonly channels?: 1 | 2 | undefined;
+};
+
+export type SplitForSttOptions = SilenceDetectOptions & {
+  readonly format?: AudioOutputFormat | undefined;
+  readonly sampleRate?: number | undefined;
+  readonly channels?: 1 | 2 | undefined;
+  readonly maxChunkDurationMs?: number | undefined;
+  readonly maxChunkBytes?: number | undefined;
+  readonly lookbackWindowMs?: number | undefined;
+  readonly fadeMs?: number | undefined;
+};
+
+export type AudioSttChunk = {
+  readonly index: number;
+  readonly data: Uint8Array;
+  readonly startMs: number;
+  readonly endMs: number;
+  readonly durationMs: number;
+  readonly byteLength: number;
+};
+
+export type SplitForSttResult = {
+  readonly format: AudioOutputFormat;
+  readonly sampleRate: number;
+  readonly channels: number;
+  readonly totalDurationMs: number;
+  readonly chunks: readonly AudioSttChunk[];
+};
+
+export type WaveformPeaksOptions = MediaCallOptions & {
+  readonly buckets?: number | undefined;
+};
+
+export type WaveformPeaksResult = {
+  readonly durationMs: number;
+  readonly buckets: number;
+  readonly mins: Float32Array;
+  readonly maxs: Float32Array;
+  readonly rms: Float32Array;
+};
+
+export type AudioEncoderAdapter = {
+  readonly format: AudioOutputFormat;
+  readonly encodePcm: (
+    pcmInterleavedF32: Float32Array,
+    sampleRate: number,
+    channels: number,
+    bitrateKbps?: number,
+  ) => Promise<Uint8Array>;
+};

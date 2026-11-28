@@ -1,0 +1,304 @@
+import {
+  convertAudio,
+  probeAudio,
+  splitAudioForStt,
+  trimSilence,
+} from "../api.js";
+import {
+  MediaError,
+  type AudioOutputFormat,
+  type MediaDomain,
+  type MediaErrorCode,
+} from "../types.js";
+import {
+  AUDIO_TOOL_DEFINITIONS,
+  type JsonSchema,
+  type MediaToolDefinition,
+} from "./schemas.js";
+
+export { AUDIO_TOOL_DEFINITIONS, type JsonSchema, type MediaToolDefinition };
+
+export type MediaToolHost = {
+  readonly getBytes: (ref: string) => Promise<Uint8Array>;
+  readonly putBytes: (bytes: Uint8Array, mimeType: string) => Promise<string>;
+};
+
+export type MediaToolPolicy = {
+  readonly maxInputBytes?: number | undefined;
+  readonly maxOutputBytes?: number | undefined;
+};
+
+export type MediaToolResult =
+  | { readonly ok: true; readonly data: unknown }
+  | {
+      readonly ok: false;
+      readonly error: {
+        readonly code: MediaErrorCode;
+        readonly domain: MediaDomain;
+        readonly recoverable: boolean;
+        readonly message: string;
+        readonly details?: Readonly<Record<string, unknown>> | undefined;
+      };
+    };
+
+const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+function sanitizeNullProto(val: unknown, depth = 0): unknown {
+  if (depth > 16) {
+    throw new MediaError(
+      "MD1006_INVALID_TOOL_ARGS",
+      "runtime",
+      "Tool argument nesting exceeds max depth (16).",
+      true,
+    );
+  }
+  if (val === null || typeof val !== "object") {
+    return val;
+  }
+  if (Array.isArray(val)) {
+    return val.map((item) => sanitizeNullProto(item, depth + 1));
+  }
+  const clean = Object.create(null) as Record<string, unknown>;
+  for (const key of Object.keys(val)) {
+    if (FORBIDDEN_KEYS.has(key)) {
+      throw new MediaError(
+        "MD1006_INVALID_TOOL_ARGS",
+        "runtime",
+        `Forbidden property key "${key}" in tool arguments.`,
+        true,
+        { key },
+      );
+    }
+    clean[key] = sanitizeNullProto(
+      (val as Record<string, unknown>)[key],
+      depth + 1,
+    );
+  }
+  return clean;
+}
+
+function mimeForFormat(fmt: AudioOutputFormat): string {
+  switch (fmt) {
+    case "ogg":
+      return "audio/ogg";
+    case "mp3":
+      return "audio/mpeg";
+    default:
+      return "audio/wav";
+  }
+}
+
+export function createMediaToolExecutor(
+  host: MediaToolHost,
+  policy?: MediaToolPolicy,
+) {
+  const limits =
+    policy?.maxInputBytes !== undefined
+      ? { maxInputBytes: policy.maxInputBytes }
+      : undefined;
+
+  return async function executeMediaTool(
+    toolName: string,
+    rawArgs: unknown,
+  ): Promise<MediaToolResult> {
+    try {
+      const args = sanitizeNullProto(rawArgs) as Record<string, unknown>;
+      if (args === null || typeof args !== "object" || Array.isArray(args)) {
+        throw new MediaError(
+          "MD1006_INVALID_TOOL_ARGS",
+          "runtime",
+          "Tool arguments must be a JSON object.",
+          true,
+        );
+      }
+
+      switch (toolName) {
+        case "media_audio_inspect": {
+          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const data = await probeAudio(bytes, { limits });
+          return { ok: true, data };
+        }
+        case "media_audio_convert": {
+          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const format = String(args["format"] ?? "wav") as AudioOutputFormat;
+          const res = await convertAudio(bytes, {
+            limits,
+            format,
+            sampleRate:
+              typeof args["sampleRate"] === "number"
+                ? args["sampleRate"]
+                : undefined,
+            channels:
+              args["channels"] === 1 || args["channels"] === 2
+                ? args["channels"]
+                : undefined,
+            startMs:
+              typeof args["startMs"] === "number" ? args["startMs"] : undefined,
+            endMs:
+              typeof args["endMs"] === "number" ? args["endMs"] : undefined,
+          });
+          const outputRef = await host.putBytes(
+            res.data,
+            mimeForFormat(res.format),
+          );
+          return {
+            ok: true,
+            data: {
+              outputRef,
+              format: res.format,
+              durationMs: res.durationMs,
+              sampleRate: res.sampleRate,
+              channels: res.channels,
+              byteLength: res.byteLength,
+            },
+          };
+        }
+        case "media_audio_trim_silence": {
+          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const before = await probeAudio(bytes, { limits });
+          const res = await trimSilence(bytes, {
+            limits,
+            thresholdDb:
+              typeof args["thresholdDb"] === "number"
+                ? args["thresholdDb"]
+                : undefined,
+            minSilenceDurationMs:
+              typeof args["minSilenceDurationMs"] === "number"
+                ? args["minSilenceDurationMs"]
+                : undefined,
+            mode:
+              args["mode"] === "all" || args["mode"] === "edges"
+                ? args["mode"]
+                : undefined,
+            maxInternalSilenceMs:
+              typeof args["maxInternalSilenceMs"] === "number"
+                ? args["maxInternalSilenceMs"]
+                : undefined,
+            format: args["format"] as AudioOutputFormat | undefined,
+          });
+          const outputRef = await host.putBytes(
+            res.data,
+            mimeForFormat(res.format),
+          );
+          return {
+            ok: true,
+            data: {
+              outputRef,
+              durationMs: res.durationMs,
+              removedSilenceMs: Math.max(0, before.durationMs - res.durationMs),
+              byteLength: res.byteLength,
+            },
+          };
+        }
+        case "media_audio_split_for_stt": {
+          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const res = await splitAudioForStt(bytes, {
+            limits,
+            format: args["format"] as AudioOutputFormat | undefined,
+            sampleRate:
+              typeof args["sampleRate"] === "number"
+                ? args["sampleRate"]
+                : undefined,
+            maxChunkDurationMs:
+              typeof args["maxChunkDurationMs"] === "number"
+                ? args["maxChunkDurationMs"]
+                : undefined,
+            maxChunkBytes:
+              typeof args["maxChunkBytes"] === "number"
+                ? args["maxChunkBytes"]
+                : undefined,
+          });
+          const mime = mimeForFormat(res.format);
+          const outChunks = [];
+          for (const c of res.chunks) {
+            const outputRef = await host.putBytes(c.data, mime);
+            outChunks.push({
+              index: c.index,
+              outputRef,
+              startMs: c.startMs,
+              endMs: c.endMs,
+              durationMs: c.durationMs,
+              byteLength: c.byteLength,
+            });
+          }
+          return {
+            ok: true,
+            data: { totalDurationMs: res.totalDurationMs, chunks: outChunks },
+          };
+        }
+        default:
+          throw new MediaError(
+            "MD1006_INVALID_TOOL_ARGS",
+            "runtime",
+            `Unknown audio tool: ${toolName}`,
+            true,
+          );
+      }
+    } catch (err) {
+      if (err instanceof MediaError) {
+        return {
+          ok: false,
+          error: {
+            code: err.code,
+            domain: err.domain,
+            recoverable: err.recoverable,
+            message: err.message,
+            details: err.details,
+          },
+        };
+      }
+      return {
+        ok: false,
+        error: {
+          code: "MD1004_WASM_TRAP",
+          domain: "runtime",
+          recoverable: false,
+          message: err instanceof Error ? err.message : String(err),
+        },
+      };
+    }
+  };
+}
+
+export function toGeminiTools(
+  defs: readonly MediaToolDefinition[] = AUDIO_TOOL_DEFINITIONS,
+) {
+  return defs.map((t) => ({
+    name: t.name,
+    description: t.description,
+    parametersJsonSchema: t.inputSchema,
+  }));
+}
+
+export function toOpenAiTools(
+  defs: readonly MediaToolDefinition[] = AUDIO_TOOL_DEFINITIONS,
+) {
+  return defs.map((t) => ({
+    type: "function" as const,
+    function: {
+      name: t.name,
+      description: t.description,
+      parameters: t.inputSchema,
+    },
+  }));
+}
+
+export function toAnthropicTools(
+  defs: readonly MediaToolDefinition[] = AUDIO_TOOL_DEFINITIONS,
+) {
+  return defs.map((t) => ({
+    name: t.name,
+    description: t.description,
+    input_schema: t.inputSchema,
+  }));
+}
+
+export function toMcpTools(
+  defs: readonly MediaToolDefinition[] = AUDIO_TOOL_DEFINITIONS,
+) {
+  return defs.map((t) => ({
+    name: t.name,
+    description: t.description,
+    inputSchema: t.inputSchema,
+  }));
+}

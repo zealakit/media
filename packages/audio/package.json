@@ -1,0 +1,65 @@
+{
+  "name": "@zealakit/media-audio",
+  "version": "1.0.0-beta.1",
+  "private": false,
+  "type": "module",
+  "sideEffects": false,
+  "description": "High-performance Rust/Wasm audio conversion, silence detection/trimming, Whisper STT chunking, and waveform peaks.",
+  "author": "nqhed - Huy Ed. Nguyen",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zealakit/media.git",
+    "directory": "packages/audio"
+  },
+  "homepage": "https://github.com/zealakit/media#readme",
+  "bugs": {
+    "url": "https://github.com/zealakit/media/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "dist",
+    "wasm",
+    "README.md",
+    "LICENSE"
+  ],
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "publishConfig": {
+    "access": "public"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "browser": "./dist/browser/index.js",
+      "node": "./dist/node/index.js",
+      "bun": "./dist/node/index.js",
+      "default": "./dist/index.js"
+    },
+    "./tools": {
+      "types": "./dist/tools/index.d.ts",
+      "import": "./dist/tools/index.js",
+      "default": "./dist/tools/index.js"
+    },
+    "./worker": {
+      "types": "./dist/worker/index.d.ts",
+      "browser": "./dist/worker/browser-worker.js",
+      "node": "./dist/worker/node-worker.js",
+      "bun": "./dist/worker/node-worker.js",
+      "default": "./dist/worker/browser-worker.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dependencies": {},
+  "peerDependencies": {},
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "pnpm build && node --test tests/*.test.ts",
+    "clean": "rm -rf dist",
+    "prepack": "pnpm run build"
+  }
+}

@@ -1,0 +1,423 @@
+import {
+  MediaError,
+  type AudioProbeResult,
+  type MediaDomain,
+  type MediaErrorCode,
+  type MediaInput,
+  type MediaSafetyLimits,
+  type SilenceDetectResult,
+  type WasmSource,
+  type WaveformPeaksResult,
+} from "./types.js";
+
+const DEFAULT_MAX_AUDIO_BYTES = 536_870_912; // 512 MB
+
+type WasmExports = {
+  readonly memory: WebAssembly.Memory;
+  readonly alloc_bytes: (len: number) => number;
+  readonly dealloc_bytes: (ptr: number, len: number) => void;
+  readonly result_header_ptr: () => number;
+  readonly aud_probe: (
+    ptr: number,
+    len: number,
+    optsPtr: number,
+    optsLen: number,
+  ) => number;
+  readonly aud_decode_pcm_f32: (
+    ptr: number,
+    len: number,
+    optsPtr: number,
+    optsLen: number,
+  ) => number;
+  readonly aud_convert: (
+    ptr: number,
+    len: number,
+    optsPtr: number,
+    optsLen: number,
+  ) => number;
+  readonly aud_detect_silence: (
+    ptr: number,
+    len: number,
+    optsPtr: number,
+    optsLen: number,
+  ) => number;
+  readonly aud_trim_silence: (
+    ptr: number,
+    len: number,
+    optsPtr: number,
+    optsLen: number,
+  ) => number;
+  readonly aud_split_for_stt: (
+    ptr: number,
+    len: number,
+    optsPtr: number,
+    optsLen: number,
+  ) => number;
+  readonly aud_waveform_peaks: (
+    ptr: number,
+    len: number,
+    optsPtr: number,
+    optsLen: number,
+  ) => number;
+};
+
+let wasmExports: WasmExports | null = null;
+let wasmInitPromise: Promise<WasmExports> | null = null;
+let configuredSource: WasmSource | undefined;
+
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
+
+export function setAudioWasmSource(source?: WasmSource): void {
+  if (source !== undefined) {
+    configuredSource = source;
+    wasmExports = null;
+    wasmInitPromise = null;
+  }
+}
+
+export async function normalizeAudioInput(
+  input: MediaInput,
+  limits?: MediaSafetyLimits,
+): Promise<Uint8Array> {
+  const maxBytes = limits?.maxInputBytes ?? DEFAULT_MAX_AUDIO_BYTES;
+  let bytes: Uint8Array;
+  if (input instanceof Uint8Array) {
+    bytes = new Uint8Array(
+      input.buffer,
+      input.byteOffset,
+      input.byteLength,
+    ).slice();
+  } else if (input instanceof ArrayBuffer) {
+    bytes = new Uint8Array(input).slice();
+  } else if (typeof Blob !== "undefined" && input instanceof Blob) {
+    if (input.size > maxBytes) {
+      throw new MediaError(
+        "MD1003_INPUT_TOO_LARGE",
+        "runtime",
+        `Audio size ${input.size} exceeds ${maxBytes}.`,
+        false,
+        { byteLength: input.size, maxBytes },
+      );
+    }
+    bytes = new Uint8Array(await input.arrayBuffer());
+  } else {
+    throw new MediaError(
+      "MD1001_EMPTY_OR_TRUNCATED",
+      "runtime",
+      "Unsupported audio input.",
+      false,
+    );
+  }
+  if (bytes.byteLength > maxBytes) {
+    throw new MediaError(
+      "MD1003_INPUT_TOO_LARGE",
+      "runtime",
+      `Audio byteLength ${bytes.byteLength} exceeds ${maxBytes}.`,
+      false,
+      { byteLength: bytes.byteLength, maxBytes },
+    );
+  }
+  return bytes;
+}
+
+async function loadWasmModule(
+  source?: WasmSource,
+): Promise<WebAssembly.Instance> {
+  if (source instanceof WebAssembly.Module) {
+    return WebAssembly.instantiate(source, {});
+  }
+  if (
+    source !== undefined &&
+    (ArrayBuffer.isView(source) || source instanceof ArrayBuffer)
+  ) {
+    const res = await WebAssembly.instantiate(source, {});
+    return res.instance;
+  }
+  const url =
+    source instanceof URL
+      ? source
+      : typeof source === "string"
+        ? new URL(source, import.meta.url)
+        : new URL("../wasm/media_audio_wasm.wasm", import.meta.url);
+
+  if (url.protocol === "file:") {
+    const { readFile } = await import("node:fs/promises");
+    const bytes = await readFile(url);
+    const res = await WebAssembly.instantiate(bytes, {});
+    return res.instance;
+  }
+  const resp = await fetch(url);
+  if (!resp.ok) {
+    throw new MediaError(
+      "MD1004_WASM_TRAP",
+      "runtime",
+      `Wasm fetch failed (${resp.status}).`,
+    );
+  }
+  const res = await WebAssembly.instantiate(await resp.arrayBuffer(), {});
+  return res.instance;
+}
+
+export async function ensureAudioWasm(): Promise<WasmExports> {
+  if (wasmExports !== null) {
+    return wasmExports;
+  }
+  if (wasmInitPromise !== null) {
+    return wasmInitPromise;
+  }
+  wasmInitPromise = loadWasmModule(configuredSource).then((inst) => {
+    wasmExports = inst.exports as unknown as WasmExports;
+    return wasmExports;
+  });
+  return wasmInitPromise;
+}
+
+type WasmErrPayload = {
+  readonly code: MediaErrorCode;
+  readonly domain: MediaDomain;
+  readonly recoverable: boolean;
+  readonly message: string;
+  readonly details?: Readonly<Record<string, unknown>> | undefined;
+};
+
+function readResult(exp: WasmExports): {
+  readonly out: Uint8Array;
+  readonly metaText: string;
+} {
+  const hdrPtr = exp.result_header_ptr();
+  const view = new DataView(exp.memory.buffer, hdrPtr, 20);
+  const status = view.getUint32(0, true);
+  const outPtr = view.getUint32(4, true);
+  const outLen = view.getUint32(8, true);
+  const metaPtr = view.getUint32(12, true);
+  const metaLen = view.getUint32(16, true);
+
+  const metaBytes =
+    metaLen > 0
+      ? new Uint8Array(exp.memory.buffer, metaPtr, metaLen).slice()
+      : new Uint8Array(0);
+  const metaText = textDecoder.decode(metaBytes);
+  if (status !== 0) {
+    const parsed = JSON.parse(metaText) as WasmErrPayload;
+    throw new MediaError(
+      parsed.code,
+      parsed.domain,
+      parsed.message,
+      parsed.recoverable,
+      parsed.details ?? {},
+    );
+  }
+  const out: Uint8Array =
+    outLen > 0
+      ? new Uint8Array(exp.memory.buffer, outPtr, outLen).slice()
+      : new Uint8Array(0);
+  return { out, metaText };
+}
+
+function withAlloc(
+  exp: WasmExports,
+  bytes: Uint8Array,
+  fn: (ptr: number, len: number) => void,
+): void {
+  const len = bytes.byteLength;
+  const ptr = len > 0 ? exp.alloc_bytes(len) : 0;
+  try {
+    if (len > 0) {
+      new Uint8Array(exp.memory.buffer, ptr, len).set(bytes);
+    }
+    fn(ptr, len);
+  } finally {
+    if (len > 0) {
+      exp.dealloc_bytes(ptr, len);
+    }
+  }
+}
+
+export async function callAudProbe(
+  bytes: Uint8Array,
+): Promise<AudioProbeResult> {
+  const exp = await ensureAudioWasm();
+  let metaText = "{}";
+  withAlloc(exp, bytes, (ptr, len) => {
+    exp.aud_probe(ptr, len, 0, 0);
+    metaText = readResult(exp).metaText;
+  });
+  return JSON.parse(metaText) as AudioProbeResult;
+}
+
+export async function callAudDecodePcmF32(bytes: Uint8Array): Promise<{
+  readonly pcm: Float32Array;
+  readonly sampleRate: number;
+  readonly channels: number;
+}> {
+  const exp = await ensureAudioWasm();
+  let res: { readonly out: Uint8Array; readonly metaText: string } = {
+    out: new Uint8Array(0),
+    metaText: "{}",
+  };
+  withAlloc(exp, bytes, (ptr, len) => {
+    exp.aud_decode_pcm_f32(ptr, len, 0, 0);
+    res = readResult(exp);
+  });
+  const meta = JSON.parse(res.metaText) as {
+    readonly sampleRate: number;
+    readonly channels: number;
+  };
+  return {
+    pcm: new Float32Array(res.out.slice().buffer),
+    sampleRate: meta.sampleRate,
+    channels: meta.channels,
+  };
+}
+
+export async function callAudConvert(
+  bytes: Uint8Array,
+  opts: unknown,
+): Promise<Uint8Array> {
+  const exp = await ensureAudioWasm();
+  const optsBytes = textEncoder.encode(JSON.stringify(opts));
+  let out: Uint8Array = new Uint8Array(0);
+  withAlloc(exp, bytes, (bPtr, bLen) => {
+    withAlloc(exp, optsBytes, (oPtr, oLen) => {
+      exp.aud_convert(bPtr, bLen, oPtr, oLen);
+      out = readResult(exp).out;
+    });
+  });
+  return out;
+}
+
+export async function callAudDetectSilence(
+  bytes: Uint8Array,
+  opts: unknown,
+): Promise<SilenceDetectResult> {
+  const exp = await ensureAudioWasm();
+  const optsBytes = textEncoder.encode(JSON.stringify(opts));
+  let metaText = "{}";
+  withAlloc(exp, bytes, (bPtr, bLen) => {
+    withAlloc(exp, optsBytes, (oPtr, oLen) => {
+      exp.aud_detect_silence(bPtr, bLen, oPtr, oLen);
+      metaText = readResult(exp).metaText;
+    });
+  });
+  return JSON.parse(metaText) as SilenceDetectResult;
+}
+
+export async function callAudTrimSilence(
+  bytes: Uint8Array,
+  opts: unknown,
+): Promise<{
+  readonly data: Uint8Array;
+  readonly silence: SilenceDetectResult;
+}> {
+  const exp = await ensureAudioWasm();
+  const optsBytes = textEncoder.encode(JSON.stringify(opts));
+  let res: { readonly out: Uint8Array; readonly metaText: string } = {
+    out: new Uint8Array(0),
+    metaText: "{}",
+  };
+  withAlloc(exp, bytes, (bPtr, bLen) => {
+    withAlloc(exp, optsBytes, (oPtr, oLen) => {
+      exp.aud_trim_silence(bPtr, bLen, oPtr, oLen);
+      res = readResult(exp);
+    });
+  });
+  return {
+    data: res.out,
+    silence: JSON.parse(res.metaText) as SilenceDetectResult,
+  };
+}
+
+export async function callAudSplitForStt(
+  bytes: Uint8Array,
+  opts: unknown,
+): Promise<{
+  readonly packed: Uint8Array;
+  readonly meta: {
+    readonly format: string;
+    readonly sampleRate: number;
+    readonly channels: number;
+    readonly chunks: readonly {
+      readonly index: number;
+      readonly byteOffset: number;
+      readonly byteLength: number;
+      readonly startMs: number;
+      readonly endMs: number;
+      readonly durationMs: number;
+    }[];
+  };
+}> {
+  const exp = await ensureAudioWasm();
+  const optsBytes = textEncoder.encode(JSON.stringify(opts));
+  let res: { readonly out: Uint8Array; readonly metaText: string } = {
+    out: new Uint8Array(0),
+    metaText: "{}",
+  };
+  withAlloc(exp, bytes, (bPtr, bLen) => {
+    withAlloc(exp, optsBytes, (oPtr, oLen) => {
+      exp.aud_split_for_stt(bPtr, bLen, oPtr, oLen);
+      res = readResult(exp);
+    });
+  });
+  return {
+    packed: res.out,
+    meta: JSON.parse(res.metaText) as {
+      readonly format: string;
+      readonly sampleRate: number;
+      readonly channels: number;
+      readonly chunks: readonly {
+        readonly index: number;
+        readonly byteOffset: number;
+        readonly byteLength: number;
+        readonly startMs: number;
+        readonly endMs: number;
+        readonly durationMs: number;
+      }[];
+    },
+  };
+}
+
+function slicePeakArrays(
+  rawBytes: Uint8Array,
+  buckets: number,
+): {
+  readonly mins: Float32Array;
+  readonly maxs: Float32Array;
+  readonly rms: Float32Array;
+} {
+  const byteLen = buckets * 4;
+  const mins = new Float32Array(rawBytes.slice(0, byteLen).buffer);
+  const maxs = new Float32Array(rawBytes.slice(byteLen, byteLen * 2).buffer);
+  const rms = new Float32Array(rawBytes.slice(byteLen * 2, byteLen * 3).buffer);
+  return { mins, maxs, rms };
+}
+
+export async function callAudWaveformPeaks(
+  bytes: Uint8Array,
+  opts: unknown,
+): Promise<WaveformPeaksResult> {
+  const exp = await ensureAudioWasm();
+  const optsBytes = textEncoder.encode(JSON.stringify(opts));
+  let res: { readonly out: Uint8Array; readonly metaText: string } = {
+    out: new Uint8Array(0),
+    metaText: "{}",
+  };
+  withAlloc(exp, bytes, (bPtr, bLen) => {
+    withAlloc(exp, optsBytes, (oPtr, oLen) => {
+      exp.aud_waveform_peaks(bPtr, bLen, oPtr, oLen);
+      res = readResult(exp);
+    });
+  });
+  const meta = JSON.parse(res.metaText) as {
+    readonly durationMs: number;
+    readonly buckets: number;
+  };
+  const { mins, maxs, rms } = slicePeakArrays(res.out, meta.buckets);
+  return {
+    durationMs: meta.durationMs,
+    buckets: meta.buckets,
+    mins,
+    maxs,
+    rms,
+  };
+}
