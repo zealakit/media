@@ -1,5 +1,6 @@
 import {
   MediaError,
+  type AudioContainerDecoder,
   type AudioEncoderAdapter,
   type AudioLoudnessMeasurement,
   type AudioProbeResult,
@@ -31,11 +32,36 @@ import {
 export { configureAudioRuntime, disposeAudioWorkers };
 
 let registeredEncoderAdapter: AudioEncoderAdapter | null = null;
+let registeredContainerDecoder: AudioContainerDecoder | null = null;
 
 export function registerAudioEncoderAdapter(
   adapter: AudioEncoderAdapter | null,
 ): void {
   registeredEncoderAdapter = adapter;
+}
+
+export function registerAudioContainerDecoder(
+  decoder: AudioContainerDecoder | null,
+): void {
+  registeredContainerDecoder = decoder;
+}
+
+function isIsoBmffAudio(bytes: Uint8Array): boolean {
+  return (
+    bytes.byteLength >= 12 &&
+    bytes[4] === 0x66 &&
+    bytes[5] === 0x74 &&
+    bytes[6] === 0x79 &&
+    bytes[7] === 0x70
+  );
+}
+
+async function resolveDspBytes(bytes: Uint8Array): Promise<Uint8Array> {
+  if (!isIsoBmffAudio(bytes) || registeredContainerDecoder === null) {
+    return bytes;
+  }
+  const transcoded = await registeredContainerDecoder(bytes);
+  return transcoded ?? bytes;
 }
 
 export async function initAudioWasm(source?: WasmSource): Promise<void> {
@@ -55,7 +81,8 @@ export async function convertAudio(
   input: MediaInput,
   options: ConvertAudioOptions,
 ): Promise<ConvertAudioResult> {
-  const bytes = await normalizeAudioInput(input, options.limits);
+  const rawBytes = await normalizeAudioInput(input, options.limits);
+  const bytes = await resolveDspBytes(rawBytes);
   if (options.format === "mp3") {
     if (
       registeredEncoderAdapter === null ||
@@ -139,7 +166,9 @@ export async function detectSilence(
   input: MediaInput,
   options?: SilenceDetectOptions,
 ): Promise<SilenceDetectResult> {
-  const bytes = await normalizeAudioInput(input, options?.limits);
+  const bytes = await resolveDspBytes(
+    await normalizeAudioInput(input, options?.limits),
+  );
   return runAudioOp<SilenceDetectResult>(
     "detectSilence",
     {
@@ -160,7 +189,9 @@ export async function trimSilence(
   input: MediaInput,
   options?: TrimSilenceOptions,
 ): Promise<ConvertAudioResult> {
-  const bytes = await normalizeAudioInput(input, options?.limits);
+  const bytes = await resolveDspBytes(
+    await normalizeAudioInput(input, options?.limits),
+  );
   const format = options?.format ?? "wav";
   if (format === "mp3") {
     throw new MediaError(
@@ -211,7 +242,9 @@ export async function splitAudioForStt(
   input: MediaInput,
   options?: SplitForSttOptions,
 ): Promise<SplitForSttResult> {
-  const bytes = await normalizeAudioInput(input, options?.limits);
+  const bytes = await resolveDspBytes(
+    await normalizeAudioInput(input, options?.limits),
+  );
   const res = await runAudioOp<{
     readonly packed: Uint8Array;
     readonly meta: {
@@ -272,7 +305,9 @@ export async function computeWaveformPeaks(
   input: MediaInput,
   options?: WaveformPeaksOptions,
 ): Promise<WaveformPeaksResult> {
-  const bytes = await normalizeAudioInput(input, options?.limits);
+  const bytes = await resolveDspBytes(
+    await normalizeAudioInput(input, options?.limits),
+  );
   return runAudioOp<WaveformPeaksResult>(
     "waveformPeaks",
     { bytes, options: { buckets: options?.buckets } },
@@ -319,7 +354,9 @@ export async function measureLoudness(
   input: MediaInput,
   options?: MediaCallOptions,
 ): Promise<AudioLoudnessMeasurement> {
-  const bytes = await normalizeAudioInput(input, options?.limits);
+  const bytes = await resolveDspBytes(
+    await normalizeAudioInput(input, options?.limits),
+  );
   return runAudioOp<AudioLoudnessMeasurement>(
     "measureLoudness",
     { bytes },
@@ -331,7 +368,9 @@ export async function normalizeAudio(
   input: MediaInput,
   options?: NormalizeAudioOptions,
 ): Promise<NormalizeAudioResult> {
-  const bytes = await normalizeAudioInput(input, options?.limits);
+  const bytes = await resolveDspBytes(
+    await normalizeAudioInput(input, options?.limits),
+  );
   const format = options?.format ?? "wav";
   const res = await runAudioOp<{
     readonly data: Uint8Array;
@@ -363,7 +402,9 @@ export async function detectSpeakerHints(
   input: MediaInput,
   options?: DetectSpeakerHintsOptions,
 ): Promise<readonly SpeakerHint[]> {
-  const bytes = await normalizeAudioInput(input, options?.limits);
+  const bytes = await resolveDspBytes(
+    await normalizeAudioInput(input, options?.limits),
+  );
   return runAudioOp<readonly SpeakerHint[]>(
     "detectSpeakerHints",
     {

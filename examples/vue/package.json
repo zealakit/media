@@ -11,8 +11,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@zealakit/media-audio": "workspace:*",
     "@zealakit/media-audio-vue": "workspace:*",
+    "@zealakit/media-image": "workspace:*",
     "@zealakit/media-image-vue": "workspace:*",
+    "@zealakit/media-video": "workspace:*",
     "@zealakit/media-video-vue": "workspace:*",
     "vue": "^3.5.13"
   },

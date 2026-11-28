@@ -79,7 +79,10 @@ let avifInstancePromise: Promise<WasmAvifExports> | null = null;
 
 async function loadWasmBytes(url: URL): Promise<Uint8Array> {
   if (url.protocol === "file:") {
-    const fs = await import("node:fs/promises");
+    const fsSpec = "node:fs/promises";
+    const fs = (await import(/* @vite-ignore */ fsSpec)) as {
+      readonly readFile: (p: URL) => Promise<Uint8Array<ArrayBuffer>>;
+    };
     const buf = await fs.readFile(url);
     return buf.subarray(0, buf.byteLength);
   }
@@ -105,12 +108,31 @@ async function instantiateFromSource<T extends WebAssembly.Exports>(
       const inst = await WebAssembly.instantiate(resolved, {});
       return inst.exports as T;
     }
-    if (typeof resolved === "string" || resolved instanceof URL) {
-      const url =
-        typeof resolved === "string"
-          ? new URL(resolved, import.meta.url)
-          : resolved;
-      const bytes = await loadWasmBytes(url);
+    if (typeof resolved === "string") {
+      if (resolved.startsWith("file://")) {
+        const bytes = await loadWasmBytes(new URL(resolved));
+        const copy = new Uint8Array(bytes.byteLength);
+        copy.set(bytes.subarray(0, bytes.byteLength));
+        const { instance } = await WebAssembly.instantiate(copy.buffer, {});
+        return instance.exports as T;
+      }
+      const resp = await fetch(resolved);
+      if (!resp.ok) {
+        throw new MediaError(
+          "MD1007_WASM_INIT_FAILED",
+          "runtime",
+          `Failed to fetch Wasm binary (${resp.status})`,
+          false,
+        );
+      }
+      const { instance } = await WebAssembly.instantiate(
+        await resp.arrayBuffer(),
+        {},
+      );
+      return instance.exports as T;
+    }
+    if (resolved instanceof URL) {
+      const bytes = await loadWasmBytes(resolved);
       const copy = new Uint8Array(bytes.byteLength);
       copy.set(bytes.subarray(0, bytes.byteLength));
       const { instance } = await WebAssembly.instantiate(copy.buffer, {});

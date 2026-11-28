@@ -11,8 +11,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@zealakit/media-audio": "workspace:*",
     "@zealakit/media-audio-react": "workspace:*",
+    "@zealakit/media-image": "workspace:*",
     "@zealakit/media-image-react": "workspace:*",
+    "@zealakit/media-video": "workspace:*",
     "@zealakit/media-video-react": "workspace:*",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

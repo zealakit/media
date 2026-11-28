@@ -180,15 +180,37 @@ async function loadWasmModule(
     const res = await WebAssembly.instantiate(source, {});
     return res.instance;
   }
+  if (typeof source === "string") {
+    if (source.startsWith("file://")) {
+      const fsSpec = "node:fs/promises";
+      const { readFile } = (await import(/* @vite-ignore */ fsSpec)) as {
+        readonly readFile: (p: URL) => Promise<Uint8Array<ArrayBuffer>>;
+      };
+      const bytes = await readFile(new URL(source));
+      const res = await WebAssembly.instantiate(bytes, {});
+      return res.instance;
+    }
+    const resp = await fetch(source);
+    if (!resp.ok) {
+      throw new MediaError(
+        "MD1004_WASM_TRAP",
+        "runtime",
+        `Wasm fetch failed (${resp.status}).`,
+      );
+    }
+    const res = await WebAssembly.instantiate(await resp.arrayBuffer(), {});
+    return res.instance;
+  }
   const url =
     source instanceof URL
       ? source
-      : typeof source === "string"
-        ? new URL(source, import.meta.url)
-        : new URL("../wasm/media_video_wasm.wasm", import.meta.url);
+      : new URL("../wasm/media_video_wasm.wasm", import.meta.url);
 
   if (url.protocol === "file:") {
-    const { readFile } = await import("node:fs/promises");
+    const fsSpec = "node:fs/promises";
+    const { readFile } = (await import(/* @vite-ignore */ fsSpec)) as {
+      readonly readFile: (p: URL) => Promise<Uint8Array<ArrayBuffer>>;
+    };
     const bytes = await readFile(url);
     const res = await WebAssembly.instantiate(bytes, {});
     return res.instance;

@@ -27,7 +27,131 @@ pub fn probe_audio_bytes(data: &[u8]) -> Result<AudioProbeMeta, MediaWasmError> 
     if &data[0..3] == b"ID3" || (data[0] == 0xFF && (data[1] & 0xE0) == 0xE0) {
         return probe_mp3(data);
     }
+    if data.len() >= 12 && &data[4..8] == b"ftyp" {
+        return probe_isobmff(data);
+    }
     Err(MediaWasmError::invalid_audio("Unrecognized audio container."))
+}
+
+fn read_u32_be(data: &[u8], off: usize) -> Option<u32> {
+    data.get(off..off + 4)
+        .map(|s| u32::from_be_bytes([s[0], s[1], s[2], s[3]]))
+}
+
+fn read_u16_be(data: &[u8], off: usize) -> Option<u16> {
+    data.get(off..off + 2)
+        .map(|s| u16::from_be_bytes([s[0], s[1]]))
+}
+
+fn find_box<'a>(data: &'a [u8], fourcc: &[u8; 4]) -> Option<&'a [u8]> {
+    let mut pos = 0usize;
+    while pos + 8 <= data.len() {
+        let sz = read_u32_be(data, pos)? as usize;
+        let kind = &data[pos + 4..pos + 8];
+        let end = if sz == 0 {
+            data.len()
+        } else if sz < 8 {
+            return None;
+        } else {
+            pos.saturating_add(sz).min(data.len())
+        };
+        if kind == fourcc {
+            return Some(&data[pos + 8..end]);
+        }
+        pos = end;
+    }
+    None
+}
+
+fn find_box_in_traks<'a>(moov: &'a [u8], handler: &[u8; 4]) -> Option<&'a [u8]> {
+    let mut pos = 0usize;
+    while pos + 8 <= moov.len() {
+        let sz = read_u32_be(moov, pos)? as usize;
+        if sz < 8 {
+            break;
+        }
+        let end = pos.saturating_add(sz).min(moov.len());
+        if &moov[pos + 4..pos + 8] == b"trak" {
+            let trak = &moov[pos + 8..end];
+            if let Some(mdia) = find_box(trak, b"mdia") {
+                if let Some(hdlr) = find_box(mdia, b"hdlr") {
+                    if hdlr.len() >= 12 && &hdlr[8..12] == handler {
+                        return Some(mdia);
+                    }
+                }
+            }
+        }
+        pos = end;
+    }
+    None
+}
+
+fn probe_isobmff(data: &[u8]) -> Result<AudioProbeMeta, MediaWasmError> {
+    let ftyp_end = (read_u32_be(data, 0).unwrap_or(12) as usize).min(data.len());
+    let is_m4a = data.get(8..12) == Some(b"M4A ")
+        || data[8..ftyp_end].windows(4).any(|w| w == b"M4A ");
+    let moov = find_box(data, b"moov")
+        .ok_or_else(|| MediaWasmError::invalid_audio("ISO-BMFF stream missing moov box."))?;
+
+    let mut duration_ms = 0.0f64;
+    if let Some(mvhd) = find_box(moov, b"mvhd") {
+        let version = *mvhd.first().unwrap_or(&0);
+        if version == 0 && mvhd.len() >= 20 {
+            let ts = read_u32_be(mvhd, 12).unwrap_or(1000).max(1);
+            let dur = read_u32_be(mvhd, 16).unwrap_or(0);
+            duration_ms = (f64::from(dur) / f64::from(ts)) * 1000.0;
+        }
+    }
+
+    let mdia = find_box_in_traks(moov, b"soun")
+        .ok_or_else(|| MediaWasmError::invalid_audio("ISO-BMFF container has no audio track."))?;
+    if duration_ms == 0.0 {
+        if let Some(mdhd) = find_box(mdia, b"mdhd") {
+            let version = *mdhd.first().unwrap_or(&0);
+            if version == 0 && mdhd.len() >= 20 {
+                let ts = read_u32_be(mdhd, 12).unwrap_or(48_000).max(1);
+                let dur = read_u32_be(mdhd, 16).unwrap_or(0);
+                duration_ms = (f64::from(dur) / f64::from(ts)) * 1000.0;
+            }
+        }
+    }
+
+    let mut sample_rate = 48_000u32;
+    let mut channels = 2u16;
+    if let Some(minf) = find_box(mdia, b"minf") {
+        if let Some(stbl) = find_box(minf, b"stbl") {
+            if let Some(stsd) = find_box(stbl, b"stsd") {
+                if stsd.len() >= 44 {
+                    let entry = &stsd[8..];
+                    if entry.len() >= 36 {
+                        channels = read_u16_be(entry, 24).unwrap_or(2).max(1);
+                        let sr_fixed = read_u32_be(entry, 32).unwrap_or(48_000 << 16);
+                        let sr = sr_fixed >> 16;
+                        if (8_000..=192_000).contains(&sr) {
+                            sample_rate = sr;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let bitrate_bps = if duration_ms > 0.0 {
+        Some(((data.len() as f64 * 8_000.0) / duration_ms).round() as u64)
+    } else {
+        None
+    };
+
+    Ok(AudioProbeMeta {
+        format: if is_m4a { "m4a" } else { "mp4" },
+        codec: "aac",
+        duration_ms,
+        sample_rate,
+        channels,
+        bit_depth: None,
+        bitrate_bps,
+        byte_length: data.len(),
+    })
 }
 
 fn probe_wav(data: &[u8]) -> Result<AudioProbeMeta, MediaWasmError> {

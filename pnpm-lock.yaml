@@ -193,6 +193,9 @@ importers:
 
   examples/nextjs:
     dependencies:
+      '@zealakit/media-audio':
+        specifier: workspace:*
+        version: link:../../packages/audio
       '@zealakit/media-audio-react':
         specifier: workspace:*
         version: link:../../packages/audio-react
@@ -202,6 +205,9 @@ importers:
       '@zealakit/media-image-react':
         specifier: workspace:*
         version: link:../../packages/image-react
+      '@zealakit/media-video':
+        specifier: workspace:*
+        version: link:../../packages/video
       '@zealakit/media-video-react':
         specifier: workspace:*
         version: link:../../packages/video-react
@@ -242,12 +248,21 @@ importers:
 
   examples/react:
     dependencies:
+      '@zealakit/media-audio':
+        specifier: workspace:*
+        version: link:../../packages/audio
       '@zealakit/media-audio-react':
         specifier: workspace:*
         version: link:../../packages/audio-react
+      '@zealakit/media-image':
+        specifier: workspace:*
+        version: link:../../packages/image
       '@zealakit/media-image-react':
         specifier: workspace:*
         version: link:../../packages/image-react
+      '@zealakit/media-video':
+        specifier: workspace:*
+        version: link:../../packages/video
       '@zealakit/media-video-react':
         specifier: workspace:*
         version: link:../../packages/video-react
@@ -273,12 +288,21 @@ importers:
 
   examples/svelte:
     dependencies:
+      '@zealakit/media-audio':
+        specifier: workspace:*
+        version: link:../../packages/audio
       '@zealakit/media-audio-svelte':
         specifier: workspace:*
         version: link:../../packages/audio-svelte
+      '@zealakit/media-image':
+        specifier: workspace:*
+        version: link:../../packages/image
       '@zealakit/media-image-svelte':
         specifier: workspace:*
         version: link:../../packages/image-svelte
+      '@zealakit/media-video':
+        specifier: workspace:*
+        version: link:../../packages/video
       '@zealakit/media-video-svelte':
         specifier: workspace:*
         version: link:../../packages/video-svelte
@@ -298,12 +322,21 @@ importers:
 
   examples/vanilla:
     dependencies:
+      '@zealakit/media-audio':
+        specifier: workspace:*
+        version: link:../../packages/audio
       '@zealakit/media-audio-vanilla':
         specifier: workspace:*
         version: link:../../packages/audio-vanilla
+      '@zealakit/media-image':
+        specifier: workspace:*
+        version: link:../../packages/image
       '@zealakit/media-image-vanilla':
         specifier: workspace:*
         version: link:../../packages/image-vanilla
+      '@zealakit/media-video':
+        specifier: workspace:*
+        version: link:../../packages/video
       '@zealakit/media-video-vanilla':
         specifier: workspace:*
         version: link:../../packages/video-vanilla
@@ -314,12 +347,21 @@ importers:
 
   examples/vue:
     dependencies:
+      '@zealakit/media-audio':
+        specifier: workspace:*
+        version: link:../../packages/audio
       '@zealakit/media-audio-vue':
         specifier: workspace:*
         version: link:../../packages/audio-vue
+      '@zealakit/media-image':
+        specifier: workspace:*
+        version: link:../../packages/image
       '@zealakit/media-image-vue':
         specifier: workspace:*
         version: link:../../packages/image-vue
+      '@zealakit/media-video':
+        specifier: workspace:*
+        version: link:../../packages/video
       '@zealakit/media-video-vue':
         specifier: workspace:*
         version: link:../../packages/video-vue

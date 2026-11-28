@@ -10,6 +10,7 @@ export {
   normalizeAudio,
   probeAudio,
   probeAudioStream,
+  registerAudioContainerDecoder,
   registerAudioEncoderAdapter,
   splitAudioForStt,
   splitAudioStreamForStt,
@@ -17,6 +18,7 @@ export {
 } from "./api.js";
 export {
   MediaError,
+  type AudioContainerDecoder,
   type AudioEncoderAdapter,
   type AudioInputFormat,
   type AudioLoudnessMeasurement,

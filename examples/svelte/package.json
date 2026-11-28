@@ -11,8 +11,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@zealakit/media-audio": "workspace:*",
     "@zealakit/media-audio-svelte": "workspace:*",
+    "@zealakit/media-image": "workspace:*",
     "@zealakit/media-image-svelte": "workspace:*",
+    "@zealakit/media-video": "workspace:*",
     "@zealakit/media-video-svelte": "workspace:*",
     "svelte": "^5.19.0"
   },

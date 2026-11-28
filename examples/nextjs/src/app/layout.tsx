@@ -1,7 +1,8 @@
+import "./styles.css";
 import type { ReactNode } from "react";
 
 export const metadata = {
-  title: "@zealakit/media — Next.js App Router Example",
+  title: "@zealakit/media — Next.js App Router Studio",
 };
 
 export default function RootLayout({

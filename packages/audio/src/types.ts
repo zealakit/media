@@ -57,12 +57,12 @@ export type MediaCallOptions = {
   readonly limits?: MediaSafetyLimits | undefined;
 };
 
-export type AudioInputFormat = "wav" | "mp3" | "ogg";
+export type AudioInputFormat = "wav" | "mp3" | "ogg" | "m4a" | "mp4";
 export type AudioOutputFormat = "wav" | "ogg" | "mp3";
 
 export type AudioProbeResult = {
   readonly format: AudioInputFormat;
-  readonly codec: "pcm" | "mp3" | "opus" | "vorbis";
+  readonly codec: "pcm" | "mp3" | "opus" | "vorbis" | "aac";
   readonly durationMs: number;
   readonly sampleRate: number;
   readonly channels: number;
@@ -168,6 +168,10 @@ export type AudioEncoderAdapter = {
     bitrateKbps?: number,
   ) => Promise<Uint8Array>;
 };
+
+export type AudioContainerDecoder = (
+  bytes: Uint8Array,
+) => Promise<Uint8Array | null> | Uint8Array | null;
 
 export type AudioLoudnessMeasurement = {
   readonly integratedLufs: number;
