@@ -13,7 +13,9 @@ export type MediaErrorCode =
   | "MD3002_ENCRYPTED_MEDIA"
   | "MD3003_CODEC_UNSUPPORTED"
   | "MD3004_WEBCODECS_UNAVAILABLE"
-  | "MD3005_INVALID_TRIM_RANGE";
+  | "MD3005_INVALID_TRIM_RANGE"
+  | "MD5001_MISSING_CONTEXT"
+  | "MD5002_INVALID_AS_CHILD";
 
 export type MediaErrorDetails = Readonly<Record<string, unknown>>;
 

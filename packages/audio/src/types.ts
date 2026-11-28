@@ -12,7 +12,9 @@ export type MediaErrorCode =
   | "MD4001_INVALID_AUDIO"
   | "MD4002_UNSUPPORTED_SAMPLE_RATE"
   | "MD4003_ENCODER_UNAVAILABLE"
-  | "MD4004_CHUNK_LIMIT_IMPOSSIBLE";
+  | "MD4004_CHUNK_LIMIT_IMPOSSIBLE"
+  | "MD5001_MISSING_CONTEXT"
+  | "MD5002_INVALID_AS_CHILD";
 
 export type MediaErrorDetails = Readonly<Record<string, unknown>>;
 
