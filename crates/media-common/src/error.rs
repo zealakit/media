@@ -122,6 +122,16 @@ impl MediaWasmError {
         )
     }
 
+    pub fn invalid_grid_spec(detail: &str) -> Self {
+        Self::new(
+            "MD2007_INVALID_GRID_SPEC",
+            MediaDomain::Image,
+            true,
+            format!("Invalid image grid spec: {detail}"),
+            json!({ "detail": detail }),
+        )
+    }
+
     pub fn invalid_container(detail: &str) -> Self {
         Self::new(
             "MD3001_INVALID_CONTAINER",
@@ -152,6 +162,36 @@ impl MediaWasmError {
         )
     }
 
+    pub fn invalid_subtitle_format(detail: &str) -> Self {
+        Self::new(
+            "MD3006_INVALID_SUBTITLE_FORMAT",
+            MediaDomain::Video,
+            true,
+            format!("Invalid subtitle format: {detail}"),
+            json!({ "detail": detail }),
+        )
+    }
+
+    pub fn subtitle_cues_invalid(detail: &str) -> Self {
+        Self::new(
+            "MD3007_SUBTITLE_CUES_INVALID",
+            MediaDomain::Video,
+            true,
+            format!("Invalid subtitle cues: {detail}"),
+            json!({ "detail": detail }),
+        )
+    }
+
+    pub fn animation_budget_exceeded(detail: &str) -> Self {
+        Self::new(
+            "MD3008_ANIMATION_BUDGET_EXCEEDED",
+            MediaDomain::Video,
+            true,
+            format!("Animation budget exceeded: {detail}"),
+            json!({ "detail": detail }),
+        )
+    }
+
     pub fn invalid_audio(detail: &str) -> Self {
         Self::new(
             "MD4001_INVALID_AUDIO",
@@ -179,6 +219,16 @@ impl MediaWasmError {
             true,
             format!("Minimum frame size exceeds maxChunkBytes={max_chunk_bytes}."),
             json!({ "maxChunkBytes": max_chunk_bytes }),
+        )
+    }
+
+    pub fn invalid_loudness_target(lufs: f64) -> Self {
+        Self::new(
+            "MD4005_INVALID_LOUDNESS_TARGET",
+            MediaDomain::Audio,
+            true,
+            format!("Target loudness {lufs} LUFS is outside valid [-40, -5] range."),
+            json!({ "targetLufs": lufs }),
         )
     }
 }

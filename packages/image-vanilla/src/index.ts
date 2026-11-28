@@ -169,3 +169,8 @@ export function createImageStudio(
     },
   };
 }
+
+export {
+  attachImageRedactionBox,
+  type ImageVanillaRedactionOptions,
+} from "./image-redaction-box.js";

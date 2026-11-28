@@ -1,11 +1,17 @@
 import { MediaError } from "./types.js";
 import type {
+  CompositeGridOptions,
+  CompositeGridResult,
+  GridTilePlacement,
   ImageProbeResult,
+  ImageRedactionRegion,
   ImageTransformOptions,
   ImageTransformResult,
   MediaInput,
   MediaSafetyLimits,
   RawRgbaResult,
+  RedactImageOptions,
+  RedactImageResult,
   WasmSource,
 } from "./types.js";
 
@@ -29,6 +35,18 @@ type WasmImageExports = {
     optsLen: number,
   ) => number;
   readonly img_decode_rgba: (
+    ptr: number,
+    len: number,
+    optsPtr: number,
+    optsLen: number,
+  ) => number;
+  readonly img_redact: (
+    ptr: number,
+    len: number,
+    optsPtr: number,
+    optsLen: number,
+  ) => number;
+  readonly img_composite_grid: (
     ptr: number,
     len: number,
     optsPtr: number,
@@ -270,6 +288,8 @@ export async function runTransformWasm(
           marginPx: options.watermark.marginPx,
         }
       : undefined,
+    adjustments: options.adjustments,
+    redactions: options.redactions,
     format: options.format,
     quality: options.quality,
     lossless: options.lossless,
@@ -387,6 +407,127 @@ export async function runDecodeRgbaWasm(
     return { rgba, width: meta.width, height: meta.height };
   } finally {
     core.dealloc_bytes(inPtr, bytes.byteLength);
+    core.dealloc_bytes(optsPtr, optsBytes.byteLength);
+  }
+}
+
+export async function runRedactImageWasm(
+  bytes: Uint8Array,
+  regions: readonly ImageRedactionRegion[],
+  options?: RedactImageOptions,
+): Promise<RedactImageResult> {
+  const core = await getCoreInstance();
+  const optsBytes = TEXT_ENCODER.encode(
+    JSON.stringify({
+      regions,
+      format: options?.format,
+      quality: options?.quality,
+      autoOrient: options?.autoOrient,
+    }),
+  );
+  const inPtr = writeToWasm(core, bytes);
+  const optsPtr = writeToWasm(core, optsBytes);
+  try {
+    const status = core.img_redact(
+      inPtr,
+      bytes.byteLength,
+      optsPtr,
+      optsBytes.byteLength,
+    );
+    const res = readResult(core);
+    if (status !== 0 || res.status !== 0) {
+      throwFromWasmMeta(res.metaText);
+    }
+    const meta = JSON.parse(res.metaText) as {
+      readonly format: ImageTransformResult["format"];
+      readonly mimeType: string;
+      readonly width: number;
+      readonly height: number;
+      readonly byteLength: number;
+      readonly redactedCount: number;
+    };
+    const origLen = bytes.byteLength;
+    const outLen = res.outBytes.byteLength;
+    return {
+      data: res.outBytes,
+      format: meta.format,
+      mimeType: meta.mimeType,
+      width: meta.width,
+      height: meta.height,
+      byteLength: outLen,
+      originalByteLength: origLen,
+      savingsRatio:
+        origLen > 0 ? Number(((origLen - outLen) / origLen).toFixed(4)) : 0,
+      metadataStripped: true,
+      redactedCount: meta.redactedCount,
+    };
+  } finally {
+    core.dealloc_bytes(inPtr, bytes.byteLength);
+    core.dealloc_bytes(optsPtr, optsBytes.byteLength);
+  }
+}
+
+export async function runCompositeGridWasm(
+  images: readonly Uint8Array[],
+  options?: CompositeGridOptions,
+): Promise<CompositeGridResult> {
+  const core = await getCoreInstance();
+  const totalLen = 4 + images.reduce((acc, img) => acc + 4 + img.byteLength, 0);
+  const packed = new Uint8Array(totalLen);
+  const view = new DataView(packed.buffer);
+  view.setUint32(0, images.length, true);
+  let pos = 4;
+  for (const img of images) {
+    view.setUint32(pos, img.byteLength, true);
+    pos += 4;
+    packed.set(img, pos);
+    pos += img.byteLength;
+  }
+  const optsBytes = TEXT_ENCODER.encode(
+    JSON.stringify({
+      columns: options?.columns,
+      gapPx: options?.gapPx,
+      tileWidthPx: options?.tileWidthPx,
+      tileHeightPx: options?.tileHeightPx,
+      background: options?.background,
+      format: options?.format,
+      quality: options?.quality,
+    }),
+  );
+  const inPtr = writeToWasm(core, packed);
+  const optsPtr = writeToWasm(core, optsBytes);
+  try {
+    const status = core.img_composite_grid(
+      inPtr,
+      packed.byteLength,
+      optsPtr,
+      optsBytes.byteLength,
+    );
+    const res = readResult(core);
+    if (status !== 0 || res.status !== 0) {
+      throwFromWasmMeta(res.metaText);
+    }
+    const meta = JSON.parse(res.metaText) as {
+      readonly format: ImageTransformResult["format"];
+      readonly mimeType: string;
+      readonly width: number;
+      readonly height: number;
+      readonly byteLength: number;
+      readonly tileCount: number;
+      readonly tiles: readonly GridTilePlacement[];
+    };
+    return {
+      data: res.outBytes,
+      format: meta.format,
+      mimeType: meta.mimeType,
+      width: meta.width,
+      height: meta.height,
+      byteLength: res.outBytes.byteLength,
+      tileCount: meta.tileCount,
+      tiles: meta.tiles,
+    };
+  } finally {
+    core.dealloc_bytes(inPtr, packed.byteLength);
     core.dealloc_bytes(optsPtr, optsBytes.byteLength);
   }
 }

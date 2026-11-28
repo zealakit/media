@@ -9,6 +9,10 @@ export {
   type ImageCropHandleProps,
   type ImageRootProps,
 } from "./primitives.js";
+export {
+  ImageRedactionBox,
+  type ImageRedactionBoxProps,
+} from "./image-redaction-box.js";
 export { useImageContext, type ImageContextValue } from "./context.js";
 export {
   MediaError,

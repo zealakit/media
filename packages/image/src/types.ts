@@ -37,15 +37,20 @@ export type MediaErrorCode =
   | "MD2004_CORRUPT_IMAGE"
   | "MD2005_INVALID_CROP_RECT"
   | "MD2006_TARGET_SIZE_UNREACHABLE"
+  | "MD2007_INVALID_GRID_SPEC"
   | "MD3001_INVALID_CONTAINER"
   | "MD3002_ENCRYPTED_MEDIA"
   | "MD3003_CODEC_UNSUPPORTED"
   | "MD3004_WEBCODECS_UNAVAILABLE"
   | "MD3005_INVALID_TRIM_RANGE"
+  | "MD3006_INVALID_SUBTITLE_FORMAT"
+  | "MD3007_SUBTITLE_CUES_INVALID"
+  | "MD3008_ANIMATION_BUDGET_EXCEEDED"
   | "MD4001_INVALID_AUDIO"
   | "MD4002_UNSUPPORTED_SAMPLE_RATE"
   | "MD4003_ENCODER_UNAVAILABLE"
   | "MD4004_CHUNK_LIMIT_IMPOSSIBLE"
+  | "MD4005_INVALID_LOUDNESS_TARGET"
   | "MD5001_MISSING_CONTEXT"
   | "MD5002_INVALID_AS_CHILD";
 
@@ -141,6 +146,68 @@ export type MetadataPolicy = {
   readonly preserveIcc?: boolean | undefined;
 };
 
+export type ImageAdjustments = {
+  readonly brightness?: number | undefined;
+  readonly contrast?: number | undefined;
+  readonly saturation?: number | undefined;
+  readonly sharpen?: number | undefined;
+  readonly grayscale?: boolean | undefined;
+};
+
+export type ImageRedactionMode = "blur" | "pixelate" | "solid";
+
+export type ImageRedactionRegion = {
+  readonly unit?: "px" | "ratio" | undefined;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly mode?: ImageRedactionMode | undefined;
+  readonly radiusPx?: number | undefined;
+  readonly blockSizePx?: number | undefined;
+  readonly colorRgba?: readonly [number, number, number, number] | undefined;
+};
+
+export type RedactImageOptions = MediaCallOptions & {
+  readonly format?: ImageFormat | undefined;
+  readonly quality?: number | undefined;
+  readonly autoOrient?: boolean | undefined;
+};
+
+export type RedactImageResult = ImageTransformResult & {
+  readonly metadataStripped: true;
+  readonly redactedCount: number;
+};
+
+export type CompositeGridOptions = MediaCallOptions & {
+  readonly columns?: number | undefined;
+  readonly gapPx?: number | undefined;
+  readonly tileWidthPx?: number | undefined;
+  readonly tileHeightPx?: number | undefined;
+  readonly background?: readonly [number, number, number, number] | undefined;
+  readonly format?: ImageFormat | undefined;
+  readonly quality?: number | undefined;
+};
+
+export type GridTilePlacement = {
+  readonly index: number;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+};
+
+export type CompositeGridResult = {
+  readonly data: Uint8Array;
+  readonly format: ImageFormat;
+  readonly mimeType: string;
+  readonly width: number;
+  readonly height: number;
+  readonly byteLength: number;
+  readonly tileCount: number;
+  readonly tiles: readonly GridTilePlacement[];
+};
+
 export type ImageTransformOptions = MediaCallOptions & {
   readonly autoOrient?: boolean | undefined;
   readonly crop?: CropRect | undefined;
@@ -150,6 +217,8 @@ export type ImageTransformOptions = MediaCallOptions & {
   readonly flipVertical?: boolean | undefined;
   readonly background?: readonly [number, number, number, number] | undefined;
   readonly watermark?: WatermarkOptions | undefined;
+  readonly adjustments?: ImageAdjustments | undefined;
+  readonly redactions?: readonly ImageRedactionRegion[] | undefined;
   readonly format?: ImageFormat | undefined;
   readonly quality?: number | undefined;
   readonly lossless?: boolean | undefined;

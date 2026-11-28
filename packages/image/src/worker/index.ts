@@ -1,9 +1,17 @@
 import { MediaError } from "../types.js";
-import type { ImageTransformOptions, MediaSafetyLimits } from "../types.js";
+import type {
+  CompositeGridOptions,
+  ImageRedactionRegion,
+  ImageTransformOptions,
+  MediaSafetyLimits,
+  RedactImageOptions,
+} from "../types.js";
 import {
   initImageWasm,
+  runCompositeGridWasm,
   runDecodeRgbaWasm,
   runProbeWasm,
+  runRedactImageWasm,
   runTransformWasm,
 } from "../wasm-bridge.js";
 
@@ -32,6 +40,19 @@ export type ImageWorkerRequest =
             readonly limits?: MediaSafetyLimits | undefined;
           }
         | undefined;
+    }
+  | {
+      readonly type: "redact";
+      readonly jobId: number;
+      readonly bytes: Uint8Array;
+      readonly regions: readonly ImageRedactionRegion[];
+      readonly options?: RedactImageOptions | undefined;
+    }
+  | {
+      readonly type: "compositeGrid";
+      readonly jobId: number;
+      readonly images: readonly Uint8Array[];
+      readonly options?: CompositeGridOptions | undefined;
     }
   | {
       readonly type: "init";
@@ -108,6 +129,18 @@ export async function handleImageWorkerRequest(
           ? [result.data.buffer]
           : [];
       return { type: "result", jobId: req.jobId, data: result, transfer };
+    }
+    if (req.type === "redact") {
+      const result = await runRedactImageWasm(
+        req.bytes,
+        req.regions,
+        req.options,
+      );
+      return { type: "result", jobId: req.jobId, data: result, transfer: [] };
+    }
+    if (req.type === "compositeGrid") {
+      const result = await runCompositeGridWasm(req.images, req.options);
+      return { type: "result", jobId: req.jobId, data: result, transfer: [] };
     }
     const rgbaRes = await runDecodeRgbaWasm(req.bytes, req.options);
     const transfer =

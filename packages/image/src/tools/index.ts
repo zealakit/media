@@ -1,8 +1,15 @@
-import { optimizeImageForAi, probeImage, transformImage } from "../api.js";
+import {
+  compositeImageGrid,
+  optimizeImageForAi,
+  probeImage,
+  redactImageRegions,
+  transformImage,
+} from "../api.js";
 import { MediaError } from "../types.js";
 import type {
   CropRect,
   ImageFormat,
+  ImageRedactionRegion,
   MediaSafetyLimits,
   ResizeFit,
   VisionAiPreset,
@@ -170,7 +177,76 @@ export function createMediaToolExecutor(
     execute: async (name, rawArgs, options) => {
       try {
         const sanitized = requireRecord(sanitizeJsonValue(rawArgs));
+        if (name === "media_image_composite_grid") {
+          const refs = sanitized["fileRefs"];
+          if (!Array.isArray(refs) || refs.length === 0) {
+            throw new MediaError(
+              "MD1006_INVALID_TOOL_ARGS",
+              "runtime",
+              "media_image_composite_grid requires fileRefs array.",
+              true,
+            );
+          }
+          const imgs = await Promise.all(refs.map((r) => readInput(String(r))));
+          const grid = await compositeImageGrid(imgs, {
+            columns: sanitized["columns"] as number | undefined,
+            gapPx: sanitized["gapPx"] as number | undefined,
+            tileWidthPx: sanitized["tileWidthPx"] as number | undefined,
+            tileHeightPx: sanitized["tileHeightPx"] as number | undefined,
+            format: sanitized["format"] as ImageFormat | undefined,
+            quality: sanitized["quality"] as number | undefined,
+            signal: options?.signal,
+            limits: policy?.limits,
+          });
+          const outputRef = await host.putBytes(grid.data, {
+            mimeType: grid.mimeType,
+            byteLength: grid.byteLength,
+          });
+          return {
+            ok: true,
+            data: {
+              outputRef,
+              format: grid.format,
+              mimeType: grid.mimeType,
+              width: grid.width,
+              height: grid.height,
+              byteLength: grid.byteLength,
+              tileCount: grid.tileCount,
+              tiles: grid.tiles,
+            },
+          };
+        }
         const fileRef = requireFileRef(sanitized);
+
+        if (name === "media_image_redact") {
+          const bytes = await readInput(fileRef);
+          const regions = sanitized[
+            "regions"
+          ] as readonly ImageRedactionRegion[];
+          const res = await redactImageRegions(bytes, regions, {
+            format: sanitized["format"] as ImageFormat | undefined,
+            quality: sanitized["quality"] as number | undefined,
+            signal: options?.signal,
+            limits: policy?.limits,
+          });
+          const outputRef = await host.putBytes(res.data, {
+            mimeType: res.mimeType,
+            byteLength: res.byteLength,
+          });
+          return {
+            ok: true,
+            data: {
+              outputRef,
+              format: res.format,
+              mimeType: res.mimeType,
+              width: res.width,
+              height: res.height,
+              byteLength: res.byteLength,
+              metadataStripped: res.metadataStripped,
+              redactedCount: res.redactedCount,
+            },
+          };
+        }
 
         if (name === "media_image_inspect") {
           const bytes = await readInput(fileRef);
@@ -369,9 +445,17 @@ export function toAnthropicTools(
 export function toMcpTools(
   tools: readonly MediaToolDefinition[],
 ): readonly Readonly<Record<string, unknown>>[] {
-  return tools.map((t) => ({
-    name: t.name,
-    description: t.description,
-    inputSchema: t.parameters,
-  }));
+  return tools.map((t) => {
+    const readOnlyHint = t.name === "media_image_inspect";
+    return {
+      name: t.name,
+      description: t.description,
+      inputSchema: t.parameters,
+      annotations: {
+        readOnlyHint,
+        destructiveHint: false,
+        idempotentHint: readOnlyHint,
+      },
+    };
+  });
 }

@@ -12,18 +12,27 @@ export {
   compressImage,
   stripImageMetadata,
   compositeWatermark,
+  compositeImageGrid,
   optimizeImageForAi,
   decodeImageToRgba,
+  probeImageStream,
+  redactImageRegions,
 } from "./api.js";
 
 export { MediaError } from "./types.js";
 
 export type {
+  CompositeGridOptions,
+  CompositeGridResult,
   CropRect,
   ExifOrientation,
+  GridTilePlacement,
+  ImageAdjustments,
   ImageColorSpace,
   ImageFormat,
   ImageProbeResult,
+  ImageRedactionMode,
+  ImageRedactionRegion,
   ImageTransformOptions,
   ImageTransformResult,
   MediaCallOptions,
@@ -37,6 +46,8 @@ export type {
   OptimizeForAiOptions,
   OptimizeForAiResult,
   RawRgbaResult,
+  RedactImageOptions,
+  RedactImageResult,
   ResizeFilter,
   ResizeFit,
   ResizeOptions,

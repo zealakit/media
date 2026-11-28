@@ -1,11 +1,17 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, unsafe_code)]
 
+pub mod adjust;
 pub mod codec;
+pub mod grid;
 pub mod probe;
+pub mod redact;
 pub mod transform;
 
+use crate::adjust::{apply_adjustments, ImageAdjustments};
 use crate::codec::{decode_image_rgba, encode_image_rgba};
+use crate::grid::{composite_image_grid, CompositeGridOpts};
 use crate::probe::{probe_header, LimitsOpts};
+use crate::redact::{apply_redactions, ImageRedactionRegion};
 use crate::transform::{
     apply_crop, apply_flip, apply_orientation, apply_resize, apply_rotate, apply_watermark,
     CropOpts, ResizeOpts, WatermarkOpts,
@@ -28,6 +34,8 @@ pub struct TransformOpts {
     pub flip_vertical: Option<bool>,
     pub background: Option<[u8; 4]>,
     pub watermark: Option<WatermarkOpts>,
+    pub adjustments: Option<ImageAdjustments>,
+    pub redactions: Option<Vec<ImageRedactionRegion>>,
     pub format: Option<String>,
     pub quality: Option<u8>,
     pub lossless: Option<bool>,
@@ -104,6 +112,14 @@ pub fn run_transform(
         };
         let wm = opts.watermark.as_ref().unwrap_or(&default_wm);
         apply_watermark(&mut rgba, w, h, &ov.rgba, ov.width, ov.height, wm);
+    }
+    if let Some(adj) = &opts.adjustments {
+        apply_adjustments(&mut rgba, w, h, adj);
+    }
+    if let Some(regions) = &opts.redactions {
+        if !regions.is_empty() {
+            apply_redactions(&mut rgba, w, h, regions)?;
+        }
     }
 
     let out_fmt = opts.format.as_deref().unwrap_or(probe.format);
@@ -200,6 +216,92 @@ pub extern "C" fn img_transform(
 pub extern "C" fn img_decode_rgba(ptr: u32, len: u32, opts_ptr: u32, opts_len: u32) -> u32 {
     with_input_bytes(ptr, len, |bytes| {
         with_input_bytes(opts_ptr, opts_len, |opts| match run_decode_rgba(bytes, opts) {
+            Ok((out, meta)) => write_ok(out, meta),
+            Err(err) => write_err(&err),
+        })
+    })
+}
+
+pub fn run_redact(bytes: &[u8], opts_bytes: &[u8]) -> Result<(Vec<u8>, Vec<u8>), MediaWasmError> {
+    #[derive(Debug, Default, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct RedactOpts {
+        regions: Vec<ImageRedactionRegion>,
+        format: Option<String>,
+        quality: Option<u8>,
+        auto_orient: Option<bool>,
+    }
+    let opts: RedactOpts = serde_json::from_slice(opts_bytes)
+        .map_err(|_| MediaWasmError::corrupt_image("invalid redact opts"))?;
+    let probe = probe_header(bytes, &LimitsOpts::default())?;
+    let decoded = decode_image_rgba(bytes, probe.format)?;
+    let (w, h, mut rgba) = if opts.auto_orient.unwrap_or(true) {
+        apply_orientation(&decoded.rgba, decoded.width, decoded.height, probe.orientation)
+    } else {
+        (decoded.width, decoded.height, decoded.rgba)
+    };
+    apply_redactions(&mut rgba, w, h, &opts.regions)?;
+    let out_fmt = opts.format.as_deref().unwrap_or(probe.format);
+    let quality = opts.quality.unwrap_or(85);
+    let (out_bytes, mime) = encode_image_rgba(&rgba, w, h, out_fmt, quality, [255, 255, 255, 255])?;
+    let meta = serde_json::to_vec(&json!({
+        "format": out_fmt,
+        "mimeType": mime,
+        "width": w,
+        "height": h,
+        "byteLength": out_bytes.len(),
+        "metadataStripped": true,
+        "redactedCount": opts.regions.len(),
+    }))
+    .unwrap_or_default();
+    Ok((out_bytes, meta))
+}
+
+#[allow(unsafe_code)]
+#[no_mangle]
+pub extern "C" fn img_redact(ptr: u32, len: u32, opts_ptr: u32, opts_len: u32) -> u32 {
+    with_input_bytes(ptr, len, |bytes| {
+        with_input_bytes(opts_ptr, opts_len, |opts| match run_redact(bytes, opts) {
+            Ok((out, meta)) => write_ok(out, meta),
+            Err(err) => write_err(&err),
+        })
+    })
+}
+
+/// Packed image list buffer: `[u32 count][u32 len0, bytes0, u32 len1, bytes1, ...]`
+pub fn run_composite_grid(packed: &[u8], opts_bytes: &[u8]) -> Result<(Vec<u8>, Vec<u8>), MediaWasmError> {
+    if packed.len() < 4 {
+        return Err(MediaWasmError::invalid_grid_spec("empty packed image buffer"));
+    }
+    let count = u32::from_le_bytes([packed[0], packed[1], packed[2], packed[3]]) as usize;
+    let mut pos = 4usize;
+    let mut slices: Vec<&[u8]> = Vec::with_capacity(count);
+    for _ in 0..count {
+        if pos + 4 > packed.len() {
+            return Err(MediaWasmError::invalid_grid_spec("truncated image length"));
+        }
+        let len = u32::from_le_bytes([packed[pos], packed[pos + 1], packed[pos + 2], packed[pos + 3]]) as usize;
+        pos += 4;
+        if pos + len > packed.len() {
+            return Err(MediaWasmError::invalid_grid_spec("truncated image slice"));
+        }
+        slices.push(&packed[pos..pos + len]);
+        pos += len;
+    }
+    let opts: CompositeGridOpts = if opts_bytes.is_empty() {
+        CompositeGridOpts::default()
+    } else {
+        serde_json::from_slice(opts_bytes)
+            .map_err(|_| MediaWasmError::invalid_grid_spec("invalid grid opts"))?
+    };
+    composite_image_grid(&slices, &opts)
+}
+
+#[allow(unsafe_code)]
+#[no_mangle]
+pub extern "C" fn img_composite_grid(ptr: u32, len: u32, opts_ptr: u32, opts_len: u32) -> u32 {
+    with_input_bytes(ptr, len, |packed| {
+        with_input_bytes(opts_ptr, opts_len, |opts| match run_composite_grid(packed, opts) {
             Ok((out, meta)) => write_ok(out, meta),
             Err(err) => write_err(&err),
         })

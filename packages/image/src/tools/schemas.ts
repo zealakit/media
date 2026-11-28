@@ -80,4 +80,41 @@ export const MEDIA_IMAGE_TOOL_DEFINITIONS: readonly MediaToolDefinition[] = [
       },
     },
   },
+  {
+    name: "media_image_redact",
+    description:
+      "Blur, pixelate, or fill sensitive regions (faces, IDs, license plates) and strip all EXIF/XMP/IFD1 metadata.",
+    parameters: {
+      $schema: "https://json-schema.org/draft/2020-12/schema",
+      type: "object",
+      additionalProperties: false,
+      required: ["fileRef", "regions"],
+      properties: {
+        fileRef: { type: "string", minLength: 1, maxLength: 512 },
+        regions: { type: "array", minLength: 1, maxLength: 64 },
+        format: { enum: ["webp", "jpeg", "png"] },
+        quality: { type: "integer", minimum: 1, maximum: 100 },
+      },
+    },
+  },
+  {
+    name: "media_image_composite_grid",
+    description:
+      "Composite multiple images into a single Vision-AI inspection contact-sheet grid.",
+    parameters: {
+      $schema: "https://json-schema.org/draft/2020-12/schema",
+      type: "object",
+      additionalProperties: false,
+      required: ["fileRefs"],
+      properties: {
+        fileRefs: { type: "array", minLength: 1, maxLength: 16 },
+        columns: { type: "integer", minimum: 1, maximum: 16 },
+        gapPx: { type: "integer", minimum: 0, maximum: 256 },
+        tileWidthPx: { type: "integer", minimum: 32, maximum: 4096 },
+        tileHeightPx: { type: "integer", minimum: 32, maximum: 4096 },
+        format: { enum: ["webp", "jpeg", "png"] },
+        quality: { type: "integer", minimum: 1, maximum: 100 },
+      },
+    },
+  },
 ];

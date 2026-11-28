@@ -1,9 +1,12 @@
 import { tryBrowserHeicToPng } from "./heic-fallback.js";
 import { MediaError } from "./types.js";
 import type {
+  CompositeGridOptions,
+  CompositeGridResult,
   CropRect,
   ImageFormat,
   ImageProbeResult,
+  ImageRedactionRegion,
   ImageTransformOptions,
   ImageTransformResult,
   MediaCallOptions,
@@ -11,6 +14,8 @@ import type {
   OptimizeForAiOptions,
   OptimizeForAiResult,
   RawRgbaResult,
+  RedactImageOptions,
+  RedactImageResult,
   ResizeOptions,
   WatermarkOptions,
 } from "./types.js";
@@ -423,6 +428,100 @@ export async function decodeImageToRgba(
       worker: options?.worker,
       signal: options?.signal,
       transfer,
+    },
+  );
+}
+
+export async function probeImageStream(
+  stream: ReadableStream<Uint8Array>,
+  options?: MediaCallOptions & { readonly maxPrefixBytes?: number | undefined },
+): Promise<ImageProbeResult> {
+  const cap = options?.maxPrefixBytes ?? 262_144;
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (total < cap) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      if (value && value.byteLength > 0) {
+        const take = Math.min(value.byteLength, cap - total);
+        chunks.push(
+          take === value.byteLength ? value : value.subarray(0, take),
+        );
+        total += take;
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    merged.set(c, offset);
+    offset += c.byteLength;
+  }
+  return probeImage(merged, options);
+}
+
+export async function redactImageRegions(
+  input: MediaInput,
+  regions: readonly ImageRedactionRegion[],
+  options?: RedactImageOptions,
+): Promise<RedactImageResult> {
+  const raw = await normalizeMediaInput(input);
+  const { bytes, transfer } = toTransferableBytes(
+    raw,
+    options?.transferInput ?? false,
+  );
+  return dispatchImageJob<RedactImageResult>(
+    (jobId) => ({
+      type: "redact",
+      jobId,
+      bytes,
+      regions,
+      options: {
+        format: options?.format,
+        quality: options?.quality,
+        autoOrient: options?.autoOrient,
+        limits: options?.limits,
+      },
+    }),
+    {
+      worker: options?.worker,
+      signal: options?.signal,
+      transfer,
+    },
+  );
+}
+
+export async function compositeImageGrid(
+  inputs: readonly MediaInput[],
+  options?: CompositeGridOptions,
+): Promise<CompositeGridResult> {
+  const images = await Promise.all(inputs.map((i) => normalizeMediaInput(i)));
+  return dispatchImageJob<CompositeGridResult>(
+    (jobId) => ({
+      type: "compositeGrid",
+      jobId,
+      images,
+      options: {
+        columns: options?.columns,
+        gapPx: options?.gapPx,
+        tileWidthPx: options?.tileWidthPx,
+        tileHeightPx: options?.tileHeightPx,
+        background: options?.background,
+        format: options?.format,
+        quality: options?.quality,
+        limits: options?.limits,
+      },
+    }),
+    {
+      worker: options?.worker,
+      signal: options?.signal,
     },
   );
 }

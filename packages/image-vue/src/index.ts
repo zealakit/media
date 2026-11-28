@@ -266,3 +266,5 @@ export const ImageCompareHandle = defineComponent({
       );
   },
 });
+
+export { ImageRedactionBox } from "./image-redaction-box.js";
