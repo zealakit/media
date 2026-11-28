@@ -12,7 +12,7 @@ import {
   type PropType,
   type VNode,
 } from "vue";
-import { MediaError } from "@zealakit/media-audio";
+import { MediaError, type SpeakerHint } from "@zealakit/media-audio";
 import {
   createAudioController,
   type AudioController,
@@ -120,15 +120,40 @@ export const AudioRoot = defineComponent({
 
 export const AudioWaveform = defineComponent({
   name: "AudioWaveform",
-  props: { asChild: { type: Boolean, default: false } },
+  props: {
+    asChild: { type: Boolean, default: false },
+    speakerHints: {
+      type: Array as PropType<readonly SpeakerHint[]>,
+      default: () => [],
+    },
+    durationMs: { type: Number, default: 0 },
+  },
   setup(props, { slots, attrs }) {
-    return () =>
-      renderAsChild(
+    return () => {
+      const dur = Math.max(1, props.durationMs);
+      const markers =
+        !slots.default && props.speakerHints.length > 0
+          ? () =>
+              props.speakerHints.map((hint, idx) =>
+                h("div", {
+                  key: `${idx}-${hint.speakerId}-${hint.startMs}`,
+                  "data-slot": "audio-speaker-turn",
+                  "data-speaker-turn": hint.speakerId,
+                  style: {
+                    position: "absolute",
+                    left: `${(hint.startMs / dur) * 100}%`,
+                    width: `${Math.max(0, ((hint.endMs - hint.startMs) / dur) * 100)}%`,
+                  },
+                }),
+              )
+          : slots.default;
+      return renderAsChild(
         props.asChild,
         "div",
         { ...attrs, "data-slot": "audio-waveform" },
-        slots.default,
+        markers,
       );
+    };
   },
 });
 

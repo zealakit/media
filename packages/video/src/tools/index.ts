@@ -324,9 +324,19 @@ export function toAnthropicTools(
 export function toMcpTools(
   defs: readonly MediaToolDefinition[] = VIDEO_TOOL_DEFINITIONS,
 ) {
-  return defs.map((t) => ({
-    name: t.name,
-    description: t.description,
-    inputSchema: t.inputSchema,
-  }));
+  return defs.map((t) => {
+    const readOnlyHint =
+      t.name === "media_video_inspect" ||
+      t.name === "media_video_extract_frames";
+    return {
+      name: t.name,
+      description: t.description,
+      inputSchema: t.inputSchema,
+      annotations: {
+        readOnlyHint,
+        destructiveHint: false,
+        idempotentHint: readOnlyHint,
+      },
+    };
+  });
 }

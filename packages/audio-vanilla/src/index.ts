@@ -2,6 +2,7 @@ import {
   MediaError,
   splitAudioForStt,
   type MediaInput,
+  type SpeakerHint,
   type SplitForSttOptions,
   type SplitForSttResult,
 } from "@zealakit/media-audio";
@@ -157,5 +158,33 @@ export function createAudioTrimmer(
       }
       controller.destroy();
     },
+  };
+}
+
+export function attachAudioSpeakerTurns(
+  container: HTMLElement,
+  hints: readonly SpeakerHint[],
+  durationMs: number,
+): () => void {
+  const dur = Math.max(1, durationMs);
+  container.setAttribute("data-slot", "audio-waveform");
+  const created: HTMLElement[] = [];
+  for (const hint of hints) {
+    const el = container.ownerDocument.createElement("div");
+    el.setAttribute("data-slot", "audio-speaker-turn");
+    el.setAttribute("data-speaker-turn", hint.speakerId);
+    el.style.setProperty("position", "absolute");
+    el.style.setProperty("left", `${(hint.startMs / dur) * 100}%`);
+    el.style.setProperty(
+      "width",
+      `${Math.max(0, ((hint.endMs - hint.startMs) / dur) * 100)}%`,
+    );
+    container.appendChild(el);
+    created.push(el);
+  }
+  return () => {
+    for (const el of created) {
+      el.remove();
+    }
   };
 }

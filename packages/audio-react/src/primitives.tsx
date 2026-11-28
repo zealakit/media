@@ -14,6 +14,8 @@ import {
   type AudioTrimmerState,
 } from "@zealakit/media-ui-core";
 
+import type { SpeakerHint } from "@zealakit/media-audio";
+
 import { Slot } from "./as-child.js";
 import { AudioContext, useAudioContext } from "./context.js";
 
@@ -91,14 +93,19 @@ export function AudioRoot({
 
 export type AudioWaveformProps = HTMLAttributes<HTMLDivElement> & {
   readonly asChild?: boolean | undefined;
+  readonly speakerHints?: readonly SpeakerHint[] | undefined;
+  readonly durationMs?: number | undefined;
   readonly children?: ReactNode | undefined;
 };
 
 export function AudioWaveform({
   asChild,
+  speakerHints,
+  durationMs = 0,
   children,
   ...rest
 }: AudioWaveformProps) {
+  const dur = Math.max(1, durationMs);
   return (
     <Slot
       {...rest}
@@ -106,7 +113,19 @@ export function AudioWaveform({
       defaultTag="div"
       data-slot="audio-waveform"
     >
-      {children}
+      {children ??
+        speakerHints?.map((hint) => (
+          <div
+            key={`${hint.speakerId}-${hint.startMs}-${hint.endMs}`}
+            data-slot="audio-speaker-turn"
+            data-speaker-turn={hint.speakerId}
+            style={{
+              position: "absolute",
+              left: `${(hint.startMs / dur) * 100}%`,
+              width: `${Math.max(0, ((hint.endMs - hint.startMs) / dur) * 100)}%`,
+            }}
+          />
+        ))}
     </Slot>
   );
 }

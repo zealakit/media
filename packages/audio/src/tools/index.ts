@@ -356,9 +356,20 @@ export function toAnthropicTools(
 export function toMcpTools(
   defs: readonly MediaToolDefinition[] = AUDIO_TOOL_DEFINITIONS,
 ) {
-  return defs.map((t) => ({
-    name: t.name,
-    description: t.description,
-    inputSchema: t.inputSchema,
-  }));
+  return defs.map((t) => {
+    const readOnlyHint =
+      t.name === "media_audio_inspect" ||
+      t.name === "media_audio_detect_silence" ||
+      t.name === "media_audio_speaker_hints";
+    return {
+      name: t.name,
+      description: t.description,
+      inputSchema: t.inputSchema,
+      annotations: {
+        readOnlyHint,
+        destructiveHint: false,
+        idempotentHint: readOnlyHint,
+      },
+    };
+  });
 }
