@@ -55,6 +55,15 @@ pub extern "C" fn dealloc_bytes(ptr: *mut u8, len: u32) {
     }
 }
 
+pub fn with_input_bytes<R>(ptr: u32, len: u32, f: impl FnOnce(&[u8]) -> R) -> R {
+    if len == 0 || ptr == 0 {
+        return f(&[]);
+    }
+    let slice = core::ptr::slice_from_raw_parts(ptr as *const u8, len as usize);
+    // SAFETY: `slice` is valid for `len` bytes for the duration of this synchronous FFI call.
+    f(unsafe { &*slice })
+}
+
 pub fn write_ok(out: Vec<u8>, meta: Vec<u8>) -> u32 {
     LAST_OUTPUT.with(|cell| {
         let mut state = cell.borrow_mut();

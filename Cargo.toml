@@ -1,6 +1,10 @@
 [workspace]
 resolver = "2"
-members = ["crates/media-common"]
+members = [
+  "crates/media-common",
+  "crates/media-image-wasm",
+  "crates/media-image-avif-wasm",
+]
 
 [workspace.package]
 version = "1.0.0-beta.1"
@@ -16,7 +20,7 @@ serde = { version = "1.0", default-features = false, features = [
 serde_json = { version = "1.0", default-features = false, features = ["alloc"] }
 
 [profile.release]
-opt-level = "s"
+opt-level = "z"
 lto = true
 codegen-units = 1
 panic = "abort"

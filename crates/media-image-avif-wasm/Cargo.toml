@@ -1,0 +1,14 @@
+[package]
+name = "media-image-avif-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+media-common = { path = "../media-common" }
+ravif = { version = "0.11", default-features = false }
+rgb = "0.8"
+serde_json.workspace = true
