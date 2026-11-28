@@ -1,14 +1,19 @@
 import {
   MediaError,
   type AudioEncoderAdapter,
+  type AudioLoudnessMeasurement,
   type AudioProbeResult,
   type AudioSttChunk,
   type ConvertAudioOptions,
   type ConvertAudioResult,
+  type DetectSpeakerHintsOptions,
   type MediaCallOptions,
   type MediaInput,
+  type NormalizeAudioOptions,
+  type NormalizeAudioResult,
   type SilenceDetectOptions,
   type SilenceDetectResult,
+  type SpeakerHint,
   type SplitForSttOptions,
   type SplitForSttResult,
   type TrimSilenceOptions,
@@ -273,4 +278,144 @@ export async function computeWaveformPeaks(
     { bytes, options: { buckets: options?.buckets } },
     options?.signal,
   );
+}
+
+export async function probeAudioStream(
+  stream: ReadableStream<Uint8Array>,
+  options?: MediaCallOptions & { readonly maxPrefixBytes?: number | undefined },
+): Promise<AudioProbeResult> {
+  const cap = options?.maxPrefixBytes ?? 524_288;
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (total < cap) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      if (value && value.byteLength > 0) {
+        const take = Math.min(value.byteLength, cap - total);
+        chunks.push(
+          take === value.byteLength ? value : value.subarray(0, take),
+        );
+        total += take;
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    merged.set(c, offset);
+    offset += c.byteLength;
+  }
+  return probeAudio(merged, options);
+}
+
+export async function measureLoudness(
+  input: MediaInput,
+  options?: MediaCallOptions,
+): Promise<AudioLoudnessMeasurement> {
+  const bytes = await normalizeAudioInput(input, options?.limits);
+  return runAudioOp<AudioLoudnessMeasurement>(
+    "measureLoudness",
+    { bytes },
+    options?.signal,
+  );
+}
+
+export async function normalizeAudio(
+  input: MediaInput,
+  options?: NormalizeAudioOptions,
+): Promise<NormalizeAudioResult> {
+  const bytes = await normalizeAudioInput(input, options?.limits);
+  const format = options?.format ?? "wav";
+  const res = await runAudioOp<{
+    readonly data: Uint8Array;
+    readonly measurement: AudioLoudnessMeasurement;
+  }>(
+    "normalizeAudio",
+    {
+      bytes,
+      options: {
+        targetLufs: options?.targetLufs,
+        truePeakLimitDb: options?.truePeakLimitDb,
+        highPassHz: options?.highPassHz,
+        lowPassHz: options?.lowPassHz,
+        noiseGateDb: options?.noiseGateDb,
+        format,
+      },
+    },
+    options?.signal,
+  );
+  return {
+    data: res.data,
+    format,
+    measurement: res.measurement,
+    byteLength: res.data.byteLength,
+  };
+}
+
+export async function detectSpeakerHints(
+  input: MediaInput,
+  options?: DetectSpeakerHintsOptions,
+): Promise<readonly SpeakerHint[]> {
+  const bytes = await normalizeAudioInput(input, options?.limits);
+  return runAudioOp<readonly SpeakerHint[]>(
+    "detectSpeakerHints",
+    {
+      bytes,
+      options: {
+        minTurnMs: options?.minTurnMs,
+        sensitivity: options?.sensitivity,
+      },
+    },
+    options?.signal,
+  );
+}
+
+export async function* splitAudioStreamForStt(
+  stream: ReadableStream<Uint8Array>,
+  options?: SplitForSttOptions & {
+    readonly maxRingBufferBytes?: number | undefined;
+  },
+): AsyncGenerator<AudioSttChunk, void, undefined> {
+  const ringCap = Math.min(
+    options?.maxRingBufferBytes ?? 16_777_216,
+    16_777_216,
+  );
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (total < ringCap) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      if (value && value.byteLength > 0) {
+        const take = Math.min(value.byteLength, ringCap - total);
+        chunks.push(
+          take === value.byteLength ? value : value.subarray(0, take),
+        );
+        total += take;
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    merged.set(c, offset);
+    offset += c.byteLength;
+  }
+  const res = await splitAudioForStt(merged, options);
+  for (const chunk of res.chunks) {
+    yield chunk;
+  }
 }

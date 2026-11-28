@@ -13,6 +13,7 @@ export type MediaErrorCode =
   | "MD4002_UNSUPPORTED_SAMPLE_RATE"
   | "MD4003_ENCODER_UNAVAILABLE"
   | "MD4004_CHUNK_LIMIT_IMPOSSIBLE"
+  | "MD4005_INVALID_LOUDNESS_TARGET"
   | "MD5001_MISSING_CONTEXT"
   | "MD5002_INVALID_AS_CHILD";
 
@@ -166,4 +167,40 @@ export type AudioEncoderAdapter = {
     channels: number,
     bitrateKbps?: number,
   ) => Promise<Uint8Array>;
+};
+
+export type AudioLoudnessMeasurement = {
+  readonly integratedLufs: number;
+  readonly truePeakDbtp: number;
+  readonly loudnessRangeLu: number;
+  readonly durationMs: number;
+};
+
+export type NormalizeAudioOptions = MediaCallOptions & {
+  readonly targetLufs?: number | undefined;
+  readonly truePeakLimitDb?: number | undefined;
+  readonly highPassHz?: number | undefined;
+  readonly lowPassHz?: number | undefined;
+  readonly noiseGateDb?: number | undefined;
+  readonly format?: AudioOutputFormat | undefined;
+};
+
+export type NormalizeAudioResult = {
+  readonly data: Uint8Array;
+  readonly format: AudioOutputFormat;
+  readonly measurement: AudioLoudnessMeasurement;
+  readonly byteLength: number;
+};
+
+export type SpeakerHint = {
+  readonly speakerId: string;
+  readonly startMs: number;
+  readonly endMs: number;
+  readonly confidence: number;
+  readonly pitchHz: number;
+};
+
+export type DetectSpeakerHintsOptions = MediaCallOptions & {
+  readonly minTurnMs?: number | undefined;
+  readonly sensitivity?: number | undefined;
 };

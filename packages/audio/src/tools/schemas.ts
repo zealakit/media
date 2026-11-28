@@ -77,4 +77,38 @@ export const AUDIO_TOOL_DEFINITIONS: readonly MediaToolDefinition[] = [
       },
     },
   },
+  {
+    name: "media_audio_normalize",
+    description:
+      "Measure EBU R128 loudness and normalize audio with optional high-pass, low-pass, and noise gate filtering.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["fileRef"],
+      properties: {
+        fileRef: { type: "string", minLength: 1 },
+        targetLufs: { type: "number", minimum: -40, maximum: -5 },
+        truePeakLimitDb: { type: "number", minimum: -12, maximum: 0 },
+        highPassHz: { type: "number", minimum: 10, maximum: 2000 },
+        lowPassHz: { type: "number", minimum: 200, maximum: 20000 },
+        noiseGateDb: { type: "number", minimum: -90, maximum: -10 },
+        format: { type: "string", enum: ["wav", "ogg"] },
+      },
+    },
+  },
+  {
+    name: "media_audio_speaker_hints",
+    description:
+      "Detect acoustic speaker-turn hints (pitch/energy shifts) to assist downstream STT diarization.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["fileRef"],
+      properties: {
+        fileRef: { type: "string", minLength: 1 },
+        minTurnMs: { type: "number", minimum: 100, maximum: 10000 },
+        sensitivity: { type: "number", minimum: 0.1, maximum: 1 },
+      },
+    },
+  },
 ];

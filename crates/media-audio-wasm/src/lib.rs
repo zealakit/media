@@ -1,9 +1,11 @@
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
+pub mod dsp;
 pub mod peaks;
 pub mod probe;
 pub mod resample;
 pub mod silence;
+pub mod speaker_hints;
 pub mod stt_split;
 
 use media_common::error::{MediaDomain, MediaWasmError};
@@ -221,6 +223,48 @@ pub extern "C" fn aud_waveform_peaks(
                 peaks::compute_waveform_peaks(&mono, pcm.sample_rate, opts.buckets.unwrap_or(1000));
             write_ok(bytes, serde_json::to_vec(&meta).unwrap_or_default())
         }
+        Err(e) => write_err(&e),
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn aud_measure_loudness(ptr: u32, len: u32) -> u32 {
+    with_input_bytes(ptr, len, |data| match dsp::measure_loudness(data) {
+        Ok(m) => write_ok(Vec::new(), serde_json::to_vec(&m).unwrap_or_default()),
+        Err(e) => write_err(&e),
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn aud_normalize_audio(
+    ptr: u32,
+    len: u32,
+    opts_ptr: u32,
+    opts_len: u32,
+) -> u32 {
+    let opts: dsp::NormalizeAudioOpts = match parse_opts(opts_ptr, opts_len) {
+        Ok(o) => o,
+        Err(e) => return write_err(&e),
+    };
+    with_input_bytes(ptr, len, |data| match dsp::normalize_audio(data, &opts) {
+        Ok((bytes, meta)) => write_ok(bytes, serde_json::to_vec(&meta).unwrap_or_default()),
+        Err(e) => write_err(&e),
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn aud_detect_speaker_hints(
+    ptr: u32,
+    len: u32,
+    opts_ptr: u32,
+    opts_len: u32,
+) -> u32 {
+    let opts: speaker_hints::DetectSpeakerHintsOpts = match parse_opts(opts_ptr, opts_len) {
+        Ok(o) => o,
+        Err(e) => return write_err(&e),
+    };
+    with_input_bytes(ptr, len, |data| match speaker_hints::detect_speaker_hints(data, &opts) {
+        Ok(hints) => write_ok(Vec::new(), serde_json::to_vec(&hints).unwrap_or_default()),
         Err(e) => write_err(&e),
     })
 }

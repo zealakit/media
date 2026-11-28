@@ -6,3 +6,9 @@ High-performance Rust/Wasm image, video, and audio processing suite with AI /too
 - Giấy phép: MIT (nqhed - Huy Ed. Nguyen)
 
 Đọc bằng [English](./README.md) | [中文](./README_CN.md).
+
+## Tính năng chính
+
+- **Studio Ảnh & Che PII:** Chỉnh sáng/tương phản/bão hoà/làm nét, làm mờ/che vùng nhạy cảm (`redactImageRegions`, `<ImageRedactionBox>`), ghép lưới Vision AI (`compositeImageGrid`) và đọc `ReadableStream` (`probeImageStream`).
+- **Cắt Ghép Video, Phụ đề & Ảnh động:** Cắt ghép nhiều đoạn theo keyframe (`spliceVideo`, `<VideoSegmentTrack>`), xử lý phụ đề `.srt`/`.vtt`, và xuất Animated WebP/GIF89a (`exportVideoAnimation`).
+- **DSP Âm thanh, Chuẩn hoá EBU R128 & STT Stream:** Đo/chuẩn hoá LUFS + lọc nhiễu biquad (`measureLoudness`, `normalizeAudio`), gợi ý đổi người nói (`detectSpeakerHints`) và cắt chunk `ReadableStream` (`splitAudioStreamForStt`).

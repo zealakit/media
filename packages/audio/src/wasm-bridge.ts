@@ -59,6 +59,19 @@ type WasmExports = {
     optsPtr: number,
     optsLen: number,
   ) => number;
+  readonly aud_measure_loudness: (ptr: number, len: number) => number;
+  readonly aud_normalize_audio: (
+    ptr: number,
+    len: number,
+    optsPtr: number,
+    optsLen: number,
+  ) => number;
+  readonly aud_detect_speaker_hints: (
+    ptr: number,
+    len: number,
+    optsPtr: number,
+    optsLen: number,
+  ) => number;
 };
 
 let wasmExports: WasmExports | null = null;
@@ -420,4 +433,49 @@ export async function callAudWaveformPeaks(
     maxs,
     rms,
   };
+}
+
+export async function callAudMeasureLoudness<T>(bytes: Uint8Array): Promise<T> {
+  const exp = await ensureAudioWasm();
+  let metaText = "{}";
+  withAlloc(exp, bytes, (ptr, len) => {
+    exp.aud_measure_loudness(ptr, len);
+    metaText = readResult(exp).metaText;
+  });
+  return JSON.parse(metaText) as T;
+}
+
+export async function callAudNormalizeAudio<T>(
+  bytes: Uint8Array,
+  opts: unknown,
+): Promise<{ readonly data: Uint8Array; readonly measurement: T }> {
+  const exp = await ensureAudioWasm();
+  const optsBytes = textEncoder.encode(JSON.stringify(opts));
+  let res: { readonly out: Uint8Array; readonly metaText: string } | undefined;
+  withAlloc(exp, bytes, (ptr, len) => {
+    withAlloc(exp, optsBytes, (oPtr, oLen) => {
+      exp.aud_normalize_audio(ptr, len, oPtr, oLen);
+      res = readResult(exp);
+    });
+  });
+  return {
+    data: res?.out ?? new Uint8Array(0),
+    measurement: JSON.parse(res?.metaText ?? "{}") as T,
+  };
+}
+
+export async function callAudDetectSpeakerHints<T>(
+  bytes: Uint8Array,
+  opts: unknown,
+): Promise<T> {
+  const exp = await ensureAudioWasm();
+  const optsBytes = textEncoder.encode(JSON.stringify(opts));
+  let metaText = "[]";
+  withAlloc(exp, bytes, (ptr, len) => {
+    withAlloc(exp, optsBytes, (oPtr, oLen) => {
+      exp.aud_detect_speaker_hints(ptr, len, oPtr, oLen);
+      metaText = readResult(exp).metaText;
+    });
+  });
+  return JSON.parse(metaText) as T;
 }

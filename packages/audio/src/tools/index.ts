@@ -1,5 +1,7 @@
 import {
   convertAudio,
+  detectSpeakerHints,
+  normalizeAudio,
   probeAudio,
   splitAudioForStt,
   trimSilence,
@@ -224,6 +226,64 @@ export function createMediaToolExecutor(
           return {
             ok: true,
             data: { totalDurationMs: res.totalDurationMs, chunks: outChunks },
+          };
+        }
+        case "media_audio_normalize": {
+          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const res = await normalizeAudio(bytes, {
+            limits,
+            targetLufs:
+              typeof args["targetLufs"] === "number"
+                ? args["targetLufs"]
+                : undefined,
+            truePeakLimitDb:
+              typeof args["truePeakLimitDb"] === "number"
+                ? args["truePeakLimitDb"]
+                : undefined,
+            highPassHz:
+              typeof args["highPassHz"] === "number"
+                ? args["highPassHz"]
+                : undefined,
+            lowPassHz:
+              typeof args["lowPassHz"] === "number"
+                ? args["lowPassHz"]
+                : undefined,
+            noiseGateDb:
+              typeof args["noiseGateDb"] === "number"
+                ? args["noiseGateDb"]
+                : undefined,
+            format: args["format"] as AudioOutputFormat | undefined,
+          });
+          const outputRef = await host.putBytes(
+            res.data,
+            mimeForFormat(res.format),
+          );
+          return {
+            ok: true,
+            data: {
+              outputRef,
+              format: res.format,
+              measurement: res.measurement,
+              byteLength: res.byteLength,
+            },
+          };
+        }
+        case "media_audio_speaker_hints": {
+          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const hints = await detectSpeakerHints(bytes, {
+            limits,
+            minTurnMs:
+              typeof args["minTurnMs"] === "number"
+                ? args["minTurnMs"]
+                : undefined,
+            sensitivity:
+              typeof args["sensitivity"] === "number"
+                ? args["sensitivity"]
+                : undefined,
+          });
+          return {
+            ok: true,
+            data: { hints },
           };
         }
         default:

@@ -3,6 +3,9 @@ import {
   callAudConvert,
   callAudDecodePcmF32,
   callAudDetectSilence,
+  callAudDetectSpeakerHints,
+  callAudMeasureLoudness,
+  callAudNormalizeAudio,
   callAudProbe,
   callAudSplitForStt,
   callAudTrimSilence,
@@ -41,6 +44,18 @@ export async function dispatchAudioWorkerOp(
       return callAudSplitForStt(p["bytes"] as Uint8Array, p["options"] ?? {});
     case "waveformPeaks":
       return callAudWaveformPeaks(p["bytes"] as Uint8Array, p["options"] ?? {});
+    case "measureLoudness":
+      return callAudMeasureLoudness(p["bytes"] as Uint8Array);
+    case "normalizeAudio":
+      return callAudNormalizeAudio(
+        p["bytes"] as Uint8Array,
+        p["options"] ?? {},
+      );
+    case "detectSpeakerHints":
+      return callAudDetectSpeakerHints(
+        p["bytes"] as Uint8Array,
+        p["options"] ?? {},
+      );
     default:
       throw new MediaError(
         "MD1006_INVALID_TOOL_ARGS",

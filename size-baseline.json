@@ -6,7 +6,7 @@
     "packages/video/dist/index.js": 18432,
     "packages/video/wasm/media_video_wasm.wasm": 307200,
     "packages/audio/dist/index.js": 15360,
-    "packages/audio/wasm/media_audio_wasm.wasm": 358400,
+    "packages/audio/wasm/media_audio_wasm.wasm": 409600,
     "packages/image-vanilla/dist/index.js": 20480,
     "packages/image-react/dist/index.js": 20480,
     "packages/image-vue/dist/index.js": 20480,
