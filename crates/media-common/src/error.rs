@@ -1,0 +1,184 @@
+use serde::Serialize;
+use serde_json::json;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MediaDomain {
+    Runtime,
+    Image,
+    Video,
+    Audio,
+    Ui,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct MediaWasmError {
+    pub code: &'static str,
+    pub domain: MediaDomain,
+    pub recoverable: bool,
+    pub message: String,
+    pub details: serde_json::Value,
+}
+
+impl MediaWasmError {
+    pub fn new(
+        code: &'static str,
+        domain: MediaDomain,
+        recoverable: bool,
+        message: impl Into<String>,
+        details: serde_json::Value,
+    ) -> Self {
+        Self {
+            code,
+            domain,
+            recoverable,
+            message: message.into(),
+            details,
+        }
+    }
+
+    pub fn empty_or_truncated(byte_length: usize) -> Self {
+        Self::new(
+            "MD1001_EMPTY_OR_TRUNCATED",
+            MediaDomain::Runtime,
+            false,
+            "Input media payload is empty or truncated.",
+            json!({ "byteLength": byte_length }),
+        )
+    }
+
+    pub fn unsupported_format(reason: &str) -> Self {
+        Self::new(
+            "MD1002_UNSUPPORTED_FORMAT",
+            MediaDomain::Runtime,
+            false,
+            format!("Unsupported media format: {reason}"),
+            json!({ "reason": reason }),
+        )
+    }
+
+    pub fn input_too_large(byte_length: u64, max_bytes: u64) -> Self {
+        Self::new(
+            "MD1003_INPUT_TOO_LARGE",
+            MediaDomain::Runtime,
+            false,
+            format!("Input byteLength {byte_length} exceeds limit {max_bytes}."),
+            json!({ "byteLength": byte_length, "maxBytes": max_bytes }),
+        )
+    }
+
+    pub fn dimensions_exceeded(width: u32, height: u32, max_dim: u32, max_pixels: u64) -> Self {
+        Self::new(
+            "MD2001_DIMENSIONS_EXCEEDED",
+            MediaDomain::Image,
+            false,
+            format!("Image dimensions {width}x{height} exceed safety caps."),
+            json!({
+                "width": width,
+                "height": height,
+                "maxDimension": max_dim,
+                "maxPixels": max_pixels
+            }),
+        )
+    }
+
+    pub fn vector_svg_not_allowed() -> Self {
+        Self::new(
+            "MD2002_VECTOR_SVG_NOT_ALLOWED",
+            MediaDomain::Image,
+            false,
+            "Vector SVG inputs are rejected by raster image pipelines.",
+            json!({}),
+        )
+    }
+
+    pub fn heic_unsupported() -> Self {
+        Self::new(
+            "MD2003_HEIC_UNSUPPORTED",
+            MediaDomain::Image,
+            true,
+            "HEIC/HEIF requires browser ImageBitmap fallback.",
+            json!({}),
+        )
+    }
+
+    pub fn corrupt_image(detail: &str) -> Self {
+        Self::new(
+            "MD2004_CORRUPT_IMAGE",
+            MediaDomain::Image,
+            false,
+            format!("Corrupt image payload: {detail}"),
+            json!({ "detail": detail }),
+        )
+    }
+
+    pub fn invalid_crop_rect(detail: &str) -> Self {
+        Self::new(
+            "MD2005_INVALID_CROP_RECT",
+            MediaDomain::Image,
+            true,
+            format!("Invalid crop rectangle: {detail}"),
+            json!({ "detail": detail }),
+        )
+    }
+
+    pub fn invalid_container(detail: &str) -> Self {
+        Self::new(
+            "MD3001_INVALID_CONTAINER",
+            MediaDomain::Video,
+            false,
+            format!("Invalid video container: {detail}"),
+            json!({ "detail": detail }),
+        )
+    }
+
+    pub fn encrypted_media() -> Self {
+        Self::new(
+            "MD3002_ENCRYPTED_MEDIA",
+            MediaDomain::Video,
+            false,
+            "Encrypted/DRM-protected media streams are not supported.",
+            json!({}),
+        )
+    }
+
+    pub fn invalid_trim_range(start_ms: f64, end_ms: f64) -> Self {
+        Self::new(
+            "MD3005_INVALID_TRIM_RANGE",
+            MediaDomain::Video,
+            true,
+            format!("Invalid trim range [{start_ms}, {end_ms}]."),
+            json!({ "startMs": start_ms, "endMs": end_ms }),
+        )
+    }
+
+    pub fn invalid_audio(detail: &str) -> Self {
+        Self::new(
+            "MD4001_INVALID_AUDIO",
+            MediaDomain::Audio,
+            false,
+            format!("Invalid audio stream: {detail}"),
+            json!({ "detail": detail }),
+        )
+    }
+
+    pub fn unsupported_sample_rate(sample_rate: u32) -> Self {
+        Self::new(
+            "MD4002_UNSUPPORTED_SAMPLE_RATE",
+            MediaDomain::Audio,
+            true,
+            format!("Sample rate {sample_rate} Hz is outside supported [8000, 192000] range."),
+            json!({ "sampleRate": sample_rate }),
+        )
+    }
+
+    pub fn chunk_limit_impossible(max_chunk_bytes: u64) -> Self {
+        Self::new(
+            "MD4004_CHUNK_LIMIT_IMPOSSIBLE",
+            MediaDomain::Audio,
+            true,
+            format!("Minimum frame size exceeds maxChunkBytes={max_chunk_bytes}."),
+            json!({ "maxChunkBytes": max_chunk_bytes }),
+        )
+    }
+}
