@@ -193,7 +193,49 @@ importers:
 
   packages/audio: {}
 
+  packages/audio-vanilla:
+    devDependencies:
+      '@zealakit/media-audio':
+        specifier: workspace:*
+        version: link:../audio
+      '@zealakit/media-conformance':
+        specifier: workspace:*
+        version: link:../conformance
+      '@zealakit/media-ui-core':
+        specifier: workspace:*
+        version: link:../ui-core
+      '@zealakit/ui-engine':
+        specifier: link:../../../../../starup-projects/ui-engine
+        version: link:../../../../../starup-projects/ui-engine
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
+
+  packages/conformance:
+    dependencies:
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
+
   packages/image: {}
+
+  packages/image-vanilla:
+    devDependencies:
+      '@zealakit/media-conformance':
+        specifier: workspace:*
+        version: link:../conformance
+      '@zealakit/media-image':
+        specifier: workspace:*
+        version: link:../image
+      '@zealakit/media-ui-core':
+        specifier: workspace:*
+        version: link:../ui-core
+      '@zealakit/ui-engine':
+        specifier: link:../../../../../starup-projects/ui-engine
+        version: link:../../../../../starup-projects/ui-engine
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
 
   packages/ui-core:
     dependencies:
@@ -212,6 +254,24 @@ importers:
         version: link:../video
 
   packages/video: {}
+
+  packages/video-vanilla:
+    devDependencies:
+      '@zealakit/media-conformance':
+        specifier: workspace:*
+        version: link:../conformance
+      '@zealakit/media-ui-core':
+        specifier: workspace:*
+        version: link:../ui-core
+      '@zealakit/media-video':
+        specifier: workspace:*
+        version: link:../video
+      '@zealakit/ui-engine':
+        specifier: link:../../../../../starup-projects/ui-engine
+        version: link:../../../../../starup-projects/ui-engine
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
 
 packages:
 

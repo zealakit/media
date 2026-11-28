@@ -1,0 +1,56 @@
+{
+  "name": "@zealakit/media-image-vanilla",
+  "version": "1.0.0-beta.1",
+  "private": false,
+  "type": "module",
+  "sideEffects": false,
+  "description": "Zero-style programmatic Vanilla DOM adapter for @zealakit/media-image.",
+  "author": "nqhed - Huy Ed. Nguyen",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zealakit/media.git",
+    "directory": "packages/image-vanilla"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "publishConfig": {
+    "access": "public"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dependencies": {},
+  "peerDependencies": {
+    "@zealakit/media-image": "^1.0.0-beta.1",
+    "@zealakit/ui-engine": "^1.0.0-beta.1"
+  },
+  "devDependencies": {
+    "@zealakit/media-conformance": "workspace:*",
+    "@zealakit/media-image": "workspace:*",
+    "@zealakit/media-ui-core": "workspace:*",
+    "@zealakit/ui-engine": "link:../../../../../starup-projects/ui-engine",
+    "happy-dom": "^21.0.4"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && node ../../scripts/vendor-core.mjs packages/image-vanilla",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tests/tsconfig.json --noEmit",
+    "test": "pnpm build && node --import ./tests/setup.ts --test tests/*.test.ts",
+    "clean": "rm -rf dist",
+    "prepack": "pnpm run build"
+  }
+}
