@@ -100,57 +100,118 @@ const cmpHandle = el("div", {
   tabindex: "0",
   role: "separator",
 });
-imgStage.append(imgOrig, imgOut, cropBox, cmpHandle);
+const badgeOrig = el("span", { class: "compare-badge compare-badge-left" }, [
+  "Original",
+]);
+const badgeAdj = el("span", { class: "compare-badge compare-badge-right" }, [
+  "Adjusted",
+]);
+badgeOrig.style.display = "none";
+badgeAdj.style.display = "none";
+imgStage.append(imgOrig, imgOut, badgeOrig, badgeAdj, cropBox, cmpHandle);
 
 const imgStatus = el("div", { class: "status-banner" }, [
   "Loading studio test card…",
 ]);
 const imgControls = el("aside", { class: "panel" });
 const btnApplyImg = el("button", { type: "button", class: "btn-primary" }, [
-  "Apply WebP + Contrast",
+  "Apply Wasm Transform",
 ]);
 const btnRedactImg = el("button", { type: "button" }, ["Redact PII"]);
 const btnAiImg = el("button", { type: "button" }, ["Optimize for AI"]);
 const btnDlImg = el("button", { type: "button" }, ["Download"]);
 btnDlImg.disabled = true;
 
+let adjBrightness = 0;
+let adjContrast = 0;
+let adjSaturation = 0;
+let adjSharpen = 0;
+let adjGrayscale = false;
+let imgFormat: "webp" | "jpeg" | "png" = "webp";
+let imgQuality = 86;
+
+function makeSlider(
+  label: string,
+  min: number,
+  max: number,
+  step: number,
+  initial: number,
+  onChange: (val: number) => void,
+) {
+  const valSpan = el("span", {}, [initial.toFixed(2)]);
+  const input = el("input", {
+    type: "range",
+    min: String(min),
+    max: String(max),
+    step: String(step),
+    value: String(initial),
+  });
+  input.addEventListener("input", () => {
+    const v = Number(input.value);
+    valSpan.textContent = v.toFixed(2);
+    onChange(v);
+  });
+  return el("label", { class: "slider-row" }, [
+    el("span", {}, [label]),
+    input,
+    valSpan,
+  ]);
+}
+
 const imgStudio = createImageStudio(imgStage);
 const imgCtrl = imgStudio.controller;
-imgCtrl.bindCropHandle(hNw, "nw", () => imgStage.getBoundingClientRect());
-imgCtrl.bindCropHandle(hSe, "se", () => imgStage.getBoundingClientRect());
-imgCtrl.bindCompareHandle(cmpHandle, () => imgStage.getBoundingClientRect());
-imgCtrl.store.subscribe(() => {
+const syncImageStage = () => {
   const st = imgCtrl.store.getSnapshot();
   cropBox.style.left = `${st.crop.x * 100}%`;
   cropBox.style.top = `${st.crop.y * 100}%`;
   cropBox.style.width = `${st.crop.width * 100}%`;
   cropBox.style.height = `${st.crop.height * 100}%`;
-  cmpHandle.style.left = `${st.comparePosition * 100}%`;
-  imgOut.style.clipPath = `inset(0 0 0 ${Math.round(st.comparePosition * 100)}%)`;
-});
+  cmpHandle.style.left = `${st.comparePosition}%`;
+  imgOut.style.clipPath = `inset(0 0 0 ${Math.round(st.comparePosition)}%)`;
+};
+syncImageStage();
+imgCtrl.store.subscribe(syncImageStage);
 
 let currentImgBytes: Uint8Array = new Uint8Array(0);
 let currentImgOut: Uint8Array | null = null;
 
 async function setImageBytes(bytes: Uint8Array, label: string) {
+  const meta = await probeImage(bytes);
   currentImgBytes = bytes;
+  currentImgOut = null;
+  imgOut.style.display = "none";
+  badgeOrig.style.display = "none";
+  badgeAdj.style.display = "none";
+  btnDlImg.disabled = true;
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
   imgOrig.src = URL.createObjectURL(
-    new Blob([copy.buffer], { type: "image/png" }),
+    new Blob([copy.buffer], { type: meta.mimeType }),
   );
-  const meta = await probeImage(bytes);
   imgStatus.textContent = `${label}: ${meta.width}x${meta.height} ${meta.format.toUpperCase()} (${formatBytes(meta.byteLength)})`;
 }
 
-btnApplyImg.addEventListener("click", async () => {
+let transformSeq = 0;
+let transformTimer: ReturnType<typeof setTimeout> | null = null;
+
+async function runImageTransform() {
+  if (currentImgBytes.byteLength === 0) return;
+  const seq = ++transformSeq;
+  imgStatus.textContent = "Running SIMD image pipeline…";
   const crop = imgCtrl.store.getSnapshot().crop;
   const res = await transformImage(currentImgBytes, {
-    format: "webp",
-    quality: 85,
-    adjustments: { contrast: 0.25, sharpen: 0.3 },
+    format: imgFormat,
+    quality: imgQuality,
+    adjustments: {
+      brightness: adjBrightness,
+      contrast: adjContrast,
+      saturation: adjSaturation,
+      sharpen: adjSharpen,
+      grayscale: adjGrayscale,
+    },
     crop: { ...crop, unit: "normalized" },
   });
+  if (seq !== transformSeq) return;
   currentImgOut = res.data;
   const copy = new Uint8Array(res.data.byteLength);
   copy.set(res.data);
@@ -158,8 +219,21 @@ btnApplyImg.addEventListener("click", async () => {
     new Blob([copy.buffer], { type: res.mimeType }),
   );
   imgOut.style.display = "block";
+  badgeOrig.style.display = "block";
+  badgeAdj.style.display = "block";
   btnDlImg.disabled = false;
-  imgStatus.textContent = `Transformed: ${res.width}x${res.height} WEBP (${formatBytes(res.byteLength)})`;
+  imgStatus.textContent = `Rendered ${res.width}x${res.height} ${res.format.toUpperCase()} · ${formatBytes(res.byteLength)}`;
+}
+
+function scheduleTransform() {
+  if (transformTimer) clearTimeout(transformTimer);
+  transformTimer = setTimeout(() => {
+    void runImageTransform();
+  }, 150);
+}
+
+btnApplyImg.addEventListener("click", () => {
+  void runImageTransform();
 });
 
 btnRedactImg.addEventListener("click", async () => {
@@ -216,6 +290,24 @@ imgFileInput.addEventListener("change", async () => {
   if (f) await setImageBytes(new Uint8Array(await f.arrayBuffer()), f.name);
 });
 
+const btnGrayscale = el("button", { type: "button", "data-active": "false" }, [
+  "Grayscale",
+]);
+btnGrayscale.addEventListener("click", () => {
+  adjGrayscale = !adjGrayscale;
+  btnGrayscale.setAttribute("data-active", String(adjGrayscale));
+  scheduleTransform();
+});
+
+const fmtSelect = el("select", {}, [
+  el("option", { value: "webp" }, ["WebP"]),
+  el("option", { value: "jpeg" }, ["JPEG"]),
+  el("option", { value: "png" }, ["PNG"]),
+]);
+fmtSelect.addEventListener("change", () => {
+  imgFormat = fmtSelect.value as "webp" | "jpeg" | "png";
+});
+
 imgStagePanel.append(
   el("div", { class: "panel-head" }, [
     el("h2", {}, ["Interactive Crop & Compare"]),
@@ -225,12 +317,34 @@ imgStagePanel.append(
   imgStatus,
 );
 imgControls.append(
-  el("h3", {}, ["Actions"]),
-  el("div", { class: "toolbar-row" }, [
-    btnApplyImg,
-    btnRedactImg,
-    btnAiImg,
-    btnDlImg,
+  el("div", { class: "control-group" }, [
+    el("h3", {}, ["SIMD Adjustments"]),
+    makeSlider("Brightness", -0.6, 0.6, 0.05, 0, (v) => {
+      adjBrightness = v;
+      scheduleTransform();
+    }),
+    makeSlider("Contrast", -0.6, 0.6, 0.05, 0, (v) => {
+      adjContrast = v;
+      scheduleTransform();
+    }),
+    makeSlider("Saturation", -1, 1, 0.05, 0, (v) => {
+      adjSaturation = v;
+      scheduleTransform();
+    }),
+    makeSlider("Sharpen", 0, 1, 0.1, 0, (v) => {
+      adjSharpen = v;
+      scheduleTransform();
+    }),
+    el("div", { class: "toolbar-row" }, [btnGrayscale, fmtSelect]),
+  ]),
+  el("div", { class: "control-group" }, [
+    el("h3", {}, ["Actions"]),
+    el("div", { class: "toolbar-row" }, [
+      btnApplyImg,
+      btnRedactImg,
+      btnAiImg,
+      btnDlImg,
+    ]),
   ]),
 );
 imgSection.append(imgStagePanel, imgControls);
@@ -280,20 +394,16 @@ const vidTrimmerInst = createVideoTrimmer(vidTrimmer, {
   trimEndMs: 10000,
 });
 const vidCtrl = vidTrimmerInst.controller;
-vidCtrl.bindTrimHandle(vidHStart, "start", () =>
-  vidTrimmer.getBoundingClientRect(),
-);
-vidCtrl.bindTrimHandle(vidHEnd, "end", () =>
-  vidTrimmer.getBoundingClientRect(),
-);
-vidCtrl.store.subscribe(() => {
+const syncVideoTrack = () => {
   const st = vidCtrl.store.getSnapshot();
   const dur = Math.max(1, st.durationMs);
   vidHStart.style.left = `${(st.trimStartMs / dur) * 100}%`;
   vidHEnd.style.left = `${(st.trimEndMs / dur) * 100}%`;
   vidSel.style.left = `${(st.trimStartMs / dur) * 100}%`;
   vidSel.style.width = `${Math.max(1, ((st.trimEndMs - st.trimStartMs) / dur) * 100)}%`;
-});
+};
+syncVideoTrack();
+vidCtrl.store.subscribe(syncVideoTrack);
 
 let currentVidBytes: Uint8Array = new Uint8Array(0);
 const btnTrimVid = el("button", { type: "button", class: "btn-primary" }, [
@@ -380,18 +490,14 @@ const audTrimmerInst = createAudioTrimmer(audWaveWrap, {
   trimEndMs: 15000,
 });
 const audCtrl = audTrimmerInst.controller;
-audCtrl.bindTrimHandle(audHStart, "start", () =>
-  audWaveWrap.getBoundingClientRect(),
-);
-audCtrl.bindTrimHandle(audHEnd, "end", () =>
-  audWaveWrap.getBoundingClientRect(),
-);
-audCtrl.store.subscribe(() => {
+const syncAudioTrack = () => {
   const st = audCtrl.store.getSnapshot();
   const dur = Math.max(1, st.durationMs);
   audHStart.style.left = `${(st.trimStartMs / dur) * 100}%`;
   audHEnd.style.left = `${(st.trimEndMs / dur) * 100}%`;
-});
+};
+syncAudioTrack();
+audCtrl.store.subscribe(syncAudioTrack);
 
 let currentAudBytes: Uint8Array = new Uint8Array(0);
 const btnNormAud = el("button", { type: "button", class: "btn-primary" }, [

@@ -1,5 +1,13 @@
 import "./styles.css";
-import { createApp, defineComponent, h, onMounted, ref } from "vue";
+import {
+  createApp,
+  defineComponent,
+  h,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from "vue";
 import {
   computeWaveformPeaks,
   measureLoudness,
@@ -48,6 +56,17 @@ const App = defineComponent({
     const imgOutUrl = ref("");
     const imgOutBytes = ref<Uint8Array | null>(null);
     const imgStatus = ref("Loading studio test card…");
+    const comparePos = ref(50);
+    const brightness = ref(0);
+    const contrast = ref(0);
+    const saturation = ref(0);
+    const sharpen = ref(0);
+    const grayscale = ref(false);
+    const imgFormat = ref<"webp" | "jpeg" | "png">("webp");
+    const stageWrapRef = ref<HTMLElement | null>(null);
+    let compareObs: MutationObserver | null = null;
+    let transformSeq = 0;
+    let transformTimer: ReturnType<typeof setTimeout> | null = null;
 
     const vidBytes = ref<Uint8Array>(new Uint8Array(0));
     const vidOutUrl = ref("");
@@ -107,20 +126,57 @@ const App = defineComponent({
         }
       }
       audStatus.value = `sample_audio.mp4: ${aMeta.sampleRate} Hz · ${loud.integratedLufs.toFixed(1)} LUFS`;
+
+      const handleEl = stageWrapRef.value?.querySelector(
+        '[data-slot="image-compare-handle"]',
+      );
+      if (handleEl) {
+        compareObs = new MutationObserver(() => {
+          const val = Number(handleEl.getAttribute("aria-valuenow"));
+          if (Number.isFinite(val)) comparePos.value = val;
+        });
+        compareObs.observe(handleEl, {
+          attributes: true,
+          attributeFilter: ["aria-valuenow"],
+        });
+      }
+    });
+
+    onBeforeUnmount(() => {
+      compareObs?.disconnect();
+      if (transformTimer) clearTimeout(transformTimer);
     });
 
     async function runImageTransform() {
+      if (imgBytes.value.byteLength === 0) return;
+      const seq = ++transformSeq;
+      imgStatus.value = "Running SIMD image pipeline…";
       const res = await transformImage(imgBytes.value, {
-        format: "webp",
+        format: imgFormat.value,
         quality: 85,
-        adjustments: { contrast: 0.25, sharpen: 0.3 },
+        adjustments: {
+          brightness: brightness.value,
+          contrast: contrast.value,
+          saturation: saturation.value,
+          sharpen: sharpen.value,
+          grayscale: grayscale.value,
+        },
       });
+      if (seq !== transformSeq) return;
       imgOutBytes.value = res.data;
       imgOutUrl.value = URL.createObjectURL(
         new Blob([res.data.slice().buffer], { type: res.mimeType }),
       );
-      imgStatus.value = `Transformed WEBP: ${res.width}x${res.height} (${formatBytes(res.byteLength)})`;
+      imgStatus.value = `Rendered ${res.width}x${res.height} ${res.format.toUpperCase()} (${formatBytes(res.byteLength)})`;
     }
+
+    watch([brightness, contrast, saturation, sharpen, grayscale], () => {
+      if (imgBytes.value.byteLength === 0) return;
+      if (transformTimer) clearTimeout(transformTimer);
+      transformTimer = setTimeout(() => {
+        void runImageTransform();
+      }, 150);
+    });
 
     async function runImageRedact() {
       const res = await redactImageRegions(
@@ -234,7 +290,7 @@ const App = defineComponent({
 
         tab.value === "image"
           ? h("section", { class: "studio-grid" }, [
-              h("div", { class: "panel" }, [
+              h("div", { class: "panel", ref: stageWrapRef }, [
                 h("h2", {}, "Interactive Crop & Compare"),
                 h(
                   ImageRoot,
@@ -248,8 +304,24 @@ const App = defineComponent({
                         ? h("img", {
                             src: imgOutUrl.value,
                             alt: "Output",
-                            style: { clipPath: "inset(0 0 0 50%)" },
+                            style: {
+                              clipPath: `inset(0 0 0 ${Math.round(comparePos.value)}%)`,
+                            },
                           })
+                        : null,
+                      imgOutUrl.value
+                        ? h(
+                            "span",
+                            { class: "compare-badge compare-badge-left" },
+                            "Original",
+                          )
+                        : null,
+                      imgOutUrl.value
+                        ? h(
+                            "span",
+                            { class: "compare-badge compare-badge-right" },
+                            "Adjusted",
+                          )
                         : null,
                       h(ImageCropBox, null, {
                         default: () => [
@@ -257,7 +329,7 @@ const App = defineComponent({
                           h(ImageCropHandle, { handle: "se" }),
                         ],
                       }),
-                      h(ImageCompareHandle, { style: { left: "50%" } }),
+                      h(ImageCompareHandle),
                       h(ImageRedactionBox, { regions: [] }),
                     ],
                   },
@@ -265,27 +337,83 @@ const App = defineComponent({
                 h("div", { class: "status-banner" }, imgStatus.value),
               ]),
               h("aside", { class: "panel" }, [
-                h("h3", {}, "Wasm Operations"),
-                h("div", { class: "toolbar-row" }, [
-                  h(
-                    "button",
-                    {
-                      type: "button",
-                      class: "btn-primary",
-                      onClick: () => void runImageTransform(),
-                    },
-                    "Apply WebP",
+                h("div", { class: "control-group" }, [
+                  h("h3", {}, "SIMD Adjustments"),
+                  ...[
+                    ["Brightness", -0.6, 0.6, 0.05, brightness] as const,
+                    ["Contrast", -0.6, 0.6, 0.05, contrast] as const,
+                    ["Saturation", -1, 1, 0.05, saturation] as const,
+                    ["Sharpen", 0, 1, 0.1, sharpen] as const,
+                  ].map(([label, min, max, step, model]) =>
+                    h("label", { class: "slider-row" }, [
+                      h("span", {}, label),
+                      h("input", {
+                        type: "range",
+                        min,
+                        max,
+                        step,
+                        value: model.value,
+                        onInput: (e: Event) => {
+                          model.value = Number(
+                            (e.target as HTMLInputElement).value,
+                          );
+                        },
+                      }),
+                      h("span", {}, model.value.toFixed(2)),
+                    ]),
                   ),
-                  h(
-                    "button",
-                    { type: "button", onClick: () => void runImageRedact() },
-                    "Redact PII",
-                  ),
-                  h(
-                    "button",
-                    { type: "button", onClick: () => void runImageAi() },
-                    "Optimize AI",
-                  ),
+                  h("div", { class: "toolbar-row" }, [
+                    h(
+                      "button",
+                      {
+                        type: "button",
+                        "data-active": String(grayscale.value),
+                        onClick: () => {
+                          grayscale.value = !grayscale.value;
+                        },
+                      },
+                      "Grayscale",
+                    ),
+                    h(
+                      "select",
+                      {
+                        value: imgFormat.value,
+                        onChange: (e: Event) => {
+                          imgFormat.value = (e.target as HTMLSelectElement)
+                            .value as "webp" | "jpeg" | "png";
+                        },
+                      },
+                      [
+                        h("option", { value: "webp" }, "WebP"),
+                        h("option", { value: "jpeg" }, "JPEG"),
+                        h("option", { value: "png" }, "PNG"),
+                      ],
+                    ),
+                  ]),
+                ]),
+                h("div", { class: "control-group" }, [
+                  h("h3", {}, "Wasm Operations"),
+                  h("div", { class: "toolbar-row" }, [
+                    h(
+                      "button",
+                      {
+                        type: "button",
+                        class: "btn-primary",
+                        onClick: () => void runImageTransform(),
+                      },
+                      "Apply Wasm Transform",
+                    ),
+                    h(
+                      "button",
+                      { type: "button", onClick: () => void runImageRedact() },
+                      "Redact PII",
+                    ),
+                    h(
+                      "button",
+                      { type: "button", onClick: () => void runImageAi() },
+                      "Optimize AI",
+                    ),
+                  ]),
                 ]),
               ]),
             ])
@@ -315,11 +443,9 @@ const App = defineComponent({
                             default: () => [
                               h(VideoTrimHandle, {
                                 side: "start",
-                                style: { left: "0%" },
                               }),
                               h(VideoTrimHandle, {
                                 side: "end",
-                                style: { left: "26%" },
                               }),
                             ],
                           },

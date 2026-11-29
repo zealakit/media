@@ -50,6 +50,17 @@ export const MEDIA_IMAGE_TOOL_DEFINITIONS: readonly MediaToolDefinition[] = [
         rotate: { type: "number", minimum: -360, maximum: 360 },
         flipHorizontal: { type: "boolean" },
         flipVertical: { type: "boolean" },
+        adjustments: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            brightness: { type: "number", minimum: -1, maximum: 1 },
+            contrast: { type: "number", minimum: -1, maximum: 1 },
+            saturation: { type: "number", minimum: -1, maximum: 1 },
+            sharpen: { type: "number", minimum: 0, maximum: 1 },
+            grayscale: { type: "boolean" },
+          },
+        },
         watermarkRef: { type: "string", minLength: 1, maxLength: 512 },
         format: { enum: ["webp", "jpeg", "png", "avif"] },
         quality: { type: "integer", minimum: 1, maximum: 100 },

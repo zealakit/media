@@ -220,12 +220,12 @@ export const ImageCompareHandle = defineComponent({
     const { controller, getRootElement } = useImageCtx();
     const elRef = ref<HTMLElement | null>(null);
     const comparePct = ref(
-      Math.round(controller.store.getSnapshot().comparePosition * 100),
+      Math.round(controller.store.getSnapshot().comparePosition),
     );
     let unbind: (() => void) | null = null;
     const unsub = controller.store.subscribe(() => {
       comparePct.value = Math.round(
-        controller.store.getSnapshot().comparePosition * 100,
+        controller.store.getSnapshot().comparePosition,
       );
     });
 
@@ -245,8 +245,12 @@ export const ImageCompareHandle = defineComponent({
       unbind?.();
     });
 
-    return () =>
-      renderAsChild(
+    return () => {
+      const attrStyle =
+        typeof attrs["style"] === "object" && attrs["style"] !== null
+          ? (attrs["style"] as Record<string, unknown>)
+          : {};
+      return renderAsChild(
         props.asChild,
         "div",
         {
@@ -261,9 +265,11 @@ export const ImageCompareHandle = defineComponent({
           "aria-valuemin": 0,
           "aria-valuemax": 100,
           "aria-valuenow": comparePct.value,
+          style: { left: `${comparePct.value}%`, ...attrStyle },
         },
         slots.default,
       );
+    };
   },
 });
 

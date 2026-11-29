@@ -38,7 +38,8 @@
     "aria-label": "Compare split",
     "aria-valuemin": 0,
     "aria-valuemax": 100,
-    "aria-valuenow": Math.round(snap.comparePosition * 100),
+    "aria-valuenow": Math.round(snap.comparePosition),
+    style: `left: ${snap.comparePosition}%`,
   });
 </script>
 

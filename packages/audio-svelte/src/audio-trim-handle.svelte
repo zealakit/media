@@ -42,6 +42,7 @@
     "aria-valuemin": side === "start" ? 0 : snap.trimStartMs,
     "aria-valuemax": side === "start" ? snap.trimEndMs : snap.durationMs,
     "aria-valuenow": side === "start" ? snap.trimStartMs : snap.trimEndMs,
+    style: `left: ${((side === "start" ? snap.trimStartMs : snap.trimEndMs) / Math.max(1, snap.durationMs)) * 100}%`,
   });
 </script>
 

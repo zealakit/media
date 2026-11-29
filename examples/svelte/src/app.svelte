@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onDestroy, onMount } from "svelte";
   import {
     computeWaveformPeaks,
     measureLoudness,
@@ -35,6 +35,16 @@
   let imgOrigUrl = $state("");
   let imgOutUrl = $state("");
   let imgStatus = $state("Loading studio test card…");
+  let comparePos = $state(50);
+  let brightness = $state(0);
+  let contrast = $state(0);
+  let saturation = $state(0);
+  let sharpen = $state(0);
+  let grayscale = $state(false);
+  let imgFormat = $state<"webp" | "jpeg" | "png">("webp");
+  let stageEl = $state<HTMLElement | null>(null);
+  let transformSeq = 0;
+  let transformTimer: ReturnType<typeof setTimeout> | null = null;
 
   let vidBytes = $state<Uint8Array>(new Uint8Array(0));
   let vidOutUrl = $state("");
@@ -46,6 +56,8 @@
   let audDuration = $state(30022);
   let audStatus = $state("Loading _sample/sample_audio.mp4…");
   let waveCanvas = $state<HTMLCanvasElement | null>(null);
+
+  let compareObs: MutationObserver | null = null;
 
   onMount(async () => {
     registerAudioContainerDecoder(decodeAudioContainerToWav);
@@ -88,12 +100,41 @@
       }
     }
     audStatus = `sample_audio.mp4: ${am.sampleRate} Hz · ${loud.integratedLufs.toFixed(1)} LUFS`;
+
+    const handleEl = stageEl?.querySelector('[data-slot="image-compare-handle"]');
+    if (handleEl) {
+      compareObs = new MutationObserver(() => {
+        const v = Number(handleEl.getAttribute("aria-valuenow"));
+        if (Number.isFinite(v)) comparePos = v;
+      });
+      compareObs.observe(handleEl, { attributes: true, attributeFilter: ["aria-valuenow"] });
+    }
+  });
+
+  onDestroy(() => {
+    compareObs?.disconnect();
+    if (transformTimer) clearTimeout(transformTimer);
   });
 
   async function runImageTransform() {
-    const res = await transformImage(imgBytes, { format: "webp", quality: 85, adjustments: { contrast: 0.25, sharpen: 0.3 } });
+    if (imgBytes.byteLength === 0) return;
+    const seq = ++transformSeq;
+    imgStatus = "Running SIMD image pipeline…";
+    const res = await transformImage(imgBytes, {
+      format: imgFormat,
+      quality: 85,
+      adjustments: { brightness, contrast, saturation, sharpen, grayscale },
+    });
+    if (seq !== transformSeq) return;
     imgOutUrl = URL.createObjectURL(new Blob([res.data.slice().buffer], { type: res.mimeType }));
-    imgStatus = `Transformed WEBP: ${res.width}x${res.height} (${formatBytes(res.byteLength)})`;
+    imgStatus = `Rendered ${res.width}x${res.height} ${res.format.toUpperCase()} (${formatBytes(res.byteLength)})`;
+  }
+
+  function scheduleTransform() {
+    if (transformTimer) clearTimeout(transformTimer);
+    transformTimer = setTimeout(() => {
+      void runImageTransform();
+    }, 150);
   }
 
   async function runImageRedact() {
@@ -147,29 +188,64 @@
 
   {#if tab === "image"}
     <section class="studio-grid">
-      <div class="panel">
+      <div class="panel" bind:this={stageEl}>
         <h2>Interactive Crop & Compare</h2>
         <div class="image-stage">
           <ImageRoot>
             {#if imgOrigUrl}<img src={imgOrigUrl} alt="Original" />{/if}
-            {#if imgOutUrl}<img src={imgOutUrl} alt="Output" style="clip-path: inset(0 0 0 50%);" />{/if}
+            {#if imgOutUrl}
+              <img src={imgOutUrl} alt="Output" style={`clip-path: inset(0 0 0 ${Math.round(comparePos)}%);`} />
+              <span class="compare-badge compare-badge-left">Original</span>
+              <span class="compare-badge compare-badge-right">Adjusted</span>
+            {/if}
             <ImageCropBox>
               <ImageCropHandle handle="nw" />
               <ImageCropHandle handle="se" />
             </ImageCropBox>
-            <div style="position: absolute; inset: 0; left: 50%; pointer-events: none;">
-              <ImageCompareHandle />
-            </div>
+            <ImageCompareHandle />
           </ImageRoot>
         </div>
         <div class="status-banner">{imgStatus}</div>
       </div>
       <aside class="panel">
-        <h3>Wasm Operations</h3>
-        <div class="toolbar-row">
-          <button type="button" class="btn-primary" onclick={() => void runImageTransform()}>Apply WebP</button>
-          <button type="button" onclick={() => void runImageRedact()}>Redact PII</button>
-          <button type="button" onclick={() => void runImageAi()}>Optimize AI</button>
+        <div class="control-group">
+          <h3>SIMD Adjustments</h3>
+          <label class="slider-row">
+            <span>Brightness</span>
+            <input type="range" min={-0.6} max={0.6} step={0.05} bind:value={brightness} oninput={scheduleTransform} />
+            <span>{brightness.toFixed(2)}</span>
+          </label>
+          <label class="slider-row">
+            <span>Contrast</span>
+            <input type="range" min={-0.6} max={0.6} step={0.05} bind:value={contrast} oninput={scheduleTransform} />
+            <span>{contrast.toFixed(2)}</span>
+          </label>
+          <label class="slider-row">
+            <span>Saturation</span>
+            <input type="range" min={-1} max={1} step={0.05} bind:value={saturation} oninput={scheduleTransform} />
+            <span>{saturation.toFixed(2)}</span>
+          </label>
+          <label class="slider-row">
+            <span>Sharpen</span>
+            <input type="range" min={0} max={1} step={0.1} bind:value={sharpen} oninput={scheduleTransform} />
+            <span>{sharpen.toFixed(1)}</span>
+          </label>
+          <div class="toolbar-row">
+            <button type="button" data-active={grayscale} onclick={() => { grayscale = !grayscale; scheduleTransform(); }}>Grayscale</button>
+            <select bind:value={imgFormat}>
+              <option value="webp">WebP</option>
+              <option value="jpeg">JPEG</option>
+              <option value="png">PNG</option>
+            </select>
+          </div>
+        </div>
+        <div class="control-group">
+          <h3>Wasm Operations</h3>
+          <div class="toolbar-row">
+            <button type="button" class="btn-primary" onclick={() => void runImageTransform()}>Apply Wasm Transform</button>
+            <button type="button" onclick={() => void runImageRedact()}>Redact PII</button>
+            <button type="button" onclick={() => void runImageAi()}>Optimize AI</button>
+          </div>
         </div>
       </aside>
     </section>

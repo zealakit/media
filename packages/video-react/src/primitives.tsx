@@ -36,12 +36,30 @@ export function VideoRoot({
   ...rest
 }: VideoRootProps) {
   const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null);
-  const controller = useMemo(
-    () =>
-      externalController ??
-      createVideoController({ durationMs, trimStartMs, trimEndMs }),
-    [externalController, durationMs, trimStartMs, trimEndMs],
+  const [internalController] = useState(() =>
+    createVideoController({ durationMs, trimStartMs, trimEndMs }),
   );
+  const controller = externalController ?? internalController;
+
+  useEffect(() => {
+    if (externalController !== undefined || durationMs === undefined) return;
+    const snap = internalController.store.getSnapshot();
+    if (snap.durationMs !== durationMs) {
+      const dur = Math.max(0, durationMs);
+      const nextStart = Math.max(0, Math.min(dur, snap.trimStartMs));
+      const nextEnd = Math.max(
+        nextStart,
+        Math.min(dur, snap.trimEndMs > 0 ? snap.trimEndMs : dur),
+      );
+      internalController.store.setState((prev) => ({
+        ...prev,
+        status: dur > 0 ? "ready" : "idle",
+        durationMs: dur,
+        trimStartMs: nextStart,
+        trimEndMs: nextEnd,
+      }));
+    }
+  }, [externalController, internalController, durationMs]);
   const state = useSyncExternalStore(
     controller.store.subscribe,
     controller.store.getSnapshot,
@@ -121,6 +139,7 @@ export function VideoTrimHandle({
   side,
   asChild,
   children,
+  style,
   ...rest
 }: VideoTrimHandleProps) {
   const { controller, getTrimmerElement } = useVideoContext();
@@ -143,6 +162,7 @@ export function VideoTrimHandle({
   const val = side === "start" ? state.trimStartMs : state.trimEndMs;
   const min = side === "start" ? 0 : state.trimStartMs;
   const max = side === "start" ? state.trimEndMs : state.durationMs;
+  const pct = (val / Math.max(1, state.durationMs)) * 100;
 
   return (
     <Slot
@@ -159,6 +179,7 @@ export function VideoTrimHandle({
       aria-valuemin={min}
       aria-valuemax={max}
       aria-valuenow={val}
+      style={{ left: `${pct}%`, ...style }}
     >
       {children}
     </Slot>

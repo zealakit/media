@@ -8,6 +8,7 @@ import {
 import { MediaError } from "../types.js";
 import type {
   CropRect,
+  ImageAdjustments,
   ImageFormat,
   ImageRedactionRegion,
   MediaSafetyLimits,
@@ -295,6 +296,9 @@ export function createMediaToolExecutor(
             rotate: sanitized["rotate"] as number | undefined,
             flipHorizontal: sanitized["flipHorizontal"] as boolean | undefined,
             flipVertical: sanitized["flipVertical"] as boolean | undefined,
+            adjustments: sanitized["adjustments"] as
+              | ImageAdjustments
+              | undefined,
             watermark: overlay ? { overlay } : undefined,
             format: sanitized["format"] as ImageFormat | undefined,
             quality: sanitized["quality"] as number | undefined,

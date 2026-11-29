@@ -1,7 +1,7 @@
 /* oxlint-disable next/no-img-element */
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   initAudioWasm,
   measureLoudness,
@@ -25,6 +25,7 @@ import {
   ImageCropBox,
   ImageCropHandle,
   ImageRoot,
+  useImageState,
 } from "@zealakit/media-image-react";
 import { initVideoWasm, probeVideo, trimVideo } from "@zealakit/media-video";
 import {
@@ -39,12 +40,33 @@ import {
   generateStudioTestCardPng,
 } from "../../../shared/studio-helpers.js";
 
+function ImageCompareSync({
+  onChange,
+}: {
+  readonly onChange: (pos: number) => void;
+}) {
+  const st = useImageState();
+  useEffect(() => {
+    onChange(st.comparePosition);
+  }, [st.comparePosition, onChange]);
+  return null;
+}
+
 export function MediaStudioClient() {
   const [tab, setTab] = useState<"image" | "video" | "audio">("image");
   const [imgBytes, setImgBytes] = useState<Uint8Array>(new Uint8Array(0));
   const [imgOrigUrl, setImgOrigUrl] = useState("");
   const [imgOutUrl, setImgOutUrl] = useState("");
   const [imgStatus, setImgStatus] = useState("Initializing Wasm…");
+  const [comparePos, setComparePos] = useState(50);
+  const [brightness, setBrightness] = useState(0);
+  const [contrast, setContrast] = useState(0);
+  const [saturation, setSaturation] = useState(0);
+  const [sharpen, setSharpen] = useState(0);
+  const [grayscale, setGrayscale] = useState(false);
+  const [imgFormat, setImgFormat] = useState<"webp" | "jpeg" | "png">("webp");
+  const transformSeqRef = useRef(0);
+  const prevActiveEditsRef = useRef(false);
 
   const [vidBytes, setVidBytes] = useState<Uint8Array>(new Uint8Array(0));
   const [vidOutUrl, setVidOutUrl] = useState("");
@@ -95,6 +117,67 @@ export function MediaStudioClient() {
     })();
   }, []);
 
+  const runImageTransform = useCallback(async () => {
+    if (imgBytes.byteLength === 0) return;
+    const seq = ++transformSeqRef.current;
+    setImgStatus("Running SIMD image pipeline…");
+    const res = await transformImage(imgBytes, {
+      format: imgFormat,
+      quality: 85,
+      adjustments: {
+        brightness,
+        contrast,
+        saturation,
+        sharpen,
+        grayscale,
+      },
+    });
+    if (seq !== transformSeqRef.current) return;
+    setImgOutUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return URL.createObjectURL(
+        new Blob([res.data.slice().buffer], { type: res.mimeType }),
+      );
+    });
+    setImgStatus(
+      `Rendered ${res.width}x${res.height} ${res.format.toUpperCase()} (${formatBytes(res.byteLength)})`,
+    );
+  }, [
+    imgBytes,
+    imgFormat,
+    brightness,
+    contrast,
+    saturation,
+    sharpen,
+    grayscale,
+  ]);
+
+  const hasActiveEdits =
+    brightness !== 0 ||
+    contrast !== 0 ||
+    saturation !== 0 ||
+    sharpen !== 0 ||
+    grayscale;
+
+  useEffect(() => {
+    if (imgBytes.byteLength === 0) return;
+    if (!hasActiveEdits) {
+      if (prevActiveEditsRef.current) {
+        prevActiveEditsRef.current = false;
+        setImgOutUrl((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return "";
+        });
+      }
+      return;
+    }
+    prevActiveEditsRef.current = true;
+    const timer = setTimeout(() => {
+      void runImageTransform();
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [imgBytes, hasActiveEdits, runImageTransform]);
+
   return (
     <main className="studio-shell">
       <header className="masthead">
@@ -136,69 +219,136 @@ export function MediaStudioClient() {
           <div className="panel">
             <h2>Image Crop & Compare</h2>
             <ImageRoot className="image-stage">
+              <ImageCompareSync onChange={setComparePos} />
               {imgOrigUrl && <img src={imgOrigUrl} alt="Original" />}
               {imgOutUrl && (
-                <img
-                  src={imgOutUrl}
-                  alt="Output"
-                  style={{ clipPath: "inset(0 0 0 50%)" }}
-                />
+                <>
+                  <img
+                    src={imgOutUrl}
+                    alt="Output"
+                    style={{
+                      clipPath: `inset(0 0 0 ${Math.round(comparePos)}%)`,
+                    }}
+                  />
+                  <span className="compare-badge compare-badge-left">
+                    Original
+                  </span>
+                  <span className="compare-badge compare-badge-right">
+                    Adjusted
+                  </span>
+                </>
               )}
               <ImageCropBox>
                 <ImageCropHandle handle="nw" />
                 <ImageCropHandle handle="se" />
               </ImageCropBox>
-              <ImageCompareHandle style={{ left: "50%" }} />
+              <ImageCompareHandle />
             </ImageRoot>
             <div className="status-banner">{imgStatus}</div>
           </div>
           <aside className="panel">
-            <h3>Actions</h3>
-            <div className="toolbar-row">
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={async () => {
-                  const res = await transformImage(imgBytes, {
-                    format: "webp",
-                    quality: 85,
-                    adjustments: { contrast: 0.25 },
-                  });
-                  setImgOutUrl(
-                    URL.createObjectURL(
-                      new Blob([res.data.slice().buffer], {
-                        type: res.mimeType,
-                      }),
-                    ),
-                  );
-                  setImgStatus(
-                    `Transformed WEBP (${formatBytes(res.byteLength)})`,
-                  );
-                }}
-              >
-                Apply WebP
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  const res = await optimizeImageForAi(imgBytes, {
-                    maxLongEdge: 768,
-                    preset: "vision-high",
-                  });
-                  setImgOutUrl(
-                    URL.createObjectURL(
-                      new Blob([res.data.slice().buffer], {
-                        type: res.mimeType,
-                      }),
-                    ),
-                  );
-                  setImgStatus(
-                    `AI Vision: Q${res.qualityUsed} (${formatBytes(res.byteLength)})`,
-                  );
-                }}
-              >
-                Optimize AI
-              </button>
+            <div className="control-group">
+              <h3>SIMD Adjustments</h3>
+              <label className="slider-row">
+                <span>Brightness</span>
+                <input
+                  type="range"
+                  min={-0.6}
+                  max={0.6}
+                  step={0.05}
+                  value={brightness}
+                  onChange={(e) => setBrightness(Number(e.target.value))}
+                />
+                <span>{brightness.toFixed(2)}</span>
+              </label>
+              <label className="slider-row">
+                <span>Contrast</span>
+                <input
+                  type="range"
+                  min={-0.6}
+                  max={0.6}
+                  step={0.05}
+                  value={contrast}
+                  onChange={(e) => setContrast(Number(e.target.value))}
+                />
+                <span>{contrast.toFixed(2)}</span>
+              </label>
+              <label className="slider-row">
+                <span>Saturation</span>
+                <input
+                  type="range"
+                  min={-1}
+                  max={1}
+                  step={0.05}
+                  value={saturation}
+                  onChange={(e) => setSaturation(Number(e.target.value))}
+                />
+                <span>{saturation.toFixed(2)}</span>
+              </label>
+              <label className="slider-row">
+                <span>Sharpen</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.1}
+                  value={sharpen}
+                  onChange={(e) => setSharpen(Number(e.target.value))}
+                />
+                <span>{sharpen.toFixed(1)}</span>
+              </label>
+              <div className="toolbar-row">
+                <button
+                  type="button"
+                  data-active={grayscale}
+                  onClick={() => setGrayscale((v) => !v)}
+                >
+                  Grayscale
+                </button>
+                <select
+                  value={imgFormat}
+                  onChange={(e) =>
+                    setImgFormat(e.target.value as "webp" | "jpeg" | "png")
+                  }
+                >
+                  <option value="webp">WebP</option>
+                  <option value="jpeg">JPEG</option>
+                  <option value="png">PNG</option>
+                </select>
+              </div>
+            </div>
+            <div className="control-group">
+              <h3>Actions</h3>
+              <div className="toolbar-row">
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => void runImageTransform()}
+                >
+                  Apply Wasm Transform
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await optimizeImageForAi(imgBytes, {
+                      maxLongEdge: 768,
+                      preset: "vision-high",
+                    });
+                    setImgOutUrl(
+                      URL.createObjectURL(
+                        new Blob([res.data.slice().buffer], {
+                          type: res.mimeType,
+                        }),
+                      ),
+                    );
+                    setImgStatus(
+                      `AI Vision: Q${res.qualityUsed} (${formatBytes(res.byteLength)})`,
+                    );
+                  }}
+                >
+                  Optimize AI
+                </button>
+              </div>
             </div>
           </aside>
         </section>
@@ -218,8 +368,8 @@ export function MediaStudioClient() {
             </video>
             <VideoRoot durationMs={30024} trimStartMs={0} trimEndMs={8000}>
               <VideoTrimmer className="timeline-track">
-                <VideoTrimHandle side="start" style={{ left: "0%" }} />
-                <VideoTrimHandle side="end" style={{ left: "26%" }} />
+                <VideoTrimHandle side="start" />
+                <VideoTrimHandle side="end" />
               </VideoTrimmer>
             </VideoRoot>
             <div className="status-banner">{vidStatus}</div>
@@ -275,8 +425,8 @@ export function MediaStudioClient() {
             </audio>
             <AudioRoot durationMs={30022} trimStartMs={0} trimEndMs={15000}>
               <AudioWaveform className="timeline-track" durationMs={30022}>
-                <AudioTrimHandle side="start" style={{ left: "0%" }} />
-                <AudioTrimHandle side="end" style={{ left: "50%" }} />
+                <AudioTrimHandle side="start" />
+                <AudioTrimHandle side="end" />
               </AudioWaveform>
             </AudioRoot>
             <div className="status-banner">{audStatus}</div>

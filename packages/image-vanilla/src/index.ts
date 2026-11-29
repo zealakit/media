@@ -56,7 +56,7 @@ export function createImageStudio(
     '[data-slot="image-crop-box"]',
   ) as HTMLElement | null;
   const getBoxBounds = () => {
-    const r = (cropBox ?? root).getBoundingClientRect();
+    const r = root.getBoundingClientRect();
     return {
       left: r.left,
       top: r.top,

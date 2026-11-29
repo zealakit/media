@@ -168,6 +168,11 @@ export const VideoTrimHandle = defineComponent({
       const val = props.side === "start" ? s.trimStartMs : s.trimEndMs;
       const min = props.side === "start" ? 0 : s.trimStartMs;
       const max = props.side === "start" ? s.trimEndMs : s.durationMs;
+      const pct = (val / Math.max(1, s.durationMs)) * 100;
+      const attrStyle =
+        typeof attrs["style"] === "object" && attrs["style"] !== null
+          ? (attrs["style"] as Record<string, unknown>)
+          : {};
       return renderAsChild(
         props.asChild,
         "button",
@@ -185,6 +190,7 @@ export const VideoTrimHandle = defineComponent({
           "aria-valuemin": min,
           "aria-valuemax": max,
           "aria-valuenow": val,
+          style: { left: `${pct}%`, ...attrStyle },
         },
         slots.default,
       );

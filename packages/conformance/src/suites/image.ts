@@ -52,7 +52,12 @@ export async function runImageConformanceSuite(
     );
     if (compareHandle !== null) {
       assert.equal(compareHandle.getAttribute("role"), "separator");
-      assert.ok(compareHandle.getAttribute("aria-valuenow") !== null);
+      const valNow = Number(compareHandle.getAttribute("aria-valuenow"));
+      assert.ok(
+        Number.isFinite(valNow) && valNow >= 0 && valNow <= 100,
+        `expected compareHandle aria-valuenow in 0..100, got ${compareHandle.getAttribute("aria-valuenow")}`,
+      );
+      assert.equal(valNow, 50);
     }
   } finally {
     mounted.unmount();

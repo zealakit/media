@@ -113,6 +113,8 @@ export async function transformImage(
             marginPx: options.watermark.marginPx,
           }
         : undefined,
+      adjustments: options.adjustments,
+      redactions: options.redactions,
       format: options.format,
       quality: options.quality,
       lossless: options.lossless,

@@ -3,6 +3,7 @@ import { after, describe, test } from "node:test";
 
 import {
   compositeImageGrid,
+  decodeImageToRgba,
   disposeImageWorkers,
   probeImageStream,
   redactImageRegions,
@@ -43,10 +44,15 @@ describe("@zealakit/media-image Phase 6 adjustments, redaction, grid, and Readab
     assert.equal(probed.height, 1);
 
     const adjusted = await transformImage(TINY_PNG, {
-      adjustments: { brightness: 0.1, contrast: 0.15, grayscale: true },
+      adjustments: { brightness: 0.5, contrast: 0.15, grayscale: true },
       format: "png",
     });
     assert.equal(adjusted.width, 1);
+    const adjustedRgba = await decodeImageToRgba(adjusted.data);
+    assert.ok(
+      (adjustedRgba.rgba[0] ?? 0) >= 100,
+      `expected brightness adjustment to raise R channel, got ${adjustedRgba.rgba[0]}`,
+    );
 
     const redacted = await redactImageRegions(
       TINY_PNG,
@@ -88,5 +94,21 @@ describe("@zealakit/media-image Phase 6 adjustments, redaction, grid, and Readab
       format: "png",
     });
     assert.equal(gridToolRes.ok, true);
+
+    const transformToolRes = await exec.execute("media_image_transform", {
+      fileRef: "img-1",
+      format: "png",
+      adjustments: { brightness: 0.5, contrast: 0.2, saturation: -0.5 },
+    });
+    assert.equal(transformToolRes.ok, true);
+    if (transformToolRes.ok) {
+      const outBytes = store.get(String(transformToolRes.data["outputRef"]));
+      assert.ok(outBytes !== undefined);
+      const toolRgba = await decodeImageToRgba(outBytes);
+      assert.ok(
+        (toolRgba.rgba[0] ?? 0) >= 100,
+        `expected tool adjustments to raise R channel, got ${toolRgba.rgba[0]}`,
+      );
+    }
   });
 });

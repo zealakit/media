@@ -146,7 +146,7 @@ export function App() {
     "Generating studio test card…",
   );
   const [aspectRatio, setAspectRatio] = useState<number | null>(null);
-  const [comparePos, setComparePos] = useState<number>(0.5);
+  const [comparePos, setComparePos] = useState<number>(50);
   const [cropRect, setCropRect] = useState({
     x: 0.08,
     y: 0.08,
@@ -188,14 +188,21 @@ export function App() {
 
   const loadImageBytes = useCallback(
     async (bytes: Uint8Array, label: string) => {
+      const meta = await probeImage(bytes);
       setImgBytes(bytes);
       setImgUrl((prev) => {
         if (prev) URL.revokeObjectURL(prev);
-        return bytesToUrl(bytes, "image/png");
+        return bytesToUrl(bytes, meta.mimeType);
       });
       setImgOutBytes(null);
-      setImgGridUrl("");
-      const meta = await probeImage(bytes);
+      setImgOutUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return "";
+      });
+      setImgGridUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return "";
+      });
       setImgProbe(meta);
       setImgStatus(
         `Loaded ${label}: ${meta.width}x${meta.height} ${meta.format.toUpperCase()} (${formatBytes(meta.byteLength)})`,
@@ -210,14 +217,18 @@ export function App() {
     );
   }, [loadImageBytes]);
 
+  const transformSeqRef = useRef(0);
+
   const runImageTransform = useCallback(async () => {
     if (!imgBytes) return;
+    const seq = ++transformSeqRef.current;
     setImgStatus("Running SIMD image pipeline…");
     let working = imgBytes;
     if (redactEnabled) {
       const redacted = await redactImageRegions(working, redactionRegions, {
         format: "png",
       });
+      if (seq !== transformSeqRef.current) return;
       working = redacted.data;
     }
     const res = await transformImage(working, {
@@ -240,6 +251,7 @@ export function App() {
         grayscale,
       },
     });
+    if (seq !== transformSeqRef.current) return;
     setImgOutBytes(res.data);
     setImgOutMime(res.mimeType);
     setImgOutUrl((prev) => {
@@ -268,6 +280,38 @@ export function App() {
     sharpen,
     grayscale,
   ]);
+
+  const hasActiveImageEdits =
+    brightness !== 0 ||
+    contrast !== 0 ||
+    saturation !== 0 ||
+    sharpen !== 0 ||
+    grayscale ||
+    rotateDeg !== 0 ||
+    flipH ||
+    redactEnabled;
+
+  const prevActiveEditsRef = useRef(false);
+
+  useEffect(() => {
+    if (!imgBytes) return;
+    if (!hasActiveImageEdits) {
+      if (prevActiveEditsRef.current) {
+        prevActiveEditsRef.current = false;
+        setImgOutBytes(null);
+        setImgOutUrl((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return "";
+        });
+      }
+      return;
+    }
+    prevActiveEditsRef.current = true;
+    const timer = setTimeout(() => {
+      void runImageTransform();
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [imgBytes, hasActiveImageEdits, runImageTransform]);
 
   const runOptimizeForAi = useCallback(async () => {
     if (!imgBytes) return;
@@ -699,13 +743,21 @@ export function App() {
               />
               {imgUrl && <img src={imgUrl} alt="Original input" />}
               {imgOutUrl && (
-                <img
-                  src={imgOutUrl}
-                  alt="Transformed output"
-                  style={{
-                    clipPath: `inset(0 0 0 ${Math.round(comparePos * 100)}%)`,
-                  }}
-                />
+                <>
+                  <img
+                    src={imgOutUrl}
+                    alt="Transformed output"
+                    style={{
+                      clipPath: `inset(0 0 0 ${Math.round(comparePos)}%)`,
+                    }}
+                  />
+                  <span className="compare-badge compare-badge-left">
+                    Original
+                  </span>
+                  <span className="compare-badge compare-badge-right">
+                    Adjusted
+                  </span>
+                </>
               )}
               <ImageCropBox>
                 <ImageCropHandle handle="nw" />
@@ -713,7 +765,7 @@ export function App() {
                 <ImageCropHandle handle="se" />
                 <ImageCropHandle handle="sw" />
               </ImageCropBox>
-              <ImageCompareHandle style={{ left: `${comparePos * 100}%` }} />
+              <ImageCompareHandle style={{ left: `${comparePos}%` }} />
               <ImageRedactionBox regions={redactionRegions} />
             </ImageRoot>
 

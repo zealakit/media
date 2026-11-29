@@ -33,10 +33,15 @@ export function ImageRoot({
   ...rest
 }: ImageRootProps) {
   const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null);
-  const controller = useMemo(
-    () => externalController ?? createImageController({ aspectRatio }),
-    [externalController, aspectRatio],
+  const [internalController] = useState(() =>
+    createImageController({ aspectRatio }),
   );
+  const controller = externalController ?? internalController;
+  useEffect(() => {
+    if (aspectRatio !== undefined) {
+      controller.setAspectRatio(aspectRatio);
+    }
+  }, [controller, aspectRatio]);
   const state = useSyncExternalStore(
     controller.store.subscribe,
     controller.store.getSnapshot,
@@ -180,6 +185,7 @@ export type ImageCompareHandleProps = HTMLAttributes<HTMLDivElement> & {
 export function ImageCompareHandle({
   asChild,
   children,
+  style,
   ...rest
 }: ImageCompareHandleProps) {
   const { controller, getRootElement } = useImageContext();
@@ -211,7 +217,8 @@ export function ImageCompareHandle({
       aria-label={rest["aria-label"] ?? "Compare split"}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={Math.round(state.comparePosition * 100)}
+      aria-valuenow={Math.round(state.comparePosition)}
+      style={{ left: `${state.comparePosition}%`, ...style }}
     >
       {children}
     </Slot>
