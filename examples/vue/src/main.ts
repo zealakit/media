@@ -247,6 +247,9 @@ const App = defineComponent({
           mode: assignMode.value,
           fit: assignFit.value,
         });
+        if (vidOutUrl.value.startsWith("blob:")) {
+          URL.revokeObjectURL(vidOutUrl.value);
+        }
         vidOutUrl.value = URL.createObjectURL(
           new Blob([res.data.slice().buffer], { type: "video/mp4" }),
         );

@@ -306,6 +306,10 @@ describe("@zealakit/media-video assignAudioToVideo", () => {
       audioOffsetMs: 500,
     });
     assert.equal(added.audioTrackCount, 2);
+    assert.ok(
+      added.durationMs <= replaced.videoDurationMs + 50,
+      `Expected loop-audio duration (${added.durationMs}) <= videoDurationMs (${replaced.videoDurationMs}) + 50`,
+    );
     const probedAdd = await probeVideo(added.data);
     assert.equal(probedAdd.audioTracks.length, 2);
     assert.equal(probedAdd.audioTracks[0]?.trackId, 2);
@@ -349,6 +353,16 @@ describe("@zealakit/media-video assignAudioToVideo", () => {
       () =>
         assignAudioToVideo(vidBytes, audBytes, {
           audioStartMs: 999_999,
+        }),
+      (err: unknown) =>
+        err instanceof MediaError && err.code === "MD3009_AUDIO_ASSIGN_INVALID",
+    );
+
+    await assert.rejects(
+      () =>
+        assignAudioToVideo(vidBytes, audBytes, {
+          fit: "trim-audio",
+          audioOffsetMs: 999_999,
         }),
       (err: unknown) =>
         err instanceof MediaError && err.code === "MD3009_AUDIO_ASSIGN_INVALID",

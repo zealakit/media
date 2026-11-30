@@ -182,6 +182,9 @@
     vidStatus = "Assigning audio to video…";
     try {
       const res = await assignAudioToVideo(vidBytes, audioSrc, { mode: assignMode, fit: assignFit });
+      if (vidOutUrl.startsWith("blob:")) {
+        URL.revokeObjectURL(vidOutUrl);
+      }
       vidOutUrl = URL.createObjectURL(new Blob([res.data.slice().buffer], { type: "video/mp4" }));
       vidStatus = `Assigned audio (${assignMode}, ${assignFit}): ${res.audioTrackCount} track(s) · ${formatMs(res.durationMs)} (${formatBytes(res.byteLength)})`;
     } catch (e) {

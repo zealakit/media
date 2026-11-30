@@ -478,6 +478,9 @@ btnAssignAud.addEventListener("click", async () => {
     });
     const copy = new Uint8Array(res.data.byteLength);
     copy.set(res.data);
+    if (vidOutPlayer.src.startsWith("blob:")) {
+      URL.revokeObjectURL(vidOutPlayer.src);
+    }
     vidOutPlayer.src = URL.createObjectURL(
       new Blob([copy.buffer], { type: "video/mp4" }),
     );

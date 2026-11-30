@@ -911,6 +911,11 @@ fn build_moov_box(
             ),
         );
         let mut minf_body = Vec::new();
+        if &trk.handler == b"vide" {
+            minf_body.extend_from_slice(&make_box(b"vmhd", &[0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0]));
+        } else if &trk.handler == b"soun" {
+            minf_body.extend_from_slice(&make_box(b"smhd", &[0, 0, 0, 0, 0, 0, 0, 0]));
+        }
         minf_body.extend_from_slice(&dinf);
         minf_body.extend_from_slice(&stbl);
         let minf = make_box(b"minf", &minf_body);
@@ -984,7 +989,8 @@ fn build_stbl(
     stco_body[4..8].copy_from_slice(&(rel_offsets.len() as u32).to_be_bytes());
     for (i, &rel) in rel_offsets.iter().enumerate() {
         let off = 8 + i * 4;
-        stco_body[off..off + 4].copy_from_slice(&(mdat_data_start + rel).to_be_bytes());
+        stco_body[off..off + 4]
+            .copy_from_slice(&mdat_data_start.saturating_add(rel).to_be_bytes());
     }
     stbl_body.extend_from_slice(&make_box(b"stco", &stco_body));
 

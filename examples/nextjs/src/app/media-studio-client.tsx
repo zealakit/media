@@ -464,13 +464,14 @@ export function MediaStudioClient() {
                       mode: assignMode,
                       fit: assignFit,
                     });
-                    setVidOutUrl(
-                      URL.createObjectURL(
+                    setVidOutUrl((prev) => {
+                      if (prev.startsWith("blob:")) URL.revokeObjectURL(prev);
+                      return URL.createObjectURL(
                         new Blob([res.data.slice().buffer], {
                           type: "video/mp4",
                         }),
-                      ),
-                    );
+                      );
+                    });
                     setVidStatus(
                       `Assigned audio (${assignMode}, ${assignFit}): ${res.audioTrackCount} track(s) · ${formatMs(res.durationMs)} (${formatBytes(res.byteLength)})`,
                     );

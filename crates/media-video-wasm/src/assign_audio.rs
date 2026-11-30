@@ -118,12 +118,16 @@ fn try_parse_adts_aac(data: &[u8]) -> Option<ParsedTrack> {
             | ((data[pos + 4] as usize) << 3)
             | (((data[pos + 5] >> 5) & 0x07) as usize);
 
-        if frame_len < hdr_len || pos + frame_len > data.len() {
+        if frame_len < hdr_len || pos + frame_len > data.len() || sr_idx >= ADTS_SAMPLE_RATES.len() {
             break;
         }
         if samples.is_empty() {
-            sample_rate = *ADTS_SAMPLE_RATES.get(sr_idx).unwrap_or(&48_000);
-            channels = if ch_cfg == 0 { 2 } else { ch_cfg };
+            sample_rate = ADTS_SAMPLE_RATES[sr_idx];
+            channels = match ch_cfg {
+                0 => 2,
+                7 => 8,
+                n => n,
+            };
             let word = ((u16::from(profile) & 0x1f) << 11)
                 | ((sr_idx as u16 & 0x0f) << 7)
                 | ((ch_cfg & 0x0f) << 3);
@@ -329,13 +333,18 @@ fn fit_audio_samples(
             "No audio samples remain after audioStartMs.",
         ));
     }
+    if sliced.iter().all(|s| s.duration_ms <= 0.0) {
+        return Err(MediaWasmError::audio_assign_invalid(
+            "Audio samples have zero duration.",
+        ));
+    }
 
     let mut out = Vec::new();
     match fit {
         "trim-audio" | "shortest" => {
             let mut acc = 0.0;
             for s in sliced {
-                if acc >= target_audio_window_ms && !out.is_empty() {
+                if acc + s.duration_ms > target_audio_window_ms + 0.5 && !out.is_empty() {
                     break;
                 }
                 let mut entry = s;
@@ -349,6 +358,9 @@ fn fit_audio_samples(
             let mut cursor = 0usize;
             while acc < target_audio_window_ms && out.len() < MAX_LOOP_SAMPLES {
                 let mut entry = sliced[cursor].clone();
+                if acc + entry.duration_ms > target_audio_window_ms + 0.5 && !out.is_empty() {
+                    break;
+                }
                 entry.pts_ms = acc;
                 acc += entry.duration_ms;
                 out.push(entry);
@@ -410,13 +422,17 @@ pub fn assign_audio_to_video(
     }
 
     let aud_trk = parse_audio_source(audio_data, opts.audio_track_index.unwrap_or(0))?;
-    let video_dur_ms = vid_probe.duration_ms.max(
-        vid_trk
-            .samples
-            .iter()
-            .map(|s| s.pts_ms + s.duration_ms)
-            .sum::<f64>(),
-    );
+    let samples_dur_ms: f64 = vid_trk.samples.iter().map(|s| s.duration_ms).sum();
+    let video_dur_ms = if samples_dur_ms > 0.0 {
+        samples_dur_ms
+    } else {
+        vid_probe.duration_ms
+    };
+    if fit != "keep-all" && audio_offset_ms >= video_dur_ms {
+        return Err(MediaWasmError::audio_assign_invalid(&format!(
+            "audioOffsetMs ({audio_offset_ms}) must be less than video duration ({video_dur_ms:.1} ms) unless fit is 'keep-all'."
+        )));
+    }
     let available_window = (video_dur_ms - audio_offset_ms).max(1.0);
     let fitted_aud_samples = fit_audio_samples(&aud_trk.samples, audio_start_ms, fit, available_window)?;
     let fitted_aud_dur_ms: f64 = fitted_aud_samples.iter().map(|s| s.duration_ms).sum();
@@ -620,6 +636,12 @@ mod tests {
         )
         .unwrap();
         assert_eq!(meta.audio_track_count, 1);
+        assert!(
+            meta.audio_duration_ms <= meta.video_duration_ms + 1.0,
+            "trim-audio must not exceed video duration: aud={} vid={}",
+            meta.audio_duration_ms,
+            meta.video_duration_ms
+        );
         let probed = crate::probe_video_buffer(&muxed).unwrap();
         assert_eq!(probed.video_tracks.len(), 1);
         assert_eq!(probed.audio_tracks.len(), 1);
@@ -644,6 +666,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(meta.audio_track_count, 2);
+        assert!(
+            meta.duration_ms <= 1050.0,
+            "loop-audio must match video duration (~1000ms), got {}",
+            meta.duration_ms
+        );
         assert!(muxed.windows(4).any(|w| w == b"elst"));
         let probed = crate::probe_video_buffer(&muxed).unwrap();
         assert_eq!(probed.audio_tracks.len(), 2);
@@ -669,5 +696,17 @@ mod tests {
         let wav = b"RIFF\x24\x00\x00\x00WAVEfmt ";
         let err_wav = assign_audio_to_video(&vid, wav, &AssignAudioOpts::default()).unwrap_err();
         assert_eq!(err_wav.code, "MD3003_CODEC_UNSUPPORTED");
+
+        let err_offset = assign_audio_to_video(
+            &vid,
+            &adts,
+            &AssignAudioOpts {
+                fit: Some("trim-audio".to_string()),
+                audio_offset_ms: Some(99_999.0),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert_eq!(err_offset.code, "MD3009_AUDIO_ASSIGN_INVALID");
     }
 }

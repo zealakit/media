@@ -256,6 +256,15 @@ export async function encodeAudioForMp4Mux(
   try {
     const ab = new Uint8Array(audioBytes).buffer;
     const decoded = await ctx.decodeAudioData(ab);
+    const totalFrames = decoded.length;
+    if (totalFrames === 0) {
+      throw new MediaError(
+        "MD3009_AUDIO_ASSIGN_INVALID",
+        "video",
+        "Decoded audio buffer contains zero samples.",
+        true,
+      );
+    }
     const chCount = Math.max(1, Math.min(2, decoded.numberOfChannels));
     const sr = decoded.sampleRate;
     const adtsChunks: Uint8Array[] = [];
@@ -265,36 +274,45 @@ export async function encodeAudioForMp4Mux(
       output: (chunk) => {
         const raw = new Uint8Array(chunk.byteLength);
         chunk.copyTo(raw);
-        adtsChunks.push(buildAdtsFrame(raw, sr, chCount));
+        const alreadyAdts =
+          raw.byteLength >= 7 &&
+          raw[0] === 0xff &&
+          ((raw[1] ?? 0) & 0xf0) === 0xf0;
+        adtsChunks.push(alreadyAdts ? raw : buildAdtsFrame(raw, sr, chCount));
       },
       error: (err) => {
         encodeErr = err;
       },
     });
-    encoder.configure({
-      codec: "mp4a.40.2",
-      sampleRate: sr,
-      numberOfChannels: chCount,
-      bitrate: 128_000,
-    });
+    try {
+      encoder.configure({
+        codec: "mp4a.40.2",
+        sampleRate: sr,
+        numberOfChannels: chCount,
+        bitrate: 128_000,
+      });
 
-    const totalFrames = decoded.length;
-    const planar = new Float32Array(totalFrames * chCount);
-    for (let c = 0; c < chCount; c += 1) {
-      planar.set(decoded.getChannelData(c), c * totalFrames);
+      const planar = new Float32Array(totalFrames * chCount);
+      for (let c = 0; c < chCount; c += 1) {
+        planar.set(decoded.getChannelData(c), c * totalFrames);
+      }
+      const audioData = new g.AudioData({
+        format: "f32-planar",
+        sampleRate: sr,
+        numberOfFrames: totalFrames,
+        numberOfChannels: chCount,
+        timestamp: 0,
+        data: planar,
+      });
+      try {
+        encoder.encode(audioData);
+      } finally {
+        audioData.close();
+      }
+      await encoder.flush();
+    } finally {
+      encoder.close();
     }
-    const audioData = new g.AudioData({
-      format: "f32-planar",
-      sampleRate: sr,
-      numberOfFrames: totalFrames,
-      numberOfChannels: chCount,
-      timestamp: 0,
-      data: planar,
-    });
-    encoder.encode(audioData);
-    audioData.close();
-    await encoder.flush();
-    encoder.close();
     if (encodeErr !== null) {
       throw new MediaError(
         "MD3003_CODEC_UNSUPPORTED",
