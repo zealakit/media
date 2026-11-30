@@ -69,6 +69,8 @@ export async function probeImage(
       worker: options?.worker,
       signal: options?.signal,
       transfer,
+      onProgress: options?.onProgress,
+      timeoutMs: options?.timeoutMs,
     },
   );
 }
@@ -133,6 +135,8 @@ export async function transformImage(
         worker: options.worker,
         signal: options.signal,
         transfer: [...transfer, ...ovTransfer],
+        onProgress: options.onProgress,
+        timeoutMs: options.timeoutMs,
       },
     );
   };
@@ -430,6 +434,8 @@ export async function decodeImageToRgba(
       worker: options?.worker,
       signal: options?.signal,
       transfer,
+      onProgress: options?.onProgress,
+      timeoutMs: options?.timeoutMs,
     },
   );
 }
@@ -496,6 +502,8 @@ export async function redactImageRegions(
       worker: options?.worker,
       signal: options?.signal,
       transfer,
+      onProgress: options?.onProgress,
+      timeoutMs: options?.timeoutMs,
     },
   );
 }

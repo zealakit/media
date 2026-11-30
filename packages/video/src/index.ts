@@ -17,6 +17,8 @@ export {
   spliceVideo,
   trimVideo,
 } from "./api.js";
+export { runVideoPipeline, type VideoPipelineStep } from "./pipeline.js";
+export { runVideoBatch } from "./batch.js";
 export {
   MediaError,
   type AssignAudioFit,
@@ -24,6 +26,7 @@ export {
   type AssignAudioOptions,
   type AssignAudioResult,
   type AudioTrackInfo,
+  type BackpressureStrategy,
   type DemuxAudioOptions,
   type DemuxAudioResult,
   type ExportAnimationOptions,
@@ -32,11 +35,15 @@ export {
   type ExtractedFrame,
   type FilmstripOptions,
   type FrameExtractStrategy,
+  type MediaBatchItemResult,
+  type MediaBatchOptions,
+  type MediaBatchResult,
   type MediaCallOptions,
   type MediaDomain,
   type MediaErrorCode,
   type MediaErrorDetails,
   type MediaInput,
+  type MediaProgressEvent,
   type MediaRuntimeConfig,
   type MediaSafetyLimits,
   type SpliceVideoOptions,

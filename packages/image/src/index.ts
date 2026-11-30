@@ -19,9 +19,13 @@ export {
   redactImageRegions,
 } from "./api.js";
 
+export { runImagePipeline, type ImagePipelineStep } from "./pipeline.js";
+export { runImageBatch } from "./batch.js";
+
 export { MediaError } from "./types.js";
 
 export type {
+  BackpressureStrategy,
   CompositeGridOptions,
   CompositeGridResult,
   CropRect,
@@ -30,16 +34,21 @@ export type {
   ImageAdjustments,
   ImageColorSpace,
   ImageFormat,
+  ImagePipelineOptions,
   ImageProbeResult,
   ImageRedactionMode,
   ImageRedactionRegion,
   ImageTransformOptions,
   ImageTransformResult,
+  MediaBatchItemResult,
+  MediaBatchOptions,
+  MediaBatchResult,
   MediaCallOptions,
   MediaDomain,
   MediaErrorCode,
   MediaErrorDetails,
   MediaInput,
+  MediaProgressEvent,
   MediaRuntimeConfig,
   MediaSafetyLimits,
   MetadataPolicy,

@@ -7,11 +7,29 @@ export type MediaSafetyLimits = {
   readonly maxDimension?: number | undefined;
 };
 
+export type BackpressureStrategy = "queue" | "reject";
+
+export type MediaProgressEvent = {
+  readonly jobId: number;
+  readonly stage: string;
+  readonly completedSteps: number;
+  readonly totalSteps: number;
+  readonly progress: number;
+  readonly bytesProcessed?: number | undefined;
+  readonly bytesTotal?: number | undefined;
+  readonly elapsedMs: number;
+};
+
 export type MediaRuntimeConfig = {
   readonly worker?: boolean | "auto" | undefined;
   readonly maxWorkers?: number | undefined;
   readonly idleTimeoutMs?: number | undefined;
   readonly workerUrl?: URL | string | undefined;
+  readonly maxConcurrency?: number | undefined;
+  readonly maxQueuedJobs?: number | undefined;
+  readonly backpressureStrategy?: BackpressureStrategy | undefined;
+  readonly maxMemoryBytes?: number | undefined;
+  readonly defaultTimeoutMs?: number | undefined;
 };
 
 export type MediaCallOptions = {
@@ -19,6 +37,26 @@ export type MediaCallOptions = {
   readonly worker?: boolean | "auto" | undefined;
   readonly transferInput?: boolean | undefined;
   readonly limits?: MediaSafetyLimits | undefined;
+  readonly onProgress?: ((event: MediaProgressEvent) => void) | undefined;
+  readonly timeoutMs?: number | undefined;
+};
+
+export type MediaBatchOptions = MediaCallOptions & {
+  readonly concurrency?: number | undefined;
+  readonly failFast?: boolean | undefined;
+  readonly backpressureStrategy?: BackpressureStrategy | undefined;
+};
+
+export type MediaBatchItemResult<T> =
+  | { readonly index: number; readonly ok: true; readonly value: T }
+  | { readonly index: number; readonly ok: false; readonly error: MediaError };
+
+export type MediaBatchResult<T> = {
+  readonly totalCount: number;
+  readonly succeededCount: number;
+  readonly failedCount: number;
+  readonly elapsedMs: number;
+  readonly results: readonly MediaBatchItemResult<T>[];
 };
 
 export type MediaDomain = "runtime" | "image" | "video" | "audio" | "ui";
@@ -31,6 +69,8 @@ export type MediaErrorCode =
   | "MD1005_ABORTED"
   | "MD1006_INVALID_TOOL_ARGS"
   | "MD1007_WASM_INIT_FAILED"
+  | "MD1008_CONCURRENCY_LIMIT_EXCEEDED"
+  | "MD1009_OPERATION_TIMEOUT"
   | "MD2001_DIMENSIONS_EXCEEDED"
   | "MD2002_VECTOR_SVG_NOT_ALLOWED"
   | "MD2003_HEIC_UNSUPPORTED"
@@ -38,6 +78,8 @@ export type MediaErrorCode =
   | "MD2005_INVALID_CROP_RECT"
   | "MD2006_TARGET_SIZE_UNREACHABLE"
   | "MD2007_INVALID_GRID_SPEC"
+  | "MD2008_SVG_RASTERIZE_UNSAFE"
+  | "MD2009_INVALID_MASK_POLYGON"
   | "MD3001_INVALID_CONTAINER"
   | "MD3002_ENCRYPTED_MEDIA"
   | "MD3003_CODEC_UNSUPPORTED"
@@ -206,6 +248,30 @@ export type CompositeGridResult = {
   readonly byteLength: number;
   readonly tileCount: number;
   readonly tiles: readonly GridTilePlacement[];
+};
+
+export type ImagePipelineOptions = MediaCallOptions & {
+  readonly steps: readonly (
+    | { readonly op: "orient" }
+    | { readonly op: "crop"; readonly rect: CropRect }
+    | { readonly op: "resize"; readonly options: ResizeOptions }
+    | { readonly op: "adjust"; readonly adjustments: ImageAdjustments }
+    | {
+        readonly op: "redact";
+        readonly regions: readonly ImageRedactionRegion[];
+      }
+    | { readonly op: "watermark"; readonly watermark: WatermarkOptions }
+    | { readonly op: "metadata"; readonly policy: MetadataPolicy }
+    | {
+        readonly op: "encode";
+        readonly format: ImageFormat;
+        readonly quality?: number | undefined;
+      }
+    | {
+        readonly op: "optimizeForAi";
+        readonly options?: OptimizeForAiOptions | undefined;
+      }
+  )[];
 };
 
 export type ImageTransformOptions = MediaCallOptions & {

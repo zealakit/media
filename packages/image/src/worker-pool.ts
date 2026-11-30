@@ -1,6 +1,6 @@
 import type { TransferListItem } from "node:worker_threads";
 import { MediaError } from "./types.js";
-import type { MediaRuntimeConfig } from "./types.js";
+import type { MediaProgressEvent, MediaRuntimeConfig } from "./types.js";
 import {
   runDecodeRgbaWasm,
   runProbeWasm,
@@ -33,19 +33,30 @@ type PendingJob = {
   readonly req: ImageWorkerRequest;
   readonly transfer: readonly Transferable[];
   readonly signal?: AbortSignal | undefined;
+  readonly onProgress?: ((event: MediaProgressEvent) => void) | undefined;
+  readonly timeoutMs: number;
+  readonly reservedBytes: number;
+  readonly enqueuedAt: number;
   readonly resolve: (value: unknown) => void;
   readonly reject: (err: unknown) => void;
   abortHandler?: (() => void) | undefined;
   watchdogTimer?: ReturnType<typeof setTimeout> | undefined;
+  timeoutTimer?: ReturnType<typeof setTimeout> | undefined;
+  lastProgressAt: number;
   settled: boolean;
 };
 
 let runtimeConfig: MediaRuntimeConfig = {
   worker: "auto",
   idleTimeoutMs: 30_000,
+  maxQueuedJobs: 64,
+  backpressureStrategy: "queue",
+  maxMemoryBytes: 512 * 1024 * 1024,
+  defaultTimeoutMs: 0,
 };
 let nextJobId = 1;
 let workersDisabledByCsp = false;
+let reservedMemoryBytes = 0;
 const pool: PooledWorker[] = [];
 const queue: PendingJob[] = [];
 const activeJobs = new Map<
@@ -60,12 +71,14 @@ export function configureImageRuntime(config: MediaRuntimeConfig): void {
   };
 }
 
+export function getImageRuntimeConfig(): MediaRuntimeConfig {
+  return runtimeConfig;
+}
+
 function getMaxWorkers(): number {
-  if (
-    typeof runtimeConfig.maxWorkers === "number" &&
-    runtimeConfig.maxWorkers >= 1
-  ) {
-    return runtimeConfig.maxWorkers;
+  const cap = runtimeConfig.maxConcurrency ?? runtimeConfig.maxWorkers;
+  if (typeof cap === "number" && cap >= 1) {
+    return cap;
   }
   const hw =
     typeof globalThis.navigator !== "undefined" &&
@@ -73,6 +86,41 @@ function getMaxWorkers(): number {
       ? globalThis.navigator.hardwareConcurrency
       : 2;
   return Math.min(4, Math.max(1, hw));
+}
+
+function estimateRequestBytes(req: ImageWorkerRequest): number {
+  const bytes = (req as { readonly bytes?: Uint8Array }).bytes?.byteLength ?? 0;
+  const overlay =
+    (req as { readonly overlayBytes?: Uint8Array }).overlayBytes?.byteLength ??
+    0;
+  return bytes + overlay;
+}
+
+function emitProgress(
+  job: PendingJob,
+  stage: string,
+  progress: number,
+  completedSteps: number,
+  totalSteps: number,
+  force = false,
+): void {
+  if (!job.onProgress) return;
+  const now = Date.now();
+  if (!force && now - job.lastProgressAt < 50) return;
+  job.lastProgressAt = now;
+  job.onProgress({
+    jobId: job.jobId,
+    stage,
+    completedSteps,
+    totalSteps,
+    progress: Math.max(0, Math.min(1, progress)),
+    bytesTotal: job.reservedBytes > 0 ? job.reservedBytes : undefined,
+    elapsedMs: Math.max(0, now - job.enqueuedAt),
+  });
+}
+
+function releaseMemory(bytes: number): void {
+  reservedMemoryBytes = Math.max(0, reservedMemoryBytes - bytes);
 }
 
 async function spawnWorker(): Promise<PooledWorker> {
@@ -146,9 +194,11 @@ function attachWorkerEvents(handle: WorkerHandle): PooledWorker {
     pw.activeJobId = null;
     scheduleIdle(pw);
     cleanupJobTimers(entry.job);
+    releaseMemory(entry.job.reservedBytes);
     if (!entry.job.settled) {
       entry.job.settled = true;
       if (resp.type === "result") {
+        emitProgress(entry.job, "complete", 1, 1, 1, true);
         entry.job.resolve(resp.data);
       } else {
         entry.job.reject(
@@ -172,6 +222,7 @@ function attachWorkerEvents(handle: WorkerHandle): PooledWorker {
       if (entry && !entry.job.settled) {
         entry.job.settled = true;
         cleanupJobTimers(entry.job);
+        releaseMemory(entry.job.reservedBytes);
         entry.job.reject(
           new MediaError(
             "MD1004_WASM_TRAP",
@@ -220,6 +271,10 @@ function cleanupJobTimers(job: PendingJob): void {
     clearTimeout(job.watchdogTimer);
     job.watchdogTimer = undefined;
   }
+  if (job.timeoutTimer !== undefined) {
+    clearTimeout(job.timeoutTimer);
+    job.timeoutTimer = undefined;
+  }
   if (job.signal && job.abortHandler) {
     job.signal.removeEventListener("abort", job.abortHandler);
     job.abortHandler = undefined;
@@ -253,6 +308,8 @@ function pumpQueue(): void {
                 if (!job.settled) {
                   job.settled = true;
                   cleanupJobTimers(job);
+                  releaseMemory(job.reservedBytes);
+                  emitProgress(job, "complete", 1, 1, 1, true);
                   job.resolve(res);
                 }
               })
@@ -260,6 +317,7 @@ function pumpQueue(): void {
                 if (!job.settled) {
                   job.settled = true;
                   cleanupJobTimers(job);
+                  releaseMemory(job.reservedBytes);
                   job.reject(err);
                 }
               });
@@ -276,6 +334,7 @@ function dispatchToWorker(pw: PooledWorker, job: PendingJob): void {
     if (!job.settled) {
       job.settled = true;
       cleanupJobTimers(job);
+      releaseMemory(job.reservedBytes);
       job.reject(
         new MediaError("MD1005_ABORTED", "runtime", "Operation aborted.", true),
       );
@@ -289,6 +348,35 @@ function dispatchToWorker(pw: PooledWorker, job: PendingJob): void {
   pw.busy = true;
   pw.activeJobId = job.jobId;
   activeJobs.set(job.jobId, { worker: pw, job });
+  emitProgress(job, "running", 0.25, 0, 1, false);
+
+  if (job.timeoutMs > 0) {
+    job.timeoutTimer = setTimeout(() => {
+      if (!job.settled) {
+        job.settled = true;
+        activeJobs.delete(job.jobId);
+        cleanupJobTimers(job);
+        releaseMemory(job.reservedBytes);
+        removeWorkerFromPool(pw);
+        void pw.handle.terminate();
+        job.reject(
+          new MediaError(
+            "MD1009_OPERATION_TIMEOUT",
+            "runtime",
+            `Image job ${job.jobId} timed out after ${job.timeoutMs} ms.`,
+            true,
+            { jobId: job.jobId, timeoutMs: job.timeoutMs, stage: job.req.type },
+          ),
+        );
+        pumpQueue();
+      }
+    }, job.timeoutMs);
+    if (
+      typeof (job.timeoutTimer as { unref?: () => void }).unref === "function"
+    ) {
+      (job.timeoutTimer as { unref: () => void }).unref();
+    }
+  }
 
   if (job.signal) {
     job.abortHandler = () => {
@@ -297,6 +385,8 @@ function dispatchToWorker(pw: PooledWorker, job: PendingJob): void {
         if (!job.settled) {
           job.settled = true;
           activeJobs.delete(job.jobId);
+          cleanupJobTimers(job);
+          releaseMemory(job.reservedBytes);
           removeWorkerFromPool(pw);
           void pw.handle.terminate();
           job.reject(
@@ -347,6 +437,8 @@ export async function dispatchImageJob<T>(
     readonly worker?: boolean | "auto" | undefined;
     readonly signal?: AbortSignal | undefined;
     readonly transfer?: readonly Transferable[] | undefined;
+    readonly onProgress?: ((event: MediaProgressEvent) => void) | undefined;
+    readonly timeoutMs?: number | undefined;
   },
 ): Promise<T> {
   if (options?.signal?.aborted) {
@@ -360,6 +452,65 @@ export async function dispatchImageJob<T>(
   const jobId = nextJobId;
   nextJobId += 1;
   const req = buildReq(jobId);
+  const reservedBytes = estimateRequestBytes(req);
+  const maxMemoryBytes = runtimeConfig.maxMemoryBytes ?? 512 * 1024 * 1024;
+  const maxQueuedJobs = runtimeConfig.maxQueuedJobs ?? 64;
+  const backpressure = runtimeConfig.backpressureStrategy ?? "queue";
+  const timeoutMs = options?.timeoutMs ?? runtimeConfig.defaultTimeoutMs ?? 0;
+
+  if (
+    reservedBytes > 0 &&
+    maxMemoryBytes > 0 &&
+    reservedMemoryBytes + reservedBytes > maxMemoryBytes
+  ) {
+    throw new MediaError(
+      "MD1008_CONCURRENCY_LIMIT_EXCEEDED",
+      "runtime",
+      `In-flight memory reservation ${reservedMemoryBytes + reservedBytes} exceeds maxMemoryBytes=${maxMemoryBytes}.`,
+      true,
+      {
+        activeJobs: activeJobs.size,
+        queuedJobs: queue.length,
+        maxMemoryBytes,
+      },
+    );
+  }
+
+  const maxWorkers = getMaxWorkers();
+  if (
+    (backpressure === "reject" && activeJobs.size >= maxWorkers) ||
+    queue.length >= maxQueuedJobs
+  ) {
+    throw new MediaError(
+      "MD1008_CONCURRENCY_LIMIT_EXCEEDED",
+      "runtime",
+      `Worker queue saturated (active=${activeJobs.size}, queued=${queue.length}, maxQueuedJobs=${maxQueuedJobs}).`,
+      true,
+      {
+        activeJobs: activeJobs.size,
+        queuedJobs: queue.length,
+        maxMemoryBytes,
+      },
+    );
+  }
+
+  const enqueuedAt = Date.now();
+  const emitDirect = (
+    stage: string,
+    progress: number,
+    completed: number,
+  ): void => {
+    if (!options?.onProgress) return;
+    options.onProgress({
+      jobId,
+      stage,
+      completedSteps: completed,
+      totalSteps: 1,
+      progress,
+      bytesTotal: reservedBytes > 0 ? reservedBytes : undefined,
+      elapsedMs: Math.max(0, Date.now() - enqueuedAt),
+    });
+  };
 
   const useWorker =
     options?.worker === true ||
@@ -370,19 +521,61 @@ export async function dispatchImageJob<T>(
     );
 
   if (!useWorker) {
-    return (await runInProcess(req, options?.signal)) as T;
+    reservedMemoryBytes += reservedBytes;
+    emitDirect("start", 0, 0);
+    try {
+      const workPromise = runInProcess(req, options?.signal);
+      let res: unknown;
+      if (timeoutMs > 0) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        res = await Promise.race([
+          workPromise,
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => {
+              reject(
+                new MediaError(
+                  "MD1009_OPERATION_TIMEOUT",
+                  "runtime",
+                  `Image job ${jobId} timed out after ${timeoutMs} ms.`,
+                  true,
+                  { jobId, timeoutMs, stage: req.type },
+                ),
+              );
+            }, timeoutMs);
+            if (typeof (timer as { unref?: () => void }).unref === "function") {
+              (timer as { unref: () => void }).unref();
+            }
+          }),
+        ]).finally(() => {
+          if (timer !== undefined) clearTimeout(timer);
+        });
+      } else {
+        res = await workPromise;
+      }
+      emitDirect("complete", 1, 1);
+      return res as T;
+    } finally {
+      releaseMemory(reservedBytes);
+    }
   }
 
+  reservedMemoryBytes += reservedBytes;
   return new Promise<T>((resolve, reject) => {
     const job: PendingJob = {
       jobId,
       req,
       transfer: options?.transfer ?? [],
       signal: options?.signal,
+      onProgress: options?.onProgress,
+      timeoutMs,
+      reservedBytes,
+      enqueuedAt,
       resolve: resolve as (v: unknown) => void,
       reject,
+      lastProgressAt: 0,
       settled: false,
     };
+    emitProgress(job, "queued", 0, 0, 1, true);
     queue.push(job);
     pumpQueue();
   });
@@ -394,6 +587,7 @@ export async function disposeImageWorkers(): Promise<void> {
     if (job && !job.settled) {
       job.settled = true;
       cleanupJobTimers(job);
+      releaseMemory(job.reservedBytes);
       job.reject(
         new MediaError("MD1005_ABORTED", "runtime", "Workers disposed.", true),
       );
@@ -404,6 +598,7 @@ export async function disposeImageWorkers(): Promise<void> {
     if (!entry.job.settled) {
       entry.job.settled = true;
       cleanupJobTimers(entry.job);
+      releaseMemory(entry.job.reservedBytes);
       entry.job.reject(
         new MediaError("MD1005_ABORTED", "runtime", "Workers disposed.", true),
       );

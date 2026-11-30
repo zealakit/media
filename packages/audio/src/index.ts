@@ -16,6 +16,8 @@ export {
   splitAudioStreamForStt,
   trimSilence,
 } from "./api.js";
+export { runAudioPipeline, type AudioPipelineStep } from "./pipeline.js";
+export { runAudioBatch } from "./batch.js";
 export {
   MediaError,
   type AudioContainerDecoder,
@@ -25,14 +27,19 @@ export {
   type AudioOutputFormat,
   type AudioProbeResult,
   type AudioSttChunk,
+  type BackpressureStrategy,
   type ConvertAudioOptions,
   type ConvertAudioResult,
   type DetectSpeakerHintsOptions,
+  type MediaBatchItemResult,
+  type MediaBatchOptions,
+  type MediaBatchResult,
   type MediaCallOptions,
   type MediaDomain,
   type MediaErrorCode,
   type MediaErrorDetails,
   type MediaInput,
+  type MediaProgressEvent,
   type MediaRuntimeConfig,
   type MediaSafetyLimits,
   type NormalizeAudioOptions,

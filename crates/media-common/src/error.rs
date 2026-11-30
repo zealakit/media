@@ -78,6 +78,36 @@ impl MediaWasmError {
         )
     }
 
+    pub fn concurrency_limit_exceeded(
+        active_jobs: usize,
+        queued_jobs: usize,
+        max_memory_bytes: u64,
+    ) -> Self {
+        Self::new(
+            "MD1008_CONCURRENCY_LIMIT_EXCEEDED",
+            MediaDomain::Runtime,
+            true,
+            format!(
+                "Concurrency/backpressure limit exceeded (active={active_jobs}, queued={queued_jobs})."
+            ),
+            json!({
+                "activeJobs": active_jobs,
+                "queuedJobs": queued_jobs,
+                "maxMemoryBytes": max_memory_bytes
+            }),
+        )
+    }
+
+    pub fn operation_timeout(job_id: u64, timeout_ms: u64, stage: &str) -> Self {
+        Self::new(
+            "MD1009_OPERATION_TIMEOUT",
+            MediaDomain::Runtime,
+            true,
+            format!("Operation job {job_id} timed out after {timeout_ms} ms at stage '{stage}'."),
+            json!({ "jobId": job_id, "timeoutMs": timeout_ms, "stage": stage }),
+        )
+    }
+
     pub fn dimensions_exceeded(width: u32, height: u32, max_dim: u32, max_pixels: u64) -> Self {
         Self::new(
             "MD2001_DIMENSIONS_EXCEEDED",
@@ -140,6 +170,26 @@ impl MediaWasmError {
             true,
             format!("Invalid image grid spec: {detail}"),
             json!({ "detail": detail }),
+        )
+    }
+
+    pub fn svg_rasterize_unsafe(reason: &str) -> Self {
+        Self::new(
+            "MD2008_SVG_RASTERIZE_UNSAFE",
+            MediaDomain::Image,
+            false,
+            format!("Unsafe SVG rejected: {reason}"),
+            json!({ "reason": reason }),
+        )
+    }
+
+    pub fn invalid_mask_polygon(vertex_count: usize, reason: &str) -> Self {
+        Self::new(
+            "MD2009_INVALID_MASK_POLYGON",
+            MediaDomain::Image,
+            true,
+            format!("Invalid redaction mask polygon ({vertex_count} vertices): {reason}"),
+            json!({ "vertexCount": vertex_count, "reason": reason }),
         )
     }
 

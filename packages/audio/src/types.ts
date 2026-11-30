@@ -9,6 +9,8 @@ export type MediaErrorCode =
   | "MD1004_WASM_TRAP"
   | "MD1005_ABORTED"
   | "MD1006_INVALID_TOOL_ARGS"
+  | "MD1008_CONCURRENCY_LIMIT_EXCEEDED"
+  | "MD1009_OPERATION_TIMEOUT"
   | "MD4001_INVALID_AUDIO"
   | "MD4002_UNSUPPORTED_SAMPLE_RATE"
   | "MD4003_ENCODER_UNAVAILABLE"
@@ -45,16 +47,54 @@ export type MediaSafetyLimits = {
   readonly maxInputBytes?: number | undefined;
 };
 
+export type BackpressureStrategy = "queue" | "reject";
+
+export type MediaProgressEvent = {
+  readonly jobId: number;
+  readonly stage: string;
+  readonly completedSteps: number;
+  readonly totalSteps: number;
+  readonly progress: number;
+  readonly bytesProcessed?: number | undefined;
+  readonly bytesTotal?: number | undefined;
+  readonly elapsedMs: number;
+};
+
 export type MediaRuntimeConfig = {
   readonly worker?: boolean | "auto" | undefined;
   readonly maxWorkers?: number | undefined;
   readonly idleTimeoutMs?: number | undefined;
   readonly workerUrl?: URL | string | undefined;
+  readonly maxConcurrency?: number | undefined;
+  readonly maxQueuedJobs?: number | undefined;
+  readonly backpressureStrategy?: BackpressureStrategy | undefined;
+  readonly maxMemoryBytes?: number | undefined;
+  readonly defaultTimeoutMs?: number | undefined;
 };
 
 export type MediaCallOptions = {
   readonly signal?: AbortSignal | undefined;
   readonly limits?: MediaSafetyLimits | undefined;
+  readonly onProgress?: ((event: MediaProgressEvent) => void) | undefined;
+  readonly timeoutMs?: number | undefined;
+};
+
+export type MediaBatchOptions = MediaCallOptions & {
+  readonly concurrency?: number | undefined;
+  readonly failFast?: boolean | undefined;
+  readonly backpressureStrategy?: BackpressureStrategy | undefined;
+};
+
+export type MediaBatchItemResult<T> =
+  | { readonly index: number; readonly ok: true; readonly value: T }
+  | { readonly index: number; readonly ok: false; readonly error: MediaError };
+
+export type MediaBatchResult<T> = {
+  readonly totalCount: number;
+  readonly succeededCount: number;
+  readonly failedCount: number;
+  readonly elapsedMs: number;
+  readonly results: readonly MediaBatchItemResult<T>[];
 };
 
 export type AudioInputFormat = "wav" | "mp3" | "ogg" | "m4a" | "mp4";
