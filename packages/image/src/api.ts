@@ -602,9 +602,19 @@ export async function analyzeImage(
   );
 }
 
+const HEX64_RE = /^[0-9a-fA-F]{1,16}$/;
+
 function hammingDistanceHex64(a: string, b: string): number {
-  const na = BigInt(`0x${a.padStart(16, "0").slice(0, 16)}`);
-  const nb = BigInt(`0x${b.padStart(16, "0").slice(0, 16)}`);
+  if (!HEX64_RE.test(a) || !HEX64_RE.test(b)) {
+    throw new MediaError(
+      "MD1006_INVALID_TOOL_ARGS",
+      "image",
+      "Fingerprints must be 1..16 character hexadecimal strings.",
+      true,
+    );
+  }
+  const na = BigInt(`0x${a.padStart(16, "0")}`);
+  const nb = BigInt(`0x${b.padStart(16, "0")}`);
   let x = na ^ nb;
   let count = 0;
   while (x !== 0n) {

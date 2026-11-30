@@ -20,6 +20,8 @@ describe("@zealakit/media-image malformed & hostile corpus", () => {
       `<svg xmlns="http://www.w3.org/2000/svg" onload="fetch('https://evil.test')"></svg>`,
       `<!DOCTYPE svg [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><svg>&xxe;</svg>`,
       `<svg xmlns="http://www.w3.org/2000/svg"><image href="https://evil.test/x.png"/></svg>`,
+      `<svg xmlns="http://www.w3.org/2000/svg"><image href="data:image/svg+xml;base64,PHN2Zz4="/></svg>`,
+      `<svg xmlns="http://www.w3.org/2000/svg"><iframe src="about:blank"></iframe></svg>`,
     ];
     for (const xml of payloads) {
       await assert.rejects(

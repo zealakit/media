@@ -24,7 +24,7 @@ export async function runVideoBatch<T>(
 ): Promise<MediaBatchResult<T>> {
   const startedAt = Date.now();
   const totalCount = inputs.length;
-  const results = new Array<MediaBatchItemResult<T>>(totalCount);
+  const results: MediaBatchItemResult<T>[] = Array.from({ length: totalCount });
   const concurrency = Math.max(1, options?.concurrency ?? 2);
   const failFast = options?.failFast === true;
 

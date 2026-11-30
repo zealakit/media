@@ -1,10 +1,16 @@
 "use client";
 // oxlint-disable jsx-a11y/prefer-tag-over-role
 
-import type { HTMLAttributes, ReactNode } from "react";
+import {
+  useEffect,
+  useState,
+  type HTMLAttributes,
+  type ReactNode,
+} from "react";
 import type { ImageMaskRegion } from "@zealakit/media-ui-core";
 
 import { Slot } from "./as-child.js";
+import { useImageContext } from "./context.js";
 import { useImageState } from "./primitives.js";
 
 export type ImageMaskOverlayProps = HTMLAttributes<HTMLDivElement> & {
@@ -69,9 +75,23 @@ export function ImageMaskVertex({
   children,
   ...rest
 }: ImageMaskVertexProps) {
+  const { controller, getRootElement } = useImageContext();
+  const [el, setEl] = useState<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!el) return;
+    return controller.bindMaskVertexHandle(el, maskId, vertexIndex, () => {
+      const root = getRootElement();
+      if (!root) return { left: 0, top: 0, width: 1, height: 1 };
+      const r = root.getBoundingClientRect();
+      return { left: r.left, top: r.top, width: r.width, height: r.height };
+    });
+  }, [controller, el, getRootElement, maskId, vertexIndex]);
+
   return (
     <Slot
       {...rest}
+      ref={setEl}
       asChild={asChild}
       defaultTag="div"
       role="slider"

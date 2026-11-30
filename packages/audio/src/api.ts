@@ -85,7 +85,85 @@ function isIsoBmffAudio(bytes: Uint8Array): boolean {
   );
 }
 
-async function resolveDspBytes(bytes: Uint8Array): Promise<Uint8Array> {
+function sniffAdapterFormat(bytes: Uint8Array): string | null {
+  if (bytes.byteLength < 12) return null;
+  if (
+    bytes[0] === 0x66 &&
+    bytes[1] === 0x4c &&
+    bytes[2] === 0x61 &&
+    bytes[3] === 0x43
+  ) {
+    return "flac";
+  }
+  if (
+    bytes[0] === 0x1a &&
+    bytes[1] === 0x45 &&
+    bytes[2] === 0xdf &&
+    bytes[3] === 0xa3
+  ) {
+    return "webm";
+  }
+  if (
+    bytes[4] === 0x66 &&
+    bytes[5] === 0x74 &&
+    bytes[6] === 0x79 &&
+    bytes[7] === 0x70
+  ) {
+    return "m4a";
+  }
+  return null;
+}
+
+function encodePcmF32ToWav(
+  pcm: Float32Array,
+  sampleRate: number,
+  channels: number,
+): Uint8Array {
+  const ch = Math.max(1, Math.min(2, channels));
+  const dataBytes = pcm.length * 2;
+  const buf = new ArrayBuffer(44 + dataBytes);
+  const dv = new DataView(buf);
+  const writeStr = (off: number, s: string): void => {
+    for (let i = 0; i < s.length; i += 1) {
+      dv.setUint8(off + i, s.charCodeAt(i));
+    }
+  };
+  writeStr(0, "RIFF");
+  dv.setUint32(4, 36 + dataBytes, true);
+  writeStr(8, "WAVEfmt ");
+  dv.setUint32(16, 16, true);
+  dv.setUint16(20, 1, true);
+  dv.setUint16(22, ch, true);
+  dv.setUint32(24, sampleRate, true);
+  dv.setUint32(28, sampleRate * ch * 2, true);
+  dv.setUint16(32, ch * 2, true);
+  dv.setUint16(34, 16, true);
+  writeStr(36, "data");
+  dv.setUint32(40, dataBytes, true);
+  for (let i = 0; i < pcm.length; i += 1) {
+    const s = Math.max(-1, Math.min(1, pcm[i] ?? 0));
+    dv.setInt16(44 + i * 2, Math.round(s * 32767), true);
+  }
+  return new Uint8Array(buf);
+}
+
+async function resolveDspBytes(
+  bytes: Uint8Array,
+  options?: MediaCallOptions,
+): Promise<Uint8Array> {
+  const fmt = sniffAdapterFormat(bytes);
+  if (
+    fmt !== null &&
+    registeredCodecAdapter?.decode &&
+    registeredCodecAdapter.formats.includes(fmt)
+  ) {
+    const decoded = await registeredCodecAdapter.decode(bytes, fmt, options);
+    return encodePcmF32ToWav(
+      decoded.pcmInterleavedF32,
+      decoded.sampleRate,
+      decoded.channels,
+    );
+  }
   if (!isIsoBmffAudio(bytes) || registeredContainerDecoder === null) {
     return bytes;
   }
@@ -103,7 +181,7 @@ export async function probeAudio(
   options?: MediaCallOptions,
 ): Promise<AudioProbeResult> {
   const bytes = await normalizeAudioInput(input, options?.limits);
-  return runAudioOp<AudioProbeResult>("probe", { bytes }, options?.signal);
+  return runAudioOp<AudioProbeResult>("probe", { bytes }, options);
 }
 
 export async function convertAudio(
@@ -111,16 +189,21 @@ export async function convertAudio(
   options: ConvertAudioOptions,
 ): Promise<ConvertAudioResult> {
   const rawBytes = await normalizeAudioInput(input, options.limits);
-  const bytes = await resolveDspBytes(rawBytes);
+  const bytes = await resolveDspBytes(rawBytes, options);
   if (options.format === "mp3") {
-    if (
-      registeredEncoderAdapter === null ||
-      registeredEncoderAdapter.format !== "mp3"
-    ) {
+    const codecEncode = registeredCodecAdapter?.encode;
+    const canLegacyEncode =
+      registeredEncoderAdapter !== null &&
+      registeredEncoderAdapter.format === "mp3";
+    const canCodecEncode =
+      codecEncode !== undefined &&
+      registeredCodecAdapter !== null &&
+      registeredCodecAdapter.formats.includes("mp3");
+    if (!canLegacyEncode && !canCodecEncode) {
       throw new MediaError(
         "MD4003_ENCODER_UNAVAILABLE",
         "audio",
-        "MP3 encoding requires registering an AudioEncoderAdapter.",
+        "MP3 encoding requires registering an AudioEncoderAdapter or AudioCodecAdapter.",
         true,
         { format: "mp3" },
       );
@@ -137,19 +220,30 @@ export async function convertAudio(
           endMs: options.endMs,
         },
       },
-      options.signal,
+      options,
     );
     const decoded = await runAudioOp<{
       readonly pcm: Float32Array;
       readonly sampleRate: number;
       readonly channels: number;
-    }>("decodePcm", { bytes: wavBytes }, options.signal);
-    const mp3Data = await registeredEncoderAdapter.encodePcm(
-      decoded.pcm,
-      decoded.sampleRate,
-      decoded.channels,
-      options.bitrateKbps,
-    );
+    }>("decodePcm", { bytes: wavBytes }, options);
+    const mp3Data =
+      canLegacyEncode && registeredEncoderAdapter !== null
+        ? await registeredEncoderAdapter.encodePcm(
+            decoded.pcm,
+            decoded.sampleRate,
+            decoded.channels,
+            options.bitrateKbps,
+          )
+        : codecEncode
+          ? await codecEncode(
+              decoded.pcm,
+              decoded.sampleRate,
+              decoded.channels,
+              "mp3",
+              options.bitrateKbps,
+            )
+          : new Uint8Array(0);
     return {
       data: mp3Data,
       format: "mp3",

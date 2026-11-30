@@ -61,6 +61,7 @@ let runtimeConfig: MediaRuntimeConfig = {
 let nextJobId = 1;
 let workersDisabledByCsp = false;
 let reservedMemoryBytes = 0;
+let spawningWorkers = 0;
 const pool: PooledWorker[] = [];
 const queue: PendingJob[] = [];
 const activeJobs = new Map<
@@ -293,11 +294,13 @@ function pumpQueue(): void {
       if (job) dispatchToWorker(idle, job);
       continue;
     }
-    if (pool.length < getMaxWorkers()) {
+    if (pool.length + spawningWorkers < getMaxWorkers()) {
       const job = queue.shift();
       if (!job) return;
+      spawningWorkers += 1;
       void spawnWorker()
         .then((pw) => {
+          spawningWorkers = Math.max(0, spawningWorkers - 1);
           if (job.settled) {
             scheduleIdle(pw);
             return;
@@ -305,6 +308,7 @@ function pumpQueue(): void {
           dispatchToWorker(pw, job);
         })
         .catch(() => {
+          spawningWorkers = Math.max(0, spawningWorkers - 1);
           workersDisabledByCsp = true;
           if (!job.settled) {
             void runInProcess(job.req, job.signal)
@@ -383,6 +387,10 @@ function dispatchToWorker(pw: PooledWorker, job: PendingJob): void {
   }
 
   if (job.signal) {
+    if (job.abortHandler) {
+      job.signal.removeEventListener("abort", job.abortHandler);
+      job.abortHandler = undefined;
+    }
     job.abortHandler = () => {
       pw.handle.postMessage({ type: "cancel", jobId: job.jobId });
       job.watchdogTimer = setTimeout(() => {
@@ -592,6 +600,28 @@ export async function dispatchImageJob<T>(
       settled: false,
     };
     emitProgress(job, "queued", 0, 0, 1, true);
+    if (job.signal) {
+      job.abortHandler = () => {
+        const idx = queue.indexOf(job);
+        if (idx !== -1) {
+          queue.splice(idx, 1);
+          if (!job.settled) {
+            job.settled = true;
+            cleanupJobTimers(job);
+            releaseMemory(job.reservedBytes);
+            job.reject(
+              new MediaError(
+                "MD1005_ABORTED",
+                "runtime",
+                "Operation aborted while queued.",
+                true,
+              ),
+            );
+          }
+        }
+      };
+      job.signal.addEventListener("abort", job.abortHandler, { once: true });
+    }
     queue.push(job);
     pumpQueue();
   });

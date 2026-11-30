@@ -83,8 +83,12 @@ describe("@zealakit/media-video Phase 5 features", () => {
     assert.equal(res.valid, false);
     assert.ok(res.issues.some((i) => i.kind === "overlap"));
     assert.ok(res.issues.some((i) => i.kind === "out-of-bounds"));
-    assert.ok(res.resolvedCues[0]!.endMs <= res.resolvedCues[1]!.startMs);
-    assert.ok(res.resolvedCues[2]!.endMs <= 3500);
+    const c0 = res.resolvedCues[0];
+    const c1 = res.resolvedCues[1];
+    const c2 = res.resolvedCues[2];
+    assert.ok(c0 && c1 && c2);
+    assert.ok(c0.endMs <= c1.startMs);
+    assert.ok(c2.endMs <= 3500);
   });
 
   it("[MD-VID-14] EC-MED-40: evaluateFrameQuality & qualityFilter drop black frames and buildVideoContactSheet works", async () => {

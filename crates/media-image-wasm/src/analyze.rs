@@ -74,8 +74,8 @@ fn downsample_rgba(rgba: &[u8], w: u32, h: u32, tw: u32, th: u32) -> Vec<u8> {
 
 fn extract_palette(rgba: &[u8], w: u32, h: u32, max_colors: usize) -> Vec<PaletteColor> {
     let k = max_colors.clamp(1, 16);
-    let sample_w = w.min(64).max(1);
-    let sample_h = h.min(64).max(1);
+    let sample_w = w.clamp(1, 64);
+    let sample_h = h.clamp(1, 64);
     let sampled = downsample_rgba(rgba, w, h, sample_w, sample_h);
 
     // 4-bit-per-channel color histogram (4096 buckets)
@@ -85,7 +85,7 @@ fn extract_palette(rgba: &[u8], w: u32, h: u32, max_colors: usize) -> Vec<Palett
     let mut b_sum = vec![0u64; 4096];
     let mut total = 0u64;
 
-    for px in sampled.chunks_exact(4) {
+    for px in sampled.as_chunks::<4>().0 {
         if px[3] < 16 {
             continue;
         }
@@ -120,7 +120,7 @@ fn extract_palette(rgba: &[u8], w: u32, h: u32, max_colors: usize) -> Vec<Palett
         ];
         buckets.push((cnt, rgb));
     }
-    buckets.sort_by(|a, b| b.0.cmp(&a.0));
+    buckets.sort_by_key(|a| core::cmp::Reverse(a.0));
 
     let mut chosen: Vec<(u32, [u8; 3])> = Vec::new();
     for (cnt, rgb) in buckets {
@@ -139,7 +139,7 @@ fn extract_palette(rgba: &[u8], w: u32, h: u32, max_colors: usize) -> Vec<Palett
         }
     }
 
-    chosen.sort_by(|a, b| b.0.cmp(&a.0));
+    chosen.sort_by_key(|a| core::cmp::Reverse(a.0));
     chosen
         .into_iter()
         .map(|(cnt, rgb)| PaletteColor {
@@ -172,7 +172,7 @@ fn compute_thumbhash_bytes(rgba: &[u8], w: u32, h: u32) -> Vec<u8> {
     let mut p_dc = 0.0f64;
     let mut q_dc = 0.0f64;
     let mut a_dc = 0.0f64;
-    for px in grid.chunks_exact(4) {
+    for px in grid.as_chunks::<4>().0 {
         let r = f64::from(px[0]) / 255.0;
         let g = f64::from(px[1]) / 255.0;
         let b = f64::from(px[2]) / 255.0;
@@ -213,7 +213,9 @@ fn compute_thumbhash_bytes(rgba: &[u8], w: u32, h: u32) -> Vec<u8> {
 fn luma_grid(rgba: &[u8], w: u32, h: u32, gw: u32, gh: u32) -> Vec<f64> {
     let small = downsample_rgba(rgba, w, h, gw, gh);
     small
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|px| 0.299 * f64::from(px[0]) + 0.587 * f64::from(px[1]) + 0.114 * f64::from(px[2]))
         .collect()
 }

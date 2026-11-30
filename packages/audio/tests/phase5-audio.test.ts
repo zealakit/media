@@ -113,9 +113,9 @@ describe("@zealakit/media-audio Phase 5 features", () => {
     assert.ok(segRes.segments.some((s) => s.kind === "speech"));
     assert.ok(segRes.segments.some((s) => s.kind === "silence"));
     for (let i = 1; i < segRes.segments.length; i += 1) {
-      assert.ok(
-        segRes.segments[i]!.startMs >= segRes.segments[i - 1]!.endMs - 1,
-      );
+      const curr = segRes.segments[i];
+      const prev = segRes.segments[i - 1];
+      assert.ok(curr && prev && curr.startMs >= prev.endMs - 1);
     }
   });
 });

@@ -25,9 +25,9 @@ export async function runImageBatch(
 ): Promise<MediaBatchResult<ImageTransformResult>> {
   const startedAt = Date.now();
   const totalCount = inputs.length;
-  const results = new Array<MediaBatchItemResult<ImageTransformResult>>(
-    totalCount,
-  );
+  const results: MediaBatchItemResult<ImageTransformResult>[] = Array.from({
+    length: totalCount,
+  });
   const concurrency = Math.max(1, options.concurrency ?? 2);
   const failFast = options.failFast === true;
 

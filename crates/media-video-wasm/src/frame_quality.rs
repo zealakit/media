@@ -40,7 +40,7 @@ pub fn evaluate_frame_quality(
 
     let mut luma = Vec::with_capacity(total);
     let mut sum = 0.0f64;
-    for px in rgba[..total * 4].chunks_exact(4) {
+    for px in rgba[..total * 4].as_chunks::<4>().0 {
         let y = 0.299 * f64::from(px[0]) + 0.587 * f64::from(px[1]) + 0.114 * f64::from(px[2]);
         sum += y;
         luma.push(y);

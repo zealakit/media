@@ -1,7 +1,12 @@
 "use client";
 // oxlint-disable jsx-a11y/prefer-tag-over-role
 
-import type { HTMLAttributes, ReactNode } from "react";
+import {
+  useEffect,
+  useState,
+  type HTMLAttributes,
+  type ReactNode,
+} from "react";
 import type { VideoChapterMarker } from "@zealakit/media-ui-core";
 
 import { Slot } from "./as-child.js";
@@ -49,7 +54,20 @@ export function VideoScrubber({
   children,
   ...rest
 }: VideoScrubberProps) {
+  const { controller, getTrimmerElement } = useVideoContext();
   const state = useVideoState();
+  const [el, setEl] = useState<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!el) return;
+    return controller.bindScrubber(el, () => {
+      const track = getTrimmerElement() ?? el.parentElement;
+      if (!track) return { left: 0, width: 1 };
+      const r = track.getBoundingClientRect();
+      return { left: r.left, width: r.width };
+    });
+  }, [controller, el, getTrimmerElement]);
+
   const pct =
     state.durationMs > 0
       ? Math.max(
@@ -60,6 +78,7 @@ export function VideoScrubber({
   return (
     <Slot
       {...rest}
+      ref={setEl}
       asChild={asChild}
       defaultTag="div"
       role="slider"

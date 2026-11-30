@@ -27,7 +27,7 @@ pub fn probe_audio_bytes(data: &[u8]) -> Result<AudioProbeMeta, MediaWasmError> 
     if &data[0..4] == b"fLaC" {
         return probe_flac(data);
     }
-    if &data[0..4] == [0x1A, 0x45, 0xDF, 0xA3] {
+    if data[0..4] == [0x1A, 0x45, 0xDF, 0xA3] {
         return probe_webm(data);
     }
     if &data[0..3] == b"ID3" || (data[0] == 0xFF && (data[1] & 0xE0) == 0xE0) {

@@ -150,7 +150,17 @@ fn fill_polygon(rgba: &mut [u8], w: u32, h: u32, pts: &[(f64, f64)], color: [u8;
     }
 }
 
-fn draw_line(rgba: &mut [u8], w: u32, h: u32, x0: f64, y0: f64, x1: f64, y1: f64, stroke_w: f64, color: [u8; 4]) {
+fn draw_line(
+    rgba: &mut [u8],
+    w: u32,
+    h: u32,
+    p0: (f64, f64),
+    p1: (f64, f64),
+    stroke_w: f64,
+    color: [u8; 4],
+) {
+    let (x0, y0) = p0;
+    let (x1, y1) = p1;
     let dx = x1 - x0;
     let dy = y1 - y0;
     let steps = dx.abs().max(dy.abs()).ceil().max(1.0) as i32;
@@ -178,7 +188,7 @@ fn parse_points_list(s: &str) -> Vec<(f64, f64)> {
         .filter(|tok| !tok.is_empty())
         .filter_map(|tok| tok.parse::<f64>().ok())
         .collect();
-    nums.chunks_exact(2).map(|c| (c[0], c[1])).collect()
+    nums.as_chunks::<2>().0.iter().map(|c| (c[0], c[1])).collect()
 }
 
 fn parse_path_subpaths(d: &str) -> Vec<(Vec<(f64, f64)>, bool)> {
@@ -356,7 +366,7 @@ pub fn rasterize_svg(bytes: &[u8], opts: &SvgRasterizeOpts) -> Result<Rasterized
 
     let mut rgba = vec![0u8; (total_pixels as usize) * 4];
     if let Some(bg) = opts.background {
-        for px in rgba.chunks_exact_mut(4) {
+        for px in rgba.as_chunks_mut::<4>().0 {
             px.copy_from_slice(&bg);
         }
     }
@@ -397,10 +407,10 @@ pub fn rasterize_svg(bytes: &[u8], opts: &SvgRasterizeOpts) -> Result<Rasterized
                     fill_polygon(&mut rgba, target_w, target_h, &[p0, p1, p2, p3], fc);
                 }
                 if let Some(sc) = stroke_color {
-                    draw_line(&mut rgba, target_w, target_h, p0.0, p0.1, p1.0, p1.1, stroke_w, sc);
-                    draw_line(&mut rgba, target_w, target_h, p1.0, p1.1, p2.0, p2.1, stroke_w, sc);
-                    draw_line(&mut rgba, target_w, target_h, p2.0, p2.1, p3.0, p3.1, stroke_w, sc);
-                    draw_line(&mut rgba, target_w, target_h, p3.0, p3.1, p0.0, p0.1, stroke_w, sc);
+                    draw_line(&mut rgba, target_w, target_h, p0, p1, stroke_w, sc);
+                    draw_line(&mut rgba, target_w, target_h, p1, p2, stroke_w, sc);
+                    draw_line(&mut rgba, target_w, target_h, p2, p3, stroke_w, sc);
+                    draw_line(&mut rgba, target_w, target_h, p3, p0, stroke_w, sc);
                 }
             }
         } else if lower.starts_with("<circle") {
@@ -460,7 +470,7 @@ pub fn rasterize_svg(bytes: &[u8], opts: &SvgRasterizeOpts) -> Result<Rasterized
             if let Some(sc) = stroke_color {
                 let p0 = map_pt(x1, y1);
                 let p1 = map_pt(x2, y2);
-                draw_line(&mut rgba, target_w, target_h, p0.0, p0.1, p1.0, p1.1, stroke_w, sc);
+                draw_line(&mut rgba, target_w, target_h, p0, p1, stroke_w, sc);
             }
         } else if lower.starts_with("<polygon") || lower.starts_with("<polyline") {
             if let Some(pts_str) = parse_attr(tag, "points") {
@@ -475,7 +485,7 @@ pub fn rasterize_svg(bytes: &[u8], opts: &SvgRasterizeOpts) -> Result<Rasterized
                 }
                 if let Some(sc) = stroke_color {
                     for win in pts.windows(2) {
-                        draw_line(&mut rgba, target_w, target_h, win[0].0, win[0].1, win[1].0, win[1].1, stroke_w, sc);
+                        draw_line(&mut rgba, target_w, target_h, win[0], win[1], stroke_w, sc);
                     }
                 }
             }
@@ -490,7 +500,7 @@ pub fn rasterize_svg(bytes: &[u8], opts: &SvgRasterizeOpts) -> Result<Rasterized
                     }
                     if let Some(sc) = stroke_color {
                         for win in pts.windows(2) {
-                            draw_line(&mut rgba, target_w, target_h, win[0].0, win[0].1, win[1].0, win[1].1, stroke_w, sc);
+                            draw_line(&mut rgba, target_w, target_h, win[0], win[1], stroke_w, sc);
                         }
                     }
                 }
@@ -528,7 +538,7 @@ pub fn rasterize_svg(bytes: &[u8], opts: &SvgRasterizeOpts) -> Result<Rasterized
         "jpeg" => {
             let mut rgb = Vec::with_capacity((total_pixels as usize) * 3);
             let bg = opts.background.unwrap_or([255, 255, 255, 255]);
-            for px in rgba.chunks_exact(4) {
+            for px in rgba.as_chunks::<4>().0 {
                 let a = f32::from(px[3]) / 255.0;
                 let inv = 1.0 - a;
                 rgb.push((f32::from(px[0]) * a + f32::from(bg[0]) * inv) as u8);

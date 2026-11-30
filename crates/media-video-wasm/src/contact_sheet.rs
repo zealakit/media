@@ -128,7 +128,7 @@ pub fn build_contact_sheet(
     let out_h = rows * cell_h + (rows + 1) * gap;
 
     let mut canvas = vec![0u8; (out_w as usize) * (out_h as usize) * 4];
-    for px in canvas.chunks_exact_mut(4) {
+    for px in canvas.as_chunks_mut::<4>().0 {
         px[0] = 18;
         px[1] = 20;
         px[2] = 26;

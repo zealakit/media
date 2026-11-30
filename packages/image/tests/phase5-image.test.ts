@@ -82,6 +82,16 @@ describe("@zealakit/media-image Phase 5 features", () => {
     assert.equal(cmp.dhashDistance, 0);
     assert.equal(cmp.phashDistance, 0);
     assert.equal(cmp.similarity, 1);
+
+    assert.throws(
+      () =>
+        compareImageFingerprints(
+          { dhash64: "not-hex!", phash64: "0000000000000000" },
+          analysis.fingerprints,
+        ),
+      (err: unknown) =>
+        err instanceof MediaError && err.code === "MD1006_INVALID_TOOL_ARGS",
+    );
   });
 
   it("[MD-IMG-14] EC-MED-36: rasterizeVector handles safe SVG while transformImage keeps blocking SVG", async () => {

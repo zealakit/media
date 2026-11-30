@@ -105,7 +105,7 @@ export async function runVideoPipeline(
       throw new MediaError(
         "MD3003_CODEC_UNSUPPORTED",
         "video",
-        "muxSubtitles pipeline step is pending subtitle muxer integration in Chunk 33-1.",
+        "Soft-track subtitle muxing in runVideoPipeline requires an external container muxer; use parseSubtitles/validateSubtitles/remapSubtitles or burnSubtitlesOnFrame.",
         true,
       );
     }
