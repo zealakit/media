@@ -5,6 +5,19 @@
   "type": "module",
   "sideEffects": false,
   "description": "Zero-style programmatic Vanilla DOM adapter for @zealakit/media-audio.",
+  "keywords": [
+    "zealakit",
+    "media",
+    "audio",
+    "waveform",
+    "trimmer",
+    "playhead",
+    "speaker-turns",
+    "vanilla-js",
+    "dom",
+    "headless-ui",
+    "accessibility"
+  ],
   "author": "nqhed - Huy Ed. Nguyen",
   "license": "MIT",
   "repository": {

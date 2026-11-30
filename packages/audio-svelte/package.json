@@ -5,6 +5,20 @@
   "type": "module",
   "sideEffects": false,
   "description": "Zero-style composable headless Svelte 5 primitives for @zealakit/media-audio.",
+  "keywords": [
+    "zealakit",
+    "media",
+    "audio",
+    "waveform",
+    "trimmer",
+    "playhead",
+    "speaker-turns",
+    "svelte",
+    "svelte5",
+    "headless-ui",
+    "accessibility",
+    "as-child"
+  ],
   "author": "nqhed - Huy Ed. Nguyen",
   "license": "MIT",
   "repository": {

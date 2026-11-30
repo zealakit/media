@@ -2,6 +2,13 @@
   "name": "@zealakit/media-ui-core",
   "version": "1.0.0-beta.1",
   "private": true,
+  "keywords": [
+    "zealakit",
+    "media",
+    "ui-core",
+    "headless-ui",
+    "accessibility"
+  ],
   "type": "module",
   "sideEffects": false,
   "exports": {

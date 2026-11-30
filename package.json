@@ -3,6 +3,18 @@
   "version": "1.0.0-beta.1",
   "private": true,
   "description": "High-performance Rust/Wasm image, video, and audio processing core with composable headless UI primitives.",
+  "keywords": [
+    "zealakit",
+    "media",
+    "image",
+    "video",
+    "audio",
+    "wasm",
+    "webassembly",
+    "rust",
+    "ai-tools",
+    "headless-ui"
+  ],
   "author": "nqhed - Huy Ed. Nguyen",
   "license": "MIT",
   "repository": {

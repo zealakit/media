@@ -2,6 +2,13 @@
   "name": "@zealakit/media-nextjs-example",
   "version": "1.0.0-beta.1",
   "private": true,
+  "keywords": [
+    "zealakit",
+    "media",
+    "example",
+    "nextjs",
+    "react"
+  ],
   "type": "module",
   "author": "nqhed - Huy Ed. Nguyen",
   "license": "MIT",

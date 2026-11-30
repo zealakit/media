@@ -2,6 +2,12 @@
   "name": "@zealakit/media-vanilla-example",
   "version": "1.0.0-beta.1",
   "private": true,
+  "keywords": [
+    "zealakit",
+    "media",
+    "example",
+    "vanilla-js"
+  ],
   "type": "module",
   "author": "nqhed - Huy Ed. Nguyen",
   "license": "MIT",

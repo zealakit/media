@@ -2,6 +2,12 @@
   "name": "@zealakit/media-conformance",
   "version": "1.0.0-beta.1",
   "private": true,
+  "keywords": [
+    "zealakit",
+    "media",
+    "conformance",
+    "testing"
+  ],
   "type": "module",
   "exports": {
     ".": {
