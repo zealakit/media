@@ -274,3 +274,4 @@ export const ImageCompareHandle = defineComponent({
 });
 
 export { ImageRedactionBox } from "./image-redaction-box.js";
+export { ImageMaskOverlay, ImageMaskVertex } from "./image-mask-overlay.js";

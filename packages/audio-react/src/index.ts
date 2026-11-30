@@ -7,6 +7,14 @@ export {
   type AudioTrimHandleProps,
   type AudioWaveformProps,
 } from "./primitives.js";
+export {
+  AudioPlayhead,
+  AudioSegmentNav,
+  AudioTimeRuler,
+  type AudioPlayheadProps,
+  type AudioSegmentNavProps,
+  type AudioTimeRulerProps,
+} from "./audio-timeline-controls.js";
 export { useAudioContext, type AudioContextValue } from "./context.js";
 export {
   MediaError,

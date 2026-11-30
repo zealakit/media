@@ -21,6 +21,13 @@ import {
   type NormalizedRect,
 } from "../crop-geometry.js";
 import { createHistoryStack } from "../history.js";
+import {
+  clampNormalizedPoint,
+  updateMaskVertexPoint,
+  type ImageCompareMode,
+  type ImageMaskPoint,
+  type ImageMaskRegion,
+} from "../mask-geometry.js";
 import { PreviewManager } from "../preview-manager.js";
 import { createSubscribableStore, type SubscribableStore } from "../store.js";
 
@@ -34,6 +41,13 @@ export type ImageStudioState = {
   readonly flipHorizontal: boolean;
   readonly flipVertical: boolean;
   readonly comparePosition: number;
+  readonly compareMode: ImageCompareMode;
+  readonly onionSkinOpacity: number;
+  readonly zoom: number;
+  readonly panX: number;
+  readonly panY: number;
+  readonly masks: readonly ImageMaskRegion[];
+  readonly selectedMaskId: string | null;
   readonly watermark: {
     readonly x: number;
     readonly y: number;
@@ -53,6 +67,7 @@ type CommittedSnapshot = {
   readonly flipHorizontal: boolean;
   readonly flipVertical: boolean;
   readonly comparePosition: number;
+  readonly masks: readonly ImageMaskRegion[];
   readonly watermark: ImageStudioState["watermark"];
 };
 
@@ -85,6 +100,30 @@ export type ImageController = {
   readonly rotate90: (dir: "cw" | "ccw") => void;
   readonly toggleFlip: (axis: "horizontal" | "vertical") => void;
   readonly setComparePosition: (pos: number) => void;
+  readonly setCompareMode: (
+    mode: ImageCompareMode,
+    onionSkinOpacity?: number,
+  ) => void;
+  readonly setZoomPan: (zoom: number, panX: number, panY: number) => void;
+  readonly addMask: (mask: ImageMaskRegion) => void;
+  readonly updateMaskVertex: (
+    maskId: string,
+    vertexIndex: number,
+    point: ImageMaskPoint,
+  ) => void;
+  readonly removeMask: (maskId: string) => void;
+  readonly selectMask: (maskId: string | null) => void;
+  readonly bindMaskVertexHandle: (
+    el: HTMLElement,
+    maskId: string,
+    vertexIndex: number,
+    getBounds: () => {
+      readonly left: number;
+      readonly top: number;
+      readonly width: number;
+      readonly height: number;
+    },
+  ) => () => void;
   readonly setPreviewBlob: (blob: Blob) => string | null;
   readonly undo: () => boolean;
   readonly redo: () => boolean;
@@ -104,6 +143,7 @@ export function createImageController(
     flipHorizontal: false,
     flipVertical: false,
     comparePosition: 50,
+    masks: [],
     watermark: null,
   };
 
@@ -119,6 +159,13 @@ export function createImageController(
     flipHorizontal: false,
     flipVertical: false,
     comparePosition: 50,
+    compareMode: "split",
+    onionSkinOpacity: 0.5,
+    zoom: 1,
+    panX: 0,
+    panY: 0,
+    masks: [],
+    selectedMaskId: null,
     watermark: null,
     draggingTarget: null,
     canUndo: false,
@@ -336,12 +383,102 @@ export function createImageController(
     return cleanup;
   };
 
+  const bindMaskVertexHandle = (
+    el: HTMLElement,
+    maskId: string,
+    vertexIndex: number,
+    getBounds: () => {
+      readonly left: number;
+      readonly top: number;
+      readonly width: number;
+      readonly height: number;
+    },
+  ): (() => void) => {
+    let draftMasks: readonly ImageMaskRegion[] | null = null;
+    const session = createDragSession(el, {
+      threshold: 2,
+      onPress: (ctx) => isPrimaryPointer(ctx.event),
+      onStart: () => {
+        const snap = store.getSnapshot();
+        draftMasks = snap.masks;
+        store.setState((prev) => ({
+          ...prev,
+          selectedMaskId: maskId,
+          draggingTarget: `mask:${maskId}:${vertexIndex}`,
+        }));
+      },
+      onMove: (ctx) => {
+        const bounds = getBounds();
+        if (bounds.width <= 0 || bounds.height <= 0) return;
+        const pt = clampPoint(
+          {
+            x: (ctx.point.x - bounds.left) / bounds.width,
+            y: (ctx.point.y - bounds.top) / bounds.height,
+          },
+          { minX: 0, minY: 0, maxX: 1, maxY: 1 },
+        );
+        const curMasks = draftMasks ?? store.getSnapshot().masks;
+        draftMasks = curMasks.map((m) =>
+          m.id === maskId ? updateMaskVertexPoint(m, vertexIndex, pt) : m,
+        );
+        store.setState((prev) => ({
+          ...prev,
+          masks: draftMasks ?? prev.masks,
+        }));
+      },
+      onEnd: () => {
+        if (draftMasks) {
+          const nextMasks = draftMasks;
+          draftMasks = null;
+          commitChange((cur) => ({ ...cur, masks: nextMasks }));
+        }
+        store.setState((prev) => ({ ...prev, draggingTarget: null }));
+        announce(`Updated mask vertex ${vertexIndex + 1}`);
+      },
+    });
+
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (isImeComposing(e)) return;
+      const step = e.shiftKey ? 0.05 : 0.01;
+      let dx = 0;
+      let dy = 0;
+      if (e.key === "ArrowLeft") dx = -step;
+      else if (e.key === "ArrowRight") dx = step;
+      else if (e.key === "ArrowUp") dy = -step;
+      else if (e.key === "ArrowDown") dy = step;
+      else return;
+      e.preventDefault();
+      commitChange((cur) => ({
+        ...cur,
+        masks: cur.masks.map((m) => {
+          if (m.id !== maskId) return m;
+          const pt = m.points[vertexIndex];
+          if (!pt) return m;
+          return updateMaskVertexPoint(
+            m,
+            vertexIndex,
+            clampNormalizedPoint({ x: pt.x + dx, y: pt.y + dy }),
+          );
+        }),
+      }));
+    };
+
+    el.addEventListener("keydown", onKeyDown);
+    const cleanup = (): void => {
+      el.removeEventListener("keydown", onKeyDown);
+      session.destroy();
+    };
+    cleanups.add(cleanup);
+    return cleanup;
+  };
+
   return {
     store,
     previewManager,
     bindRegion,
     bindCropHandle,
     bindCompareHandle,
+    bindMaskVertexHandle,
     setAspectRatio(aspectRatio: number | null): void {
       store.setState((prev) => ({
         ...prev,
@@ -372,6 +509,57 @@ export function createImageController(
     setComparePosition(pos: number): void {
       const clamped = Math.min(100, Math.max(0, pos));
       commitChange((cur) => ({ ...cur, comparePosition: clamped }));
+    },
+    setCompareMode(mode: ImageCompareMode, onionSkinOpacity?: number): void {
+      store.setState((prev) => ({
+        ...prev,
+        compareMode: mode,
+        onionSkinOpacity:
+          onionSkinOpacity !== undefined
+            ? Math.max(0, Math.min(1, onionSkinOpacity))
+            : prev.onionSkinOpacity,
+      }));
+    },
+    setZoomPan(zoom: number, panX: number, panY: number): void {
+      store.setState((prev) => ({
+        ...prev,
+        zoom: Math.max(0.25, Math.min(8, zoom)),
+        panX: Number.isFinite(panX) ? panX : prev.panX,
+        panY: Number.isFinite(panY) ? panY : prev.panY,
+      }));
+    },
+    addMask(mask: ImageMaskRegion): void {
+      commitChange((cur) => ({
+        ...cur,
+        masks: [...cur.masks, mask],
+      }));
+      store.setState((prev) => ({ ...prev, selectedMaskId: mask.id }));
+    },
+    updateMaskVertex(
+      maskId: string,
+      vertexIndex: number,
+      point: ImageMaskPoint,
+    ): void {
+      commitChange((cur) => ({
+        ...cur,
+        masks: cur.masks.map((m) =>
+          m.id === maskId ? updateMaskVertexPoint(m, vertexIndex, point) : m,
+        ),
+      }));
+    },
+    removeMask(maskId: string): void {
+      commitChange((cur) => ({
+        ...cur,
+        masks: cur.masks.filter((m) => m.id !== maskId),
+      }));
+      store.setState((prev) => ({
+        ...prev,
+        selectedMaskId:
+          prev.selectedMaskId === maskId ? null : prev.selectedMaskId,
+      }));
+    },
+    selectMask(maskId: string | null): void {
+      store.setState((prev) => ({ ...prev, selectedMaskId: maskId }));
     },
     setPreviewBlob(blob: Blob): string | null {
       const gen = previewManager.beginGeneration();

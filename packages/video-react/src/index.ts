@@ -12,6 +12,14 @@ export {
   type VideoSegmentItem,
   type VideoSegmentTrackProps,
 } from "./video-segment-track.js";
+export {
+  VideoChapterMarkers,
+  VideoScrubber,
+  VideoTimelineRuler,
+  type VideoChapterMarkersProps,
+  type VideoScrubberProps,
+  type VideoTimelineRulerProps,
+} from "./video-timeline-controls.js";
 export { useVideoContext, type VideoContextValue } from "./context.js";
 export {
   MediaError,

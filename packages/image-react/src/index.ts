@@ -13,6 +13,12 @@ export {
   ImageRedactionBox,
   type ImageRedactionBoxProps,
 } from "./image-redaction-box.js";
+export {
+  ImageMaskOverlay,
+  ImageMaskVertex,
+  type ImageMaskOverlayProps,
+  type ImageMaskVertexProps,
+} from "./image-mask-overlay.js";
 export { useImageContext, type ImageContextValue } from "./context.js";
 export {
   MediaError,

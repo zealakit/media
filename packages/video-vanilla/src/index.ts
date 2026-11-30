@@ -127,3 +127,36 @@ export {
   attachVideoSegmentTrack,
   type VideoVanillaSegmentTrackOptions,
 } from "./video-segment-track.js";
+
+export function attachVideoScrubber(
+  el: HTMLElement,
+  controller: VideoController,
+  getBounds: () => { readonly left: number; readonly width: number },
+  stepMs = 100,
+): () => void {
+  el.setAttribute("role", "slider");
+  el.setAttribute("tabindex", el.getAttribute("tabindex") ?? "0");
+  el.setAttribute("data-slot", "video-scrubber");
+  const unbind = controller.bindScrubber(el, getBounds, stepMs);
+  const unsub = controller.store.subscribe((state) => {
+    const pct =
+      state.durationMs > 0
+        ? Math.max(
+            0,
+            Math.min(100, (state.currentTimeMs / state.durationMs) * 100),
+          )
+        : 0;
+    el.setAttribute("aria-valuemin", "0");
+    el.setAttribute("aria-valuemax", String(Math.round(state.durationMs)));
+    el.setAttribute("aria-valuenow", String(Math.round(state.currentTimeMs)));
+    el.setAttribute(
+      "data-dragging",
+      state.draggingSide === "scrubber" ? "true" : "false",
+    );
+    el.style.setProperty("--media-playhead", `${pct}%`);
+  });
+  return () => {
+    unsub();
+    unbind();
+  };
+}

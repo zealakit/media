@@ -98,6 +98,16 @@ export function createImageStudio(
     root.setAttribute("data-state", st.status);
     root.style.setProperty("--media-display-width", `${st.displayWidth}px`);
     root.style.setProperty("--media-display-height", `${st.displayHeight}px`);
+    const maskEl = root.querySelector(
+      '[data-slot="image-mask-overlay"]',
+    ) as HTMLElement | null;
+    if (maskEl) {
+      maskEl.setAttribute("data-compare-mode", st.compareMode);
+      maskEl.setAttribute("data-mask-count", String(st.masks.length));
+      maskEl.style.setProperty("--media-zoom", String(st.zoom));
+      maskEl.style.setProperty("--media-pan-x", `${st.panX}px`);
+      maskEl.style.setProperty("--media-pan-y", `${st.panY}px`);
+    }
     if (cropBox !== null) {
       cropBox.setAttribute(
         "data-aspect-locked",
@@ -174,3 +184,19 @@ export {
   attachImageRedactionBox,
   type ImageVanillaRedactionOptions,
 } from "./image-redaction-box.js";
+
+export function attachImageMaskOverlay(
+  el: HTMLElement,
+  controller: ImageController,
+): () => void {
+  const unsub = controller.store.subscribe((state) => {
+    el.setAttribute("role", "group");
+    el.setAttribute("data-slot", "image-mask-overlay");
+    el.setAttribute("data-compare-mode", state.compareMode);
+    el.setAttribute("data-mask-count", String(state.masks.length));
+    el.style.setProperty("--media-zoom", String(state.zoom));
+    el.style.setProperty("--media-pan-x", `${state.panX}px`);
+    el.style.setProperty("--media-pan-y", `${state.panY}px`);
+  });
+  return unsub;
+}

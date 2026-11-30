@@ -222,3 +222,9 @@ export const AudioTrimHandle = defineComponent({
     };
   },
 });
+
+export {
+  AudioPlayhead,
+  AudioSegmentNav,
+  AudioTimeRuler,
+} from "./audio-timeline-controls.js";

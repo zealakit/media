@@ -202,3 +202,8 @@ export {
   VideoSegmentTrack,
   type VideoSegmentItem,
 } from "./video-segment-track.js";
+export {
+  VideoChapterMarkers,
+  VideoScrubber,
+  VideoTimelineRuler,
+} from "./video-timeline-controls.js";
