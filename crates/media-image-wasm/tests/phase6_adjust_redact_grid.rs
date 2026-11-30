@@ -1,6 +1,6 @@
-use media_image_wasm::codec::encode_image_rgba;
-use media_image_wasm::grid::{composite_image_grid, CompositeGridOpts};
-use media_image_wasm::{run_redact, run_transform};
+use zealakit_media_image::codec::encode_image_rgba;
+use zealakit_media_image::grid::{composite_image_grid, CompositeGridOpts};
+use zealakit_media_image::{run_redact, run_transform};
 
 fn make_sample_png(r: u8, g: u8, b: u8) -> Vec<u8> {
     let mut rgba = vec![0u8; 32 * 32 * 4];

@@ -1,6 +1,6 @@
 use std::f64::consts::PI;
 
-use media_common::error::MediaWasmError;
+use zealakit_media_common::error::MediaWasmError;
 use serde::{Deserialize, Serialize};
 
 use crate::resample::{decode_audio_to_f32, encode_ogg_bytes, encode_wav_bytes};

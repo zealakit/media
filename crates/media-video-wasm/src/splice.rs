@@ -1,4 +1,4 @@
-use media_common::error::MediaWasmError;
+use zealakit_media_common::error::MediaWasmError;
 use serde::{Deserialize, Serialize};
 
 use crate::isobmff::{build_mp4_from_tracks, parse_isobmff, to_probe_meta, ParsedTrack, SampleEntry};

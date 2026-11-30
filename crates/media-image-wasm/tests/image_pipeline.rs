@@ -1,7 +1,7 @@
-use media_image_wasm::codec::encode_image_rgba;
-use media_image_wasm::probe::{probe_header, LimitsOpts};
-use media_image_wasm::transform::{apply_orientation, apply_watermark, WatermarkOpts};
-use media_image_wasm::{run_decode_rgba, run_transform};
+use zealakit_media_image::codec::encode_image_rgba;
+use zealakit_media_image::probe::{probe_header, LimitsOpts};
+use zealakit_media_image::transform::{apply_orientation, apply_watermark, WatermarkOpts};
+use zealakit_media_image::{run_decode_rgba, run_transform};
 
 fn make_2x2_png() -> Vec<u8> {
     let rgba = vec![

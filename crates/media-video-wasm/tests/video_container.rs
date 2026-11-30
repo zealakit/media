@@ -1,8 +1,8 @@
-use media_video_wasm::demux_audio::demux_audio_track;
-use media_video_wasm::isobmff::make_box;
-use media_video_wasm::probe_video_buffer;
-use media_video_wasm::scene_delta::evaluate_scene_delta;
-use media_video_wasm::trim_mux::{scan_box_ranges, trim_mp4_buffer, ScanBoxOutcome, VideoTrimOpts};
+use zealakit_media_video::demux_audio::demux_audio_track;
+use zealakit_media_video::isobmff::make_box;
+use zealakit_media_video::probe_video_buffer;
+use zealakit_media_video::scene_delta::evaluate_scene_delta;
+use zealakit_media_video::trim_mux::{scan_box_ranges, trim_mp4_buffer, ScanBoxOutcome, VideoTrimOpts};
 
 fn build_synthetic_mp4(moov_at_eof: bool, encrypted: bool) -> Vec<u8> {
     let ftyp = make_box(b"ftyp", b"isom\x00\x00\x02\x00isom");

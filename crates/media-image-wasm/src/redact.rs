@@ -1,4 +1,4 @@
-use media_common::error::MediaWasmError;
+use zealakit_media_common::error::MediaWasmError;
 use serde::Deserialize;
 
 #[derive(Debug, Clone, Deserialize)]

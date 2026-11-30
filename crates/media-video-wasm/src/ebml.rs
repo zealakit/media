@@ -1,4 +1,4 @@
-use media_common::error::MediaWasmError;
+use zealakit_media_common::error::MediaWasmError;
 
 use crate::drm_guard::check_ebml_drm;
 use crate::isobmff::{AudioTrackMeta, VideoProbeMeta, VideoTrackMeta};

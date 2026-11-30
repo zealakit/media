@@ -1,7 +1,7 @@
 use fast_image_resize::images::TypedImage;
 use fast_image_resize::pixels::U8x4;
 use fast_image_resize::{FilterType, ResizeAlg, ResizeOptions as FirOptions, Resizer};
-use media_common::error::MediaWasmError;
+use zealakit_media_common::error::MediaWasmError;
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize)]

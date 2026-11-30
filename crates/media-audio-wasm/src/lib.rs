@@ -1,4 +1,6 @@
 #![deny(clippy::unwrap_used, clippy::expect_used)]
+#![cfg_attr(not(feature = "wasm-abi"), forbid(unsafe_code))]
+#![cfg_attr(feature = "wasm-abi", deny(unsafe_code))]
 
 pub mod dsp;
 pub mod peaks;
@@ -8,12 +10,29 @@ pub mod silence;
 pub mod speaker_hints;
 pub mod stt_split;
 
-use media_common::error::{MediaDomain, MediaWasmError};
-use media_common::wasm_abi::{with_input_bytes, write_err, write_ok};
-use serde::Deserialize;
-use serde_json::json;
+pub use dsp::{measure_loudness, normalize_audio, LoudnessMeasurement, NormalizeAudioOpts};
+pub use peaks::{compute_waveform_peaks, WaveformPeaksMeta};
+pub use probe::{probe_audio_bytes, AudioProbeMeta};
+pub use resample::{
+    decode_audio_to_f32, encode_ogg_bytes, encode_wav_bytes, resample_interleaved, DecodedPcm,
+};
+pub use silence::{
+    detect_silence, trim_silence_pcm, SilenceDetectMeta, SilenceDetectOpts, TimeSegment,
+    TrimSilenceOpts,
+};
+pub use speaker_hints::{detect_speaker_hints, DetectSpeakerHintsOpts, SpeakerHint};
+pub use stt_split::{split_for_stt, AudioSttChunkMeta, SplitForSttMeta, SplitForSttOpts};
+pub use zealakit_media_common::{MediaDomain, MediaError, MediaWasmError};
 
-pub use media_common::wasm_abi::{alloc_bytes, dealloc_bytes, result_header_ptr};
+#[cfg(feature = "wasm-abi")]
+pub use zealakit_media_common::wasm_abi::{alloc_bytes, dealloc_bytes, result_header_ptr};
+
+#[cfg(feature = "wasm-abi")]
+use serde_json::json;
+#[cfg(feature = "wasm-abi")]
+use zealakit_media_common::wasm_abi::{with_input_bytes, write_err, write_ok};
+
+use serde::Deserialize;
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -32,7 +51,11 @@ pub struct PeaksOpts {
     pub buckets: Option<usize>,
 }
 
-fn parse_opts<T: serde::de::DeserializeOwned + Default>(ptr: u32, len: u32) -> Result<T, MediaWasmError> {
+#[cfg(feature = "wasm-abi")]
+fn parse_opts<T: serde::de::DeserializeOwned + Default>(
+    ptr: u32,
+    len: u32,
+) -> Result<T, MediaWasmError> {
     with_input_bytes(ptr, len, |raw| {
         if raw.is_empty() {
             Ok(T::default())
@@ -50,6 +73,7 @@ fn parse_opts<T: serde::de::DeserializeOwned + Default>(ptr: u32, len: u32) -> R
     })
 }
 
+/// Convert audio bytes between supported formats, sample rates, channel counts, and trim windows.
 pub fn convert_audio_bytes(data: &[u8], opts: &ConvertAudioOpts) -> Result<Vec<u8>, MediaWasmError> {
     if opts.format == "mp3" {
         return Err(MediaWasmError::new(
@@ -57,7 +81,7 @@ pub fn convert_audio_bytes(data: &[u8], opts: &ConvertAudioOpts) -> Result<Vec<u
             MediaDomain::Audio,
             true,
             "MP3 encoding requires an AudioEncoderAdapter in JS.",
-            json!({ "format": "mp3" }),
+            serde_json::json!({ "format": "mp3" }),
         ));
     }
     let pcm = resample::decode_audio_to_f32(data)?;
@@ -80,7 +104,8 @@ pub fn convert_audio_bytes(data: &[u8], opts: &ConvertAudioOpts) -> Result<Vec<u
 
     let sliced = &pcm.samples_interleaved[start_f * ch_in..end_f * ch_in];
     let converted = resample::convert_channels(sliced, pcm.channels, target_ch);
-    let resampled = resample::resample_interleaved(&converted, target_ch, pcm.sample_rate, target_sr)?;
+    let resampled =
+        resample::resample_interleaved(&converted, target_ch, pcm.sample_rate, target_sr)?;
 
     match opts.format.as_str() {
         "ogg" => resample::encode_ogg_bytes(&resampled, target_sr, target_ch),
@@ -88,6 +113,8 @@ pub fn convert_audio_bytes(data: &[u8], opts: &ConvertAudioOpts) -> Result<Vec<u
     }
 }
 
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn aud_probe(ptr: u32, len: u32, _opts_ptr: u32, _opts_len: u32) -> u32 {
     with_input_bytes(ptr, len, |data| match probe::probe_audio_bytes(data) {
@@ -96,6 +123,8 @@ pub extern "C" fn aud_probe(ptr: u32, len: u32, _opts_ptr: u32, _opts_len: u32) 
     })
 }
 
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn aud_decode_pcm_f32(
     ptr: u32,
@@ -120,6 +149,8 @@ pub extern "C" fn aud_decode_pcm_f32(
     })
 }
 
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn aud_convert(ptr: u32, len: u32, opts_ptr: u32, opts_len: u32) -> u32 {
     let opts: ConvertAudioOpts = match parse_opts(opts_ptr, opts_len) {
@@ -132,6 +163,8 @@ pub extern "C" fn aud_convert(ptr: u32, len: u32, opts_ptr: u32, opts_len: u32) 
     })
 }
 
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn aud_detect_silence(
     ptr: u32,
@@ -153,6 +186,8 @@ pub extern "C" fn aud_detect_silence(
     })
 }
 
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn aud_trim_silence(
     ptr: u32,
@@ -185,6 +220,8 @@ pub extern "C" fn aud_trim_silence(
     })
 }
 
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn aud_split_for_stt(
     ptr: u32,
@@ -205,6 +242,8 @@ pub extern "C" fn aud_split_for_stt(
     })
 }
 
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn aud_waveform_peaks(
     ptr: u32,
@@ -227,6 +266,8 @@ pub extern "C" fn aud_waveform_peaks(
     })
 }
 
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn aud_measure_loudness(ptr: u32, len: u32) -> u32 {
     with_input_bytes(ptr, len, |data| match dsp::measure_loudness(data) {
@@ -235,6 +276,8 @@ pub extern "C" fn aud_measure_loudness(ptr: u32, len: u32) -> u32 {
     })
 }
 
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn aud_normalize_audio(
     ptr: u32,
@@ -252,6 +295,8 @@ pub extern "C" fn aud_normalize_audio(
     })
 }
 
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn aud_detect_speaker_hints(
     ptr: u32,

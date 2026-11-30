@@ -22,6 +22,7 @@ describe("media check scripts", () => {
     "check-spec.mjs",
     "check-size-regression.mjs",
     "check-local-engine.mjs",
+    "check-cargo-publish.mjs",
   ]) {
     it(`${script} exits 0`, () => {
       const res = spawnSync("node", [path.join("scripts", script)], {

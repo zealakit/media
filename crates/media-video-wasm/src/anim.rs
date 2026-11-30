@@ -1,7 +1,7 @@
 use std::io::Cursor;
 
 use image_webp::{ColorType, WebPEncoder};
-use media_common::error::MediaWasmError;
+use zealakit_media_common::error::MediaWasmError;
 use serde::Deserialize;
 use serde_json::json;
 

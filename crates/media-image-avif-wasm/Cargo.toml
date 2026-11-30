@@ -1,14 +1,26 @@
 [package]
-name = "media-image-avif-wasm"
+name = "zealakit-media-image-avif"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+description = "Pure-Rust AVIF RGBA encoder sidecar crate for zealakit-media-image."
+readme = "README.md"
+keywords = ["avif", "image", "encoder", "media", "wasm"]
+categories = ["multimedia::images", "multimedia::encoding"]
 
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+default = []
+wasm-abi = ["zealakit-media-common/wasm-abi"]
+
 [dependencies]
-media-common = { path = "../media-common" }
+zealakit-media-common = { version = "1.0.0-beta.1", path = "../media-common" }
 ravif = { version = "0.11", default-features = false }
 rgb = "0.8"
 serde_json.workspace = true

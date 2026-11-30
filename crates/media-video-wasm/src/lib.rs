@@ -1,4 +1,6 @@
 #![deny(clippy::unwrap_used, clippy::expect_used)]
+#![cfg_attr(not(feature = "wasm-abi"), forbid(unsafe_code))]
+#![cfg_attr(feature = "wasm-abi", deny(unsafe_code))]
 
 pub mod anim;
 pub mod assign_audio;
@@ -11,12 +13,35 @@ pub mod splice;
 pub mod subtitles;
 pub mod trim_mux;
 
-use media_common::error::{MediaDomain, MediaWasmError};
-use media_common::wasm_abi::{with_input_bytes, write_err, write_ok};
+pub use anim::{export_animation_from_rgba, ExportAnimOpts};
+pub use assign_audio::{assign_audio_to_video, AssignAudioMeta, AssignAudioOpts};
+pub use demux_audio::demux_audio_track;
+pub use isobmff::{AudioTrackMeta, VideoProbeMeta, VideoTrackMeta};
+pub use scene_delta::{evaluate_scene_delta, SceneDeltaResult};
+pub use splice::{splice_video_keyframe, SpliceVideoMeta, SpliceVideoOpts};
+pub use subtitles::{
+    format_subtitles, parse_subtitles, remap_subtitles_for_segments, SubtitleCue, TimeSegment,
+};
+pub use trim_mux::{
+    mux_mp4_from_chunks, scan_box_ranges, trim_mp4_buffer, ByteRangeRequest, MuxChunkMeta,
+    MuxMp4Opts, ScanBoxOutcome, VideoTrimOpts,
+};
+pub use zealakit_media_common::{MediaDomain, MediaError, MediaWasmError};
+
+#[cfg(feature = "wasm-abi")]
+pub use zealakit_media_common::wasm_abi::{alloc_bytes, dealloc_bytes, result_header_ptr};
+
+#[cfg(feature = "wasm-abi")]
 use serde_json::json;
+#[cfg(feature = "wasm-abi")]
+use zealakit_media_common::wasm_abi::{with_input_bytes, write_err, write_ok};
 
-pub use media_common::wasm_abi::{alloc_bytes, dealloc_bytes, result_header_ptr};
+/// Probe an MP4/MOV/M4A (ISO-BMFF) or WebM/MKV (EBML) buffer.
+pub fn probe_video(data: &[u8]) -> Result<VideoProbeMeta, MediaError> {
+    probe_video_buffer(data)
+}
 
+/// Probe an MP4/MOV/M4A (ISO-BMFF) or WebM/MKV (EBML) buffer.
 pub fn probe_video_buffer(data: &[u8]) -> Result<isobmff::VideoProbeMeta, MediaWasmError> {
     if data.len() < 8 {
         return Err(MediaWasmError::empty_or_truncated(data.len()));
@@ -28,6 +53,8 @@ pub fn probe_video_buffer(data: &[u8]) -> Result<isobmff::VideoProbeMeta, MediaW
     Ok(isobmff::to_probe_meta(&parsed, data.len() as u64))
 }
 
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn vid_probe_buffer(
     ptr: u32,
@@ -41,6 +68,8 @@ pub extern "C" fn vid_probe_buffer(
     })
 }
 
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn vid_scan_box_ranges(
     chunk_ptr: u32,
@@ -60,6 +89,8 @@ pub extern "C" fn vid_scan_box_ranges(
     })
 }
 
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn vid_trim_keyframe(
     ptr: u32,
@@ -88,6 +119,8 @@ pub extern "C" fn vid_trim_keyframe(
     })
 }
 
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn vid_build_trimmed_mp4(
     moov_ptr: u32,
@@ -125,6 +158,8 @@ pub extern "C" fn vid_build_trimmed_mp4(
     })
 }
 
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn vid_demux_audio(ptr: u32, len: u32, track_index: u32) -> u32 {
     with_input_bytes(ptr, len, |data| {
@@ -135,6 +170,8 @@ pub extern "C" fn vid_demux_audio(ptr: u32, len: u32, track_index: u32) -> u32 {
     })
 }
 
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn vid_assign_audio(
     vid_ptr: u32,
@@ -172,6 +209,8 @@ pub extern "C" fn vid_assign_audio(
     })
 }
 
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn vid_mux_mp4_from_chunks(
     chunks_ptr: u32,
@@ -201,6 +240,8 @@ pub extern "C" fn vid_mux_mp4_from_chunks(
     })
 }
 
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn vid_scene_histogram_delta(
     rgba_ptr: u32,
@@ -228,6 +269,8 @@ pub extern "C" fn vid_scene_histogram_delta(
     })
 }
 
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn vid_splice_keyframe(
     ptr: u32,
@@ -255,6 +298,8 @@ pub extern "C" fn vid_splice_keyframe(
     })
 }
 
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn vid_parse_subtitles(
     ptr: u32,
@@ -283,6 +328,8 @@ pub extern "C" fn vid_parse_subtitles(
     })
 }
 
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn vid_format_subtitles(
     ptr: u32,
@@ -319,6 +366,8 @@ pub extern "C" fn vid_format_subtitles(
     })
 }
 
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn vid_remap_subtitles(ptr: u32, len: u32) -> u32 {
     #[derive(serde::Deserialize)]
@@ -342,6 +391,8 @@ pub extern "C" fn vid_remap_subtitles(ptr: u32, len: u32) -> u32 {
     })
 }
 
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn vid_export_animation(
     frames_ptr: u32,

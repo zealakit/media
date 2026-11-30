@@ -1,4 +1,4 @@
-use media_common::error::MediaWasmError;
+use zealakit_media_common::error::MediaWasmError;
 use serde::Serialize;
 
 use crate::drm_guard::check_isobmff_drm;

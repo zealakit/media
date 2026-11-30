@@ -1,5 +1,5 @@
-use media_video_wasm::anim::{export_animation_from_rgba, ExportAnimOpts};
-use media_video_wasm::subtitles::{
+use zealakit_media_video::anim::{export_animation_from_rgba, ExportAnimOpts};
+use zealakit_media_video::subtitles::{
     format_subtitles, parse_subtitles, remap_subtitles_for_segments, TimeSegment,
 };
 

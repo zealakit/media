@@ -408,59 +408,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "media-audio-wasm"
-version = "1.0.0-beta.1"
-dependencies = [
- "hound",
- "media-common",
- "serde",
- "serde_json",
- "symphonia",
-]
-
-[[package]]
-name = "media-common"
-version = "1.0.0-beta.1"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "media-image-avif-wasm"
-version = "1.0.0-beta.1"
-dependencies = [
- "media-common",
- "ravif",
- "rgb",
- "serde_json",
-]
-
-[[package]]
-name = "media-image-wasm"
-version = "1.0.0-beta.1"
-dependencies = [
- "fast_image_resize",
- "image-webp",
- "jpeg-encoder",
- "media-common",
- "png",
- "serde",
- "serde_json",
- "zune-jpeg",
-]
-
-[[package]]
-name = "media-video-wasm"
-version = "1.0.0-beta.1"
-dependencies = [
- "image-webp",
- "media-common",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1124,6 +1071,70 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "df79d97927682d2fd8adb29682d1140b343be4ac0f08fd68b7765d9c059d3945"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "zealakit-media"
+version = "1.0.0-beta.1"
+dependencies = [
+ "zealakit-media-audio",
+ "zealakit-media-common",
+ "zealakit-media-image",
+ "zealakit-media-image-avif",
+ "zealakit-media-video",
+]
+
+[[package]]
+name = "zealakit-media-audio"
+version = "1.0.0-beta.1"
+dependencies = [
+ "hound",
+ "serde",
+ "serde_json",
+ "symphonia",
+ "zealakit-media-common",
+]
+
+[[package]]
+name = "zealakit-media-common"
+version = "1.0.0-beta.1"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "zealakit-media-image"
+version = "1.0.0-beta.1"
+dependencies = [
+ "fast_image_resize",
+ "image-webp",
+ "jpeg-encoder",
+ "png",
+ "serde",
+ "serde_json",
+ "zealakit-media-common",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "zealakit-media-image-avif"
+version = "1.0.0-beta.1"
+dependencies = [
+ "ravif",
+ "rgb",
+ "serde_json",
+ "zealakit-media-common",
+]
+
+[[package]]
+name = "zealakit-media-video"
+version = "1.0.0-beta.1"
+dependencies = [
+ "image-webp",
+ "serde",
+ "serde_json",
+ "zealakit-media-common",
 ]
 
 [[package]]

@@ -1,0 +1,33 @@
+[package]
+name = "zealakit-media"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+description = "Unified pure-Rust image, video, and audio processing suite (native Rust facade for @zealakit/media)."
+readme = "README.md"
+keywords = ["media", "image", "video", "audio", "mp4"]
+categories = [
+  "multimedia",
+  "multimedia::images",
+  "multimedia::video",
+  "multimedia::audio",
+]
+
+[features]
+default = ["image", "video", "audio"]
+full = ["image", "avif", "video", "audio"]
+image = ["dep:zealakit-media-image"]
+avif = ["dep:zealakit-media-image-avif"]
+video = ["dep:zealakit-media-video"]
+audio = ["dep:zealakit-media-audio"]
+
+[dependencies]
+zealakit-media-common = { version = "1.0.0-beta.1", path = "../media-common" }
+zealakit-media-image = { version = "1.0.0-beta.1", path = "../media-image-wasm", optional = true }
+zealakit-media-image-avif = { version = "1.0.0-beta.1", path = "../media-image-avif-wasm", optional = true }
+zealakit-media-video = { version = "1.0.0-beta.1", path = "../media-video-wasm", optional = true }
+zealakit-media-audio = { version = "1.0.0-beta.1", path = "../media-audio-wasm", optional = true }

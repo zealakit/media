@@ -1,6 +1,6 @@
 use image_webp::{ColorType as WebpColorType, WebPDecoder, WebPEncoder};
 use jpeg_encoder::{ColorType as JpegColorType, Encoder as JpegEncoder};
-use media_common::error::MediaWasmError;
+use zealakit_media_common::error::MediaWasmError;
 use std::io::Cursor;
 use zune_jpeg::zune_core::colorspace::ColorSpace;
 use zune_jpeg::zune_core::options::DecoderOptions;

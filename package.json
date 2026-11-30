@@ -49,8 +49,9 @@
     "dev:nextjs": "pnpm --filter @zealakit/media-nextjs-example run dev",
     "dev:node-ai": "pnpm --filter @zealakit/media-node-ai-example run start",
     "pack:packages": "node scripts/pack-packages.mjs",
+    "cargo:check": "node scripts/check-cargo-publish.mjs",
     "readme:check": "node scripts/check-readmes.mjs",
-    "release:check": "pnpm check:local-engine && pnpm check && pnpm pack:packages",
+    "release:check": "pnpm check:local-engine && pnpm check && pnpm pack:packages && pnpm cargo:check",
     "bench": "node scripts/bench.mjs",
     "monitor": "node --strip-types monitor/server.ts"
   },

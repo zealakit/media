@@ -1,4 +1,6 @@
-#![deny(clippy::unwrap_used, clippy::expect_used, unsafe_code)]
+#![deny(clippy::unwrap_used, clippy::expect_used)]
+#![cfg_attr(not(feature = "wasm-abi"), forbid(unsafe_code))]
+#![cfg_attr(feature = "wasm-abi", deny(unsafe_code))]
 
 pub mod adjust;
 pub mod codec;
@@ -7,21 +9,25 @@ pub mod probe;
 pub mod redact;
 pub mod transform;
 
-use crate::adjust::{apply_adjustments, ImageAdjustments};
-use crate::codec::{decode_image_rgba, encode_image_rgba};
-use crate::grid::{composite_image_grid, CompositeGridOpts};
-use crate::probe::{probe_header, LimitsOpts};
-use crate::redact::{apply_redactions, ImageRedactionRegion};
-use crate::transform::{
+pub use adjust::{apply_adjustments, ImageAdjustments};
+pub use codec::{decode_image_rgba, encode_image_rgba, DecodedRgba};
+pub use grid::{composite_image_grid, CompositeGridOpts, GridTilePlacement};
+pub use probe::{probe_header, LimitsOpts, ProbeMeta};
+pub use redact::{apply_redactions, ImageRedactionRegion};
+pub use transform::{
     apply_crop, apply_flip, apply_orientation, apply_resize, apply_rotate, apply_watermark,
     CropOpts, ResizeOpts, WatermarkOpts,
 };
-use media_common::error::MediaWasmError;
-use media_common::wasm_abi::{with_input_bytes, write_err, write_ok};
+pub use zealakit_media_common::{MediaDomain, MediaError, MediaWasmError};
+
+#[cfg(feature = "wasm-abi")]
+pub use zealakit_media_common::wasm_abi::{alloc_bytes, dealloc_bytes, result_header_ptr};
+
+#[cfg(feature = "wasm-abi")]
+use zealakit_media_common::wasm_abi::{with_input_bytes, write_err, write_ok};
+
 use serde::Deserialize;
 use serde_json::json;
-
-pub use media_common::wasm_abi::{alloc_bytes, dealloc_bytes, result_header_ptr};
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -52,29 +58,38 @@ pub struct DecodeRgbaOpts {
     pub limits: Option<LimitsOpts>,
 }
 
-pub fn run_probe(bytes: &[u8], opts_bytes: &[u8]) -> Result<Vec<u8>, MediaWasmError> {
-    let limits: LimitsOpts = if opts_bytes.is_empty() {
-        LimitsOpts::default()
-    } else {
-        serde_json::from_slice(opts_bytes)
-            .map_err(|_| MediaWasmError::corrupt_image("invalid limits json"))?
-    };
-    let meta = probe_header(bytes, &limits)?;
-    serde_json::to_vec(&meta)
-        .map_err(|_| MediaWasmError::corrupt_image("probe serialize"))
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RedactOpts {
+    pub regions: Vec<ImageRedactionRegion>,
+    pub format: Option<String>,
+    pub quality: Option<u8>,
+    pub auto_orient: Option<bool>,
 }
 
-pub fn run_transform(
+/// Output produced by [`transform_image`] and [`redact_image`].
+#[derive(Debug, Clone)]
+pub struct TransformedImage {
+    pub data: Vec<u8>,
+    pub format: String,
+    pub mime_type: String,
+    pub width: u32,
+    pub height: u32,
+    pub metadata_stripped: bool,
+    pub needs_avif_encode: bool,
+}
+
+/// Probe image header metadata without decoding full pixel buffers.
+pub fn probe_image(bytes: &[u8], limits: &LimitsOpts) -> Result<ProbeMeta, MediaError> {
+    probe_header(bytes, limits)
+}
+
+/// Transform an image (auto-orient, crop, resize, rotate, flip, watermark, adjustments, redactions, encode).
+pub fn transform_image(
     bytes: &[u8],
-    overlay_bytes: &[u8],
-    opts_bytes: &[u8],
-) -> Result<(Vec<u8>, Vec<u8>), MediaWasmError> {
-    let opts: TransformOpts = if opts_bytes.is_empty() {
-        TransformOpts::default()
-    } else {
-        serde_json::from_slice(opts_bytes)
-            .map_err(|_| MediaWasmError::corrupt_image("invalid transform opts"))?
-    };
+    overlay_bytes: Option<&[u8]>,
+    opts: &TransformOpts,
+) -> Result<TransformedImage, MediaError> {
     let probe = probe_header(bytes, opts.limits.as_ref().unwrap_or(&LimitsOpts::default()))?;
     let decoded = decode_image_rgba(bytes, probe.format)?;
     let (mut w, mut h, mut rgba) = if opts.auto_orient.unwrap_or(true) {
@@ -98,9 +113,9 @@ pub fn run_transform(
         opts.flip_horizontal.unwrap_or(false),
         opts.flip_vertical.unwrap_or(false),
     );
-    if !overlay_bytes.is_empty() {
-        let ov_probe = probe_header(overlay_bytes, &LimitsOpts::default())?;
-        let ov = decode_image_rgba(overlay_bytes, ov_probe.format)?;
+    if let Some(overlay) = overlay_bytes.filter(|b| !b.is_empty()) {
+        let ov_probe = probe_header(overlay, &LimitsOpts::default())?;
+        let ov = decode_image_rgba(overlay, ov_probe.format)?;
         let default_wm = WatermarkOpts {
             anchor: Some("bottom-right".to_string()),
             x: None,
@@ -124,39 +139,33 @@ pub fn run_transform(
 
     let out_fmt = opts.format.as_deref().unwrap_or(probe.format);
     if out_fmt == "avif" {
-        let meta = serde_json::to_vec(&json!({
-            "format": "avif",
-            "needsAvifEncode": true,
-            "width": w,
-            "height": h,
-            "byteLength": rgba.len(),
-        }))
-        .unwrap_or_default();
-        return Ok((rgba, meta));
+        return Ok(TransformedImage {
+            data: rgba,
+            format: "avif".to_string(),
+            mime_type: "image/avif".to_string(),
+            width: w,
+            height: h,
+            metadata_stripped: opts.strip_all.unwrap_or(true),
+            needs_avif_encode: true,
+        });
     }
 
     let quality = opts.quality.unwrap_or(82);
     let bg = opts.background.unwrap_or([255, 255, 255, 255]);
     let (out_bytes, mime) = encode_image_rgba(&rgba, w, h, out_fmt, quality, bg)?;
-    let meta = serde_json::to_vec(&json!({
-        "format": out_fmt,
-        "mimeType": mime,
-        "width": w,
-        "height": h,
-        "byteLength": out_bytes.len(),
-        "metadataStripped": opts.strip_all.unwrap_or(true),
-    }))
-    .unwrap_or_default();
-    Ok((out_bytes, meta))
+    Ok(TransformedImage {
+        data: out_bytes,
+        format: out_fmt.to_string(),
+        mime_type: mime.to_string(),
+        width: w,
+        height: h,
+        metadata_stripped: opts.strip_all.unwrap_or(true),
+        needs_avif_encode: false,
+    })
 }
 
-pub fn run_decode_rgba(bytes: &[u8], opts_bytes: &[u8]) -> Result<(Vec<u8>, Vec<u8>), MediaWasmError> {
-    let opts: DecodeRgbaOpts = if opts_bytes.is_empty() {
-        DecodeRgbaOpts::default()
-    } else {
-        serde_json::from_slice(opts_bytes)
-            .map_err(|_| MediaWasmError::corrupt_image("invalid decode opts"))?
-    };
+/// Decode an image to tightly-packed RGBA8 pixels with optional EXIF auto-orient and downscaling.
+pub fn decode_rgba(bytes: &[u8], opts: &DecodeRgbaOpts) -> Result<DecodedRgba, MediaError> {
     let probe = probe_header(bytes, opts.limits.as_ref().unwrap_or(&LimitsOpts::default()))?;
     let decoded = decode_image_rgba(bytes, probe.format)?;
     let (mut w, mut h, mut rgba) = if opts.auto_orient.unwrap_or(true) {
@@ -176,10 +185,97 @@ pub fn run_decode_rgba(bytes: &[u8], opts_bytes: &[u8]) -> Result<(Vec<u8>, Vec<
             (w, h, rgba) = apply_resize(rgba, w, h, &resize)?;
         }
     }
-    let meta = serde_json::to_vec(&json!({ "width": w, "height": h })).unwrap_or_default();
-    Ok((rgba, meta))
+    Ok(DecodedRgba {
+        width: w,
+        height: h,
+        rgba,
+    })
 }
 
+/// Permanently redact regions of an image and re-encode with metadata stripped.
+pub fn redact_image(bytes: &[u8], opts: &RedactOpts) -> Result<TransformedImage, MediaError> {
+    let probe = probe_header(bytes, &LimitsOpts::default())?;
+    let decoded = decode_image_rgba(bytes, probe.format)?;
+    let (w, h, mut rgba) = if opts.auto_orient.unwrap_or(true) {
+        apply_orientation(&decoded.rgba, decoded.width, decoded.height, probe.orientation)
+    } else {
+        (decoded.width, decoded.height, decoded.rgba)
+    };
+    apply_redactions(&mut rgba, w, h, &opts.regions)?;
+    let out_fmt = opts.format.as_deref().unwrap_or(probe.format);
+    let quality = opts.quality.unwrap_or(85);
+    let (out_bytes, mime) = encode_image_rgba(&rgba, w, h, out_fmt, quality, [255, 255, 255, 255])?;
+    Ok(TransformedImage {
+        data: out_bytes,
+        format: out_fmt.to_string(),
+        mime_type: mime.to_string(),
+        width: w,
+        height: h,
+        metadata_stripped: true,
+        needs_avif_encode: false,
+    })
+}
+
+pub fn run_probe(bytes: &[u8], opts_bytes: &[u8]) -> Result<Vec<u8>, MediaWasmError> {
+    let limits: LimitsOpts = if opts_bytes.is_empty() {
+        LimitsOpts::default()
+    } else {
+        serde_json::from_slice(opts_bytes)
+            .map_err(|_| MediaWasmError::corrupt_image("invalid limits json"))?
+    };
+    let meta = probe_image(bytes, &limits)?;
+    serde_json::to_vec(&meta).map_err(|_| MediaWasmError::corrupt_image("probe serialize"))
+}
+
+pub fn run_transform(
+    bytes: &[u8],
+    overlay_bytes: &[u8],
+    opts_bytes: &[u8],
+) -> Result<(Vec<u8>, Vec<u8>), MediaWasmError> {
+    let opts: TransformOpts = if opts_bytes.is_empty() {
+        TransformOpts::default()
+    } else {
+        serde_json::from_slice(opts_bytes)
+            .map_err(|_| MediaWasmError::corrupt_image("invalid transform opts"))?
+    };
+    let overlay = (!overlay_bytes.is_empty()).then_some(overlay_bytes);
+    let res = transform_image(bytes, overlay, &opts)?;
+    let meta = if res.needs_avif_encode {
+        serde_json::to_vec(&json!({
+            "format": "avif",
+            "needsAvifEncode": true,
+            "width": res.width,
+            "height": res.height,
+            "byteLength": res.data.len(),
+        }))
+    } else {
+        serde_json::to_vec(&json!({
+            "format": res.format,
+            "mimeType": res.mime_type,
+            "width": res.width,
+            "height": res.height,
+            "byteLength": res.data.len(),
+            "metadataStripped": res.metadata_stripped,
+        }))
+    }
+    .unwrap_or_default();
+    Ok((res.data, meta))
+}
+
+pub fn run_decode_rgba(bytes: &[u8], opts_bytes: &[u8]) -> Result<(Vec<u8>, Vec<u8>), MediaWasmError> {
+    let opts: DecodeRgbaOpts = if opts_bytes.is_empty() {
+        DecodeRgbaOpts::default()
+    } else {
+        serde_json::from_slice(opts_bytes)
+            .map_err(|_| MediaWasmError::corrupt_image("invalid decode opts"))?
+    };
+    let decoded = decode_rgba(bytes, &opts)?;
+    let meta = serde_json::to_vec(&json!({ "width": decoded.width, "height": decoded.height }))
+        .unwrap_or_default();
+    Ok((decoded.rgba, meta))
+}
+
+#[cfg(feature = "wasm-abi")]
 #[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn img_probe(ptr: u32, len: u32, opts_ptr: u32, opts_len: u32) -> u32 {
@@ -191,6 +287,7 @@ pub extern "C" fn img_probe(ptr: u32, len: u32, opts_ptr: u32, opts_len: u32) ->
     })
 }
 
+#[cfg(feature = "wasm-abi")]
 #[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn img_transform(
@@ -211,6 +308,7 @@ pub extern "C" fn img_transform(
     })
 }
 
+#[cfg(feature = "wasm-abi")]
 #[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn img_decode_rgba(ptr: u32, len: u32, opts_ptr: u32, opts_len: u32) -> u32 {
@@ -223,40 +321,23 @@ pub extern "C" fn img_decode_rgba(ptr: u32, len: u32, opts_ptr: u32, opts_len: u
 }
 
 pub fn run_redact(bytes: &[u8], opts_bytes: &[u8]) -> Result<(Vec<u8>, Vec<u8>), MediaWasmError> {
-    #[derive(Debug, Default, Deserialize)]
-    #[serde(rename_all = "camelCase")]
-    struct RedactOpts {
-        regions: Vec<ImageRedactionRegion>,
-        format: Option<String>,
-        quality: Option<u8>,
-        auto_orient: Option<bool>,
-    }
     let opts: RedactOpts = serde_json::from_slice(opts_bytes)
         .map_err(|_| MediaWasmError::corrupt_image("invalid redact opts"))?;
-    let probe = probe_header(bytes, &LimitsOpts::default())?;
-    let decoded = decode_image_rgba(bytes, probe.format)?;
-    let (w, h, mut rgba) = if opts.auto_orient.unwrap_or(true) {
-        apply_orientation(&decoded.rgba, decoded.width, decoded.height, probe.orientation)
-    } else {
-        (decoded.width, decoded.height, decoded.rgba)
-    };
-    apply_redactions(&mut rgba, w, h, &opts.regions)?;
-    let out_fmt = opts.format.as_deref().unwrap_or(probe.format);
-    let quality = opts.quality.unwrap_or(85);
-    let (out_bytes, mime) = encode_image_rgba(&rgba, w, h, out_fmt, quality, [255, 255, 255, 255])?;
+    let res = redact_image(bytes, &opts)?;
     let meta = serde_json::to_vec(&json!({
-        "format": out_fmt,
-        "mimeType": mime,
-        "width": w,
-        "height": h,
-        "byteLength": out_bytes.len(),
+        "format": res.format,
+        "mimeType": res.mime_type,
+        "width": res.width,
+        "height": res.height,
+        "byteLength": res.data.len(),
         "metadataStripped": true,
         "redactedCount": opts.regions.len(),
     }))
     .unwrap_or_default();
-    Ok((out_bytes, meta))
+    Ok((res.data, meta))
 }
 
+#[cfg(feature = "wasm-abi")]
 #[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn img_redact(ptr: u32, len: u32, opts_ptr: u32, opts_len: u32) -> u32 {
@@ -297,6 +378,7 @@ pub fn run_composite_grid(packed: &[u8], opts_bytes: &[u8]) -> Result<(Vec<u8>, 
     composite_image_grid(&slices, &opts)
 }
 
+#[cfg(feature = "wasm-abi")]
 #[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn img_composite_grid(ptr: u32, len: u32, opts_ptr: u32, opts_len: u32) -> u32 {

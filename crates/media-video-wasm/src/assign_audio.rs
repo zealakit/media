@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use media_common::error::MediaWasmError;
+use zealakit_media_common::error::MediaWasmError;
 use serde::{Deserialize, Serialize};
 
 use crate::isobmff::{
@@ -274,7 +274,7 @@ fn parse_audio_source(data: &[u8], track_index: usize) -> Result<ParsedTrack, Me
     {
         return Err(MediaWasmError::new(
             "MD3003_CODEC_UNSUPPORTED",
-            media_common::error::MediaDomain::Video,
+            zealakit_media_common::error::MediaDomain::Video,
             true,
             "WAV/OGG audio requires WebCodecs AudioEncoder or VideoCodecAdapter conversion.",
             serde_json::json!({}),

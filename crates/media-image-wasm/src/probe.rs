@@ -1,7 +1,7 @@
-use media_common::error::MediaWasmError;
-use media_common::exif_guard::{parse_exif_summary, ExifSummary};
-use media_common::limits::{IMAGE_MAX_BYTES, IMAGE_MAX_DIM, IMAGE_MAX_PIXELS};
-use media_common::sniff::{sniff_format, MediaContainer};
+use zealakit_media_common::error::MediaWasmError;
+use zealakit_media_common::exif_guard::{parse_exif_summary, ExifSummary};
+use zealakit_media_common::limits::{IMAGE_MAX_BYTES, IMAGE_MAX_DIM, IMAGE_MAX_PIXELS};
+use zealakit_media_common::sniff::{sniff_format, MediaContainer};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Default, Deserialize)]

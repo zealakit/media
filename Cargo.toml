@@ -6,13 +6,17 @@ members = [
   "crates/media-image-avif-wasm",
   "crates/media-video-wasm",
   "crates/media-audio-wasm",
+  "crates/zealakit-media",
 ]
 
 [workspace.package]
 version = "1.0.0-beta.1"
 edition = "2021"
 license = "MIT"
-rust-version = "1.82"
+authors = ["nqhed - Huy Ed. Nguyen"]
+repository = "https://github.com/zealakit/media"
+homepage = "https://github.com/zealakit/media"
+rust-version = "1.88"
 
 [workspace.dependencies]
 serde = { version = "1.0", default-features = false, features = [

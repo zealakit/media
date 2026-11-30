@@ -6,12 +6,28 @@ import { fileURLToPath } from "node:url";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
-const CRATE_TO_PKG = {
-  "media-image-wasm": "packages/image/wasm",
-  "media-image-avif-wasm": "packages/image/wasm",
-  "media-video-wasm": "packages/video/wasm",
-  "media-audio-wasm": "packages/audio/wasm",
-};
+const WASM_TARGETS = [
+  {
+    crate: "zealakit-media-image",
+    dir: "crates/media-image-wasm",
+    dest: "packages/image/wasm/media_image_wasm.wasm",
+  },
+  {
+    crate: "zealakit-media-image-avif",
+    dir: "crates/media-image-avif-wasm",
+    dest: "packages/image/wasm/media_image_avif_wasm.wasm",
+  },
+  {
+    crate: "zealakit-media-video",
+    dir: "crates/media-video-wasm",
+    dest: "packages/video/wasm/media_video_wasm.wasm",
+  },
+  {
+    crate: "zealakit-media-audio",
+    dir: "crates/media-audio-wasm",
+    dest: "packages/audio/wasm/media_audio_wasm.wasm",
+  },
+];
 
 function hasCommand(cmd) {
   const res = spawnSync(cmd, ["--version"], { stdio: "ignore" });
@@ -37,20 +53,29 @@ if (
 }
 
 let builtCount = 0;
-for (const [crate, destRel] of Object.entries(CRATE_TO_PKG)) {
-  const crateDir = path.join(root, "crates", crate);
+for (const target of WASM_TARGETS) {
+  const crateDir = path.join(root, target.dir);
   if (!existsSync(path.join(crateDir, "Cargo.toml"))) {
     continue;
   }
   const build = spawnSync(
     "cargo",
-    ["build", "--release", "--target", "wasm32-unknown-unknown", "-p", crate],
+    [
+      "build",
+      "--release",
+      "--target",
+      "wasm32-unknown-unknown",
+      "-p",
+      target.crate,
+      "--features",
+      "wasm-abi",
+    ],
     { cwd: root, stdio: "inherit" },
   );
   if (build.status !== 0) {
     process.exit(build.status ?? 1);
   }
-  const wasmFile = `${crate.replaceAll("-", "_")}.wasm`;
+  const wasmFile = `${target.crate.replaceAll("-", "_")}.wasm`;
   const srcWasm = path.join(
     root,
     "target",
@@ -58,9 +83,8 @@ for (const [crate, destRel] of Object.entries(CRATE_TO_PKG)) {
     "release",
     wasmFile,
   );
-  const destDir = path.join(root, destRel);
-  mkdirSync(destDir, { recursive: true });
-  const destWasm = path.join(destDir, wasmFile);
+  const destWasm = path.join(root, target.dest);
+  mkdirSync(path.dirname(destWasm), { recursive: true });
 
   if (hasWasmOpt) {
     const opt = spawnSync(
@@ -73,7 +97,7 @@ for (const [crate, destRel] of Object.entries(CRATE_TO_PKG)) {
     }
   } else {
     console.warn(
-      `build-wasm: wasm-opt not found on PATH; copying ${wasmFile} without wasm-opt`,
+      `build-wasm: wasm-opt not found on PATH; copying ${path.basename(destWasm)} without wasm-opt`,
     );
     copyFileSync(srcWasm, destWasm);
   }

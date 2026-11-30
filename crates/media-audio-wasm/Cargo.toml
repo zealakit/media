@@ -1,14 +1,26 @@
 [package]
-name = "media-audio-wasm"
+name = "zealakit-media-audio"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+description = "Pure-Rust audio probing, WAV/OGG/MP3 decoding, resampling, EBU R128 loudness normalization, silence trim, speaker hints, and STT chunk splitting."
+readme = "README.md"
+keywords = ["audio", "dsp", "loudness", "stt", "wasm"]
+categories = ["multimedia::audio", "multimedia::encoding"]
 
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+default = []
+wasm-abi = ["zealakit-media-common/wasm-abi"]
+
 [dependencies]
-media-common = { path = "../media-common" }
+zealakit-media-common = { version = "1.0.0-beta.1", path = "../media-common" }
 serde.workspace = true
 serde_json.workspace = true
 hound = "3.5"

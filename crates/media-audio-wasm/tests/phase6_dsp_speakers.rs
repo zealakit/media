@@ -1,8 +1,8 @@
 use std::f32::consts::PI;
 
-use media_audio_wasm::dsp::{measure_loudness, normalize_audio, NormalizeAudioOpts};
-use media_audio_wasm::resample::encode_wav_bytes;
-use media_audio_wasm::speaker_hints::{detect_speaker_hints, DetectSpeakerHintsOpts};
+use zealakit_media_audio::dsp::{measure_loudness, normalize_audio, NormalizeAudioOpts};
+use zealakit_media_audio::resample::encode_wav_bytes;
+use zealakit_media_audio::speaker_hints::{detect_speaker_hints, DetectSpeakerHintsOpts};
 
 fn make_sine_wav(freq_hz: f32, amp: f32, dur_sec: f32, sr: u32) -> Vec<u8> {
     let n = (dur_sec * sr as f32) as usize;

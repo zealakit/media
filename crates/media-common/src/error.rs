@@ -20,6 +20,17 @@ pub struct MediaWasmError {
     pub details: serde_json::Value,
 }
 
+/// Alias for [`MediaWasmError`] when using the native Rust API.
+pub type MediaError = MediaWasmError;
+
+impl core::fmt::Display for MediaWasmError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "[{}] {}", self.code, self.message)
+    }
+}
+
+impl std::error::Error for MediaWasmError {}
+
 impl MediaWasmError {
     pub fn new(
         code: &'static str,

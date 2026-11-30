@@ -1,4 +1,4 @@
-use media_common::error::MediaWasmError;
+use zealakit_media_common::error::MediaWasmError;
 
 pub fn check_isobmff_drm(fourcc: &[u8; 4]) -> Result<(), MediaWasmError> {
     if matches!(fourcc, b"encv" | b"enca" | b"sinf" | b"pssh" | b"schm") {

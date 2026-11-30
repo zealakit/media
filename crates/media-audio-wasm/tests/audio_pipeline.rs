@@ -1,9 +1,9 @@
-use media_audio_wasm::peaks::compute_waveform_peaks;
-use media_audio_wasm::probe::probe_audio_bytes;
-use media_audio_wasm::resample::{encode_wav_bytes, to_mono, DecodedPcm};
-use media_audio_wasm::silence::{detect_silence, trim_silence_pcm, SilenceDetectOpts, TrimSilenceOpts};
-use media_audio_wasm::stt_split::{split_for_stt, SplitForSttOpts};
-use media_audio_wasm::{convert_audio_bytes, ConvertAudioOpts};
+use zealakit_media_audio::peaks::compute_waveform_peaks;
+use zealakit_media_audio::probe::probe_audio_bytes;
+use zealakit_media_audio::resample::{encode_wav_bytes, to_mono, DecodedPcm};
+use zealakit_media_audio::silence::{detect_silence, trim_silence_pcm, SilenceDetectOpts, TrimSilenceOpts};
+use zealakit_media_audio::stt_split::{split_for_stt, SplitForSttOpts};
+use zealakit_media_audio::{convert_audio_bytes, ConvertAudioOpts};
 
 fn make_sine_with_silence(sr: u32) -> Vec<f32> {
     // 1.0s tone + 1.2s silence + 1.0s tone = 3.2s

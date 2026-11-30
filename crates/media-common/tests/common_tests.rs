@@ -1,4 +1,4 @@
-use media_common::{parse_exif_summary, sniff_format, MediaContainer};
+use zealakit_media_common::{parse_exif_summary, sniff_format, MediaContainer};
 
 #[test]
 fn empty_or_short_input_rejects_md1001() {

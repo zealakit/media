@@ -1,8 +1,20 @@
 [package]
-name = "media-common"
+name = "zealakit-media-common"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+description = "Shared media container sniffing, EXIF guards, limits, structured errors, and optional Wasm linear-memory ABI for zealakit-media."
+readme = "README.md"
+keywords = ["media", "exif", "mime", "wasm", "zealakit"]
+categories = ["multimedia", "parser-implementations"]
+
+[features]
+default = []
+wasm-abi = []
 
 [dependencies]
 serde.workspace = true
