@@ -128,7 +128,7 @@ let adjSaturation = 0;
 let adjSharpen = 0;
 let adjGrayscale = false;
 let imgFormat: "webp" | "jpeg" | "png" = "webp";
-let imgQuality = 86;
+const imgQuality = 86;
 
 function makeSlider(
   label: string,
