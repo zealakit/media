@@ -192,6 +192,16 @@ impl MediaWasmError {
         )
     }
 
+    pub fn audio_assign_invalid(detail: &str) -> Self {
+        Self::new(
+            "MD3009_AUDIO_ASSIGN_INVALID",
+            MediaDomain::Video,
+            true,
+            format!("Invalid audio assignment: {detail}"),
+            json!({ "detail": detail }),
+        )
+    }
+
     pub fn invalid_audio(detail: &str) -> Self {
         Self::new(
             "MD4001_INVALID_AUDIO",

@@ -1,4 +1,5 @@
 import {
+  assignAudioToVideo,
   demuxAudioTrack,
   exportVideoAnimation,
   extractVideoFrames,
@@ -8,6 +9,8 @@ import {
 } from "../api.js";
 import {
   MediaError,
+  type AssignAudioFit,
+  type AssignAudioMode,
   type FrameExtractStrategy,
   type MediaDomain,
   type MediaErrorCode,
@@ -250,6 +253,51 @@ export function createMediaToolExecutor(
               width: res.width,
               height: res.height,
               frameCount: res.frameCount,
+              byteLength: res.byteLength,
+            },
+          };
+        }
+        case "media_video_assign_audio": {
+          const videoBytes = await host.getBytes(
+            String(args["videoFileRef"] ?? ""),
+          );
+          const audioBytes = await host.getBytes(
+            String(args["audioFileRef"] ?? ""),
+          );
+          const res = await assignAudioToVideo(videoBytes, audioBytes, {
+            limits,
+            mode: args["mode"] as AssignAudioMode | undefined,
+            fit: args["fit"] as AssignAudioFit | undefined,
+            audioStartMs:
+              typeof args["audioStartMs"] === "number"
+                ? args["audioStartMs"]
+                : undefined,
+            audioOffsetMs:
+              typeof args["audioOffsetMs"] === "number"
+                ? args["audioOffsetMs"]
+                : undefined,
+            audioTrackIndex:
+              typeof args["audioTrackIndex"] === "number"
+                ? args["audioTrackIndex"]
+                : undefined,
+            language:
+              typeof args["language"] === "string"
+                ? args["language"]
+                : undefined,
+          });
+          const outputRef = await host.putBytes(res.data, "video/mp4");
+          return {
+            ok: true,
+            data: {
+              outputRef,
+              container: res.container,
+              durationMs: res.durationMs,
+              videoDurationMs: res.videoDurationMs,
+              audioDurationMs: res.audioDurationMs,
+              audioCodec: res.audioCodec,
+              sampleRate: res.sampleRate,
+              channels: res.channels,
+              audioTrackCount: res.audioTrackCount,
               byteLength: res.byteLength,
             },
           };

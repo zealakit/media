@@ -41,6 +41,7 @@ import {
   useImageState,
 } from "@zealakit/media-image-react";
 import {
+  assignAudioToVideo,
   demuxAudioTrack,
   exportVideoAnimation,
   formatSubtitles,
@@ -49,6 +50,8 @@ import {
   remapSubtitles,
   spliceVideo,
   trimVideo,
+  type AssignAudioFit,
+  type AssignAudioMode,
   type VideoProbeResult,
 } from "@zealakit/media-video";
 import {
@@ -493,9 +496,35 @@ export function App() {
     );
   }, [animFormat, vidTrimStart, vidTrimEnd]);
 
+  const [assignMode, setAssignMode] = useState<AssignAudioMode>("replace");
+  const [assignFit, setAssignFit] = useState<AssignAudioFit>("trim-audio");
+  const [assignAudBytes, setAssignAudBytes] = useState<Uint8Array | null>(null);
+
   // --- AUDIO STUDIO STATE ---
   const waveformCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [audBytes, setAudBytes] = useState<Uint8Array | null>(null);
+
+  const runAssignAudio = useCallback(async () => {
+    const audioSrc = assignAudBytes ?? audBytes;
+    if (!vidBytes || !audioSrc) return;
+    setVidStatus("Assigning audio to video…");
+    try {
+      const res = await assignAudioToVideo(vidBytes, audioSrc, {
+        mode: assignMode,
+        fit: assignFit,
+      });
+      setVidOutBytes(res.data);
+      setVidOutUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return bytesToUrl(res.data, "video/mp4");
+      });
+      setVidStatus(
+        `Assigned audio (${assignMode}, ${assignFit}): ${res.audioTrackCount} track(s) · ${formatMs(res.durationMs)} (${formatBytes(res.byteLength)})`,
+      );
+    } catch (e) {
+      setVidStatus(`Assign audio failed: ${String(e)}`);
+    }
+  }, [vidBytes, assignAudBytes, audBytes, assignMode, assignFit]);
   const [audUrl, setAudUrl] = useState<string>("/__samples/sample-audio.mp4");
   const [audProbe, setAudProbe] = useState<AudioProbeResult | null>(null);
   const [audPeaks, setAudPeaks] = useState<WaveformPeaksResult | null>(null);
@@ -1149,6 +1178,53 @@ export function App() {
                 </select>
                 <button type="button" onClick={() => void runExportAnimation()}>
                   Export 6-Frame {animFormat.toUpperCase()}
+                </button>
+              </div>
+            </div>
+
+            <div className="control-group">
+              <h3>Assign / Replace Audio</h3>
+              <div className="toolbar-row">
+                <select
+                  value={assignMode}
+                  onChange={(e) =>
+                    setAssignMode(e.target.value as AssignAudioMode)
+                  }
+                >
+                  <option value="replace">Replace Audio</option>
+                  <option value="add">Add Audio Track</option>
+                </select>
+                <select
+                  value={assignFit}
+                  onChange={(e) =>
+                    setAssignFit(e.target.value as AssignAudioFit)
+                  }
+                >
+                  <option value="trim-audio">Trim Audio</option>
+                  <option value="loop-audio">Loop Audio</option>
+                  <option value="shortest">Shortest</option>
+                  <option value="keep-all">Keep All</option>
+                </select>
+              </div>
+              <div className="toolbar-row">
+                <label className="file-btn">
+                  Audio File (or sample_audio.mp4)
+                  <input
+                    type="file"
+                    accept="audio/*,video/mp4"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (f) {
+                        setAssignAudBytes(
+                          new Uint8Array(await f.arrayBuffer()),
+                        );
+                        setVidStatus(`Loaded audio source: ${f.name}`);
+                      }
+                    }}
+                  />
+                </label>
+                <button type="button" onClick={() => void runAssignAudio()}>
+                  Assign Audio to Video
                 </button>
               </div>
             </div>

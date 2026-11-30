@@ -27,7 +27,14 @@ import {
   ImageRoot,
   useImageState,
 } from "@zealakit/media-image-react";
-import { initVideoWasm, probeVideo, trimVideo } from "@zealakit/media-video";
+import {
+  assignAudioToVideo,
+  initVideoWasm,
+  probeVideo,
+  trimVideo,
+  type AssignAudioFit,
+  type AssignAudioMode,
+} from "@zealakit/media-video";
 import {
   VideoRoot,
   VideoTrimHandle,
@@ -71,6 +78,9 @@ export function MediaStudioClient() {
   const [vidBytes, setVidBytes] = useState<Uint8Array>(new Uint8Array(0));
   const [vidOutUrl, setVidOutUrl] = useState("");
   const [vidStatus, setVidStatus] = useState("Loading sample_video.mp4…");
+  const [assignMode, setAssignMode] = useState<AssignAudioMode>("replace");
+  const [assignFit, setAssignFit] = useState<AssignAudioFit>("trim-audio");
+  const [assignAudBytes, setAssignAudBytes] = useState<Uint8Array | null>(null);
 
   const [audBytes, setAudBytes] = useState<Uint8Array>(new Uint8Array(0));
   const [audOutUrl, setAudOutUrl] = useState("");
@@ -407,6 +417,71 @@ export function MediaStudioClient() {
             >
               Trim 0-8s MP4
             </button>
+
+            <h3 style={{ marginTop: "16px" }}>Assign / Replace Audio</h3>
+            <div className="toolbar-row">
+              <select
+                value={assignMode}
+                onChange={(e) =>
+                  setAssignMode(e.target.value as AssignAudioMode)
+                }
+              >
+                <option value="replace">Replace Audio</option>
+                <option value="add">Add Audio Track</option>
+              </select>
+              <select
+                value={assignFit}
+                onChange={(e) => setAssignFit(e.target.value as AssignAudioFit)}
+              >
+                <option value="trim-audio">Trim Audio</option>
+                <option value="loop-audio">Loop Audio</option>
+                <option value="shortest">Shortest</option>
+                <option value="keep-all">Keep All</option>
+              </select>
+            </div>
+            <div className="toolbar-row" style={{ marginTop: "8px" }}>
+              <input
+                type="file"
+                accept="audio/*,video/mp4"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  if (f) {
+                    setAssignAudBytes(new Uint8Array(await f.arrayBuffer()));
+                    setVidStatus(`Loaded audio source: ${f.name}`);
+                  }
+                }}
+              />
+              <button
+                type="button"
+                onClick={async () => {
+                  const audioSrc = assignAudBytes ?? audBytes;
+                  if (vidBytes.byteLength === 0 || audioSrc.byteLength === 0) {
+                    return;
+                  }
+                  setVidStatus("Assigning audio to video…");
+                  try {
+                    const res = await assignAudioToVideo(vidBytes, audioSrc, {
+                      mode: assignMode,
+                      fit: assignFit,
+                    });
+                    setVidOutUrl(
+                      URL.createObjectURL(
+                        new Blob([res.data.slice().buffer], {
+                          type: "video/mp4",
+                        }),
+                      ),
+                    );
+                    setVidStatus(
+                      `Assigned audio (${assignMode}, ${assignFit}): ${res.audioTrackCount} track(s) · ${formatMs(res.durationMs)} (${formatBytes(res.byteLength)})`,
+                    );
+                  } catch (err) {
+                    setVidStatus(`Assign audio failed: ${String(err)}`);
+                  }
+                }}
+              >
+                Assign Audio to Video
+              </button>
+            </div>
           </aside>
         </section>
       )}

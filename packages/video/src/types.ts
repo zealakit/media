@@ -17,6 +17,7 @@ export type MediaErrorCode =
   | "MD3006_INVALID_SUBTITLE_FORMAT"
   | "MD3007_SUBTITLE_CUES_INVALID"
   | "MD3008_ANIMATION_BUDGET_EXCEEDED"
+  | "MD3009_AUDIO_ASSIGN_INVALID"
   | "MD5001_MISSING_CONTEXT"
   | "MD5002_INVALID_AS_CHILD";
 
@@ -183,6 +184,41 @@ export type VideoCodecAdapter = {
         options: VideoTrimOptions,
       ) => Promise<VideoTrimResult>)
     | undefined;
+  readonly encodeAudioToM4a?:
+    | ((
+        audioBytes: Uint8Array,
+        options?: MediaCallOptions,
+      ) => Promise<Uint8Array>)
+    | undefined;
+};
+
+export type AssignAudioMode = "replace" | "add";
+export type AssignAudioFit =
+  | "trim-audio"
+  | "loop-audio"
+  | "shortest"
+  | "keep-all";
+
+export type AssignAudioOptions = MediaCallOptions & {
+  readonly mode?: AssignAudioMode | undefined;
+  readonly fit?: AssignAudioFit | undefined;
+  readonly audioStartMs?: number | undefined;
+  readonly audioOffsetMs?: number | undefined;
+  readonly audioTrackIndex?: number | undefined;
+  readonly language?: string | undefined;
+};
+
+export type AssignAudioResult = {
+  readonly data: Uint8Array;
+  readonly container: VideoContainer;
+  readonly durationMs: number;
+  readonly videoDurationMs: number;
+  readonly audioDurationMs: number;
+  readonly audioCodec: string;
+  readonly sampleRate: number;
+  readonly channels: number;
+  readonly audioTrackCount: number;
+  readonly byteLength: number;
 };
 
 export type VideoTimeSegment = {

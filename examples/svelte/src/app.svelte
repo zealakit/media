@@ -20,7 +20,14 @@
     ImageCropHandle,
     ImageRoot,
   } from "@zealakit/media-image-svelte";
-  import { demuxAudioTrack, probeVideo, trimVideo } from "@zealakit/media-video";
+  import {
+    assignAudioToVideo,
+    demuxAudioTrack,
+    probeVideo,
+    trimVideo,
+    type AssignAudioFit,
+    type AssignAudioMode,
+  } from "@zealakit/media-video";
   import { VideoRoot, VideoTrimHandle, VideoTrimmer } from "@zealakit/media-video-svelte";
   import {
     decodeAudioContainerToWav,
@@ -165,6 +172,23 @@
     vidStatus = `Demuxed AAC track (${formatBytes(res.byteLength)})`;
   }
 
+  let assignMode = $state<AssignAudioMode>("replace");
+  let assignFit = $state<AssignAudioFit>("trim-audio");
+  let assignAudBytes = $state<Uint8Array | null>(null);
+
+  async function runAssignAudio() {
+    const audioSrc = assignAudBytes ?? audBytes;
+    if (vidBytes.byteLength === 0 || audioSrc.byteLength === 0) return;
+    vidStatus = "Assigning audio to video…";
+    try {
+      const res = await assignAudioToVideo(vidBytes, audioSrc, { mode: assignMode, fit: assignFit });
+      vidOutUrl = URL.createObjectURL(new Blob([res.data.slice().buffer], { type: "video/mp4" }));
+      vidStatus = `Assigned audio (${assignMode}, ${assignFit}): ${res.audioTrackCount} track(s) · ${formatMs(res.durationMs)} (${formatBytes(res.byteLength)})`;
+    } catch (e) {
+      vidStatus = `Assign audio failed: ${String(e)}`;
+    }
+  }
+
   async function runNormalizeAudio() {
     const res = await normalizeAudio(audBytes, { targetLufs: -16, highPassHz: 80, format: "wav" });
     audOutUrl = URL.createObjectURL(new Blob([res.data.slice().buffer], { type: "audio/wav" }));
@@ -272,6 +296,33 @@
         <div class="toolbar-row">
           <button type="button" class="btn-primary" onclick={() => void runTrimVideo()}>Trim 0-8s MP4</button>
           <button type="button" onclick={() => void runDemux()}>Demux Audio</button>
+        </div>
+        <h3 style="margin-top: 16px;">Assign / Replace Audio</h3>
+        <div class="toolbar-row">
+          <select bind:value={assignMode}>
+            <option value="replace">Replace Audio</option>
+            <option value="add">Add Audio Track</option>
+          </select>
+          <select bind:value={assignFit}>
+            <option value="trim-audio">Trim Audio</option>
+            <option value="loop-audio">Loop Audio</option>
+            <option value="shortest">Shortest</option>
+            <option value="keep-all">Keep All</option>
+          </select>
+        </div>
+        <div class="toolbar-row" style="margin-top: 8px;">
+          <input
+            type="file"
+            accept="audio/*,video/mp4"
+            onchange={async (e) => {
+              const f = e.currentTarget.files?.[0];
+              if (f) {
+                assignAudBytes = new Uint8Array(await f.arrayBuffer());
+                vidStatus = `Loaded audio source: ${f.name}`;
+              }
+            }}
+          />
+          <button type="button" onclick={() => void runAssignAudio()}>Assign Audio to Video</button>
         </div>
       </aside>
     </section>

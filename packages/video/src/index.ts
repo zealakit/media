@@ -1,4 +1,5 @@
 export {
+  assignAudioToVideo,
   configureVideoRuntime,
   demuxAudioTrack,
   disposeVideoWorkers,
@@ -18,6 +19,10 @@ export {
 } from "./api.js";
 export {
   MediaError,
+  type AssignAudioFit,
+  type AssignAudioMode,
+  type AssignAudioOptions,
+  type AssignAudioResult,
   type AudioTrackInfo,
   type DemuxAudioOptions,
   type DemuxAudioResult,

@@ -16,12 +16,12 @@ after(async () => {
 });
 
 describe("@zealakit/media-video /tools AI catalog & security", () => {
-  test("[MD-TOOL-01] exposes all 6 video tools across 4 provider formats", () => {
-    assert.equal(VIDEO_TOOL_DEFINITIONS.length, 6);
-    assert.equal(toGeminiTools().length, 6);
-    assert.equal(toOpenAiTools().length, 6);
-    assert.equal(toAnthropicTools().length, 6);
-    assert.equal(toMcpTools().length, 6);
+  test("[MD-TOOL-01] exposes all 7 video tools across 4 provider formats", () => {
+    assert.equal(VIDEO_TOOL_DEFINITIONS.length, 7);
+    assert.equal(toGeminiTools().length, 7);
+    assert.equal(toOpenAiTools().length, 7);
+    assert.equal(toAnthropicTools().length, 7);
+    assert.equal(toMcpTools().length, 7);
   });
 
   test("EC-MED-18 rejects __proto__, constructor, prototype in tool args", async () => {

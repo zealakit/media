@@ -15,7 +15,14 @@ import {
   transformImage,
 } from "@zealakit/media-image";
 import { createImageStudio } from "@zealakit/media-image-vanilla";
-import { demuxAudioTrack, probeVideo, trimVideo } from "@zealakit/media-video";
+import {
+  assignAudioToVideo,
+  demuxAudioTrack,
+  probeVideo,
+  trimVideo,
+  type AssignAudioFit,
+  type AssignAudioMode,
+} from "@zealakit/media-video";
 import { createVideoTrimmer } from "@zealakit/media-video-vanilla";
 import {
   decodeAudioContainerToWav,
@@ -406,6 +413,7 @@ syncVideoTrack();
 vidCtrl.store.subscribe(syncVideoTrack);
 
 let currentVidBytes: Uint8Array = new Uint8Array(0);
+let currentAudBytes: Uint8Array = new Uint8Array(0);
 const btnTrimVid = el("button", { type: "button", class: "btn-primary" }, [
   "Trim MP4",
 ]);
@@ -432,6 +440,54 @@ btnDemuxVid.addEventListener("click", async () => {
   vidStatus.textContent = `Demuxed AAC track: ${formatMs(res.durationMs)} (${formatBytes(res.byteLength)})`;
 });
 
+const assignModeSel = el("select", {}, [
+  el("option", { value: "replace" }, ["Replace Audio"]),
+  el("option", { value: "add" }, ["Add Audio Track"]),
+]);
+const assignFitSel = el("select", {}, [
+  el("option", { value: "trim-audio" }, ["Trim Audio"]),
+  el("option", { value: "loop-audio" }, ["Loop Audio"]),
+  el("option", { value: "shortest" }, ["Shortest"]),
+  el("option", { value: "keep-all" }, ["Keep All"]),
+]);
+let customAssignAudBytes: Uint8Array | null = null;
+const assignAudInput = el("input", {
+  type: "file",
+  accept: "audio/*,video/mp4",
+});
+assignAudInput.addEventListener("change", async () => {
+  const f = assignAudInput.files?.[0];
+  if (f) {
+    customAssignAudBytes = new Uint8Array(await f.arrayBuffer());
+    vidStatus.textContent = `Loaded audio source: ${f.name}`;
+  }
+});
+const btnAssignAud = el("button", { type: "button" }, [
+  "Assign Audio to Video",
+]);
+btnAssignAud.addEventListener("click", async () => {
+  const audioSrc = customAssignAudBytes ?? currentAudBytes;
+  if (currentVidBytes.byteLength === 0 || audioSrc.byteLength === 0) return;
+  const mode = assignModeSel.value as AssignAudioMode;
+  const fit = assignFitSel.value as AssignAudioFit;
+  vidStatus.textContent = "Assigning audio to video…";
+  try {
+    const res = await assignAudioToVideo(currentVidBytes, audioSrc, {
+      mode,
+      fit,
+    });
+    const copy = new Uint8Array(res.data.byteLength);
+    copy.set(res.data);
+    vidOutPlayer.src = URL.createObjectURL(
+      new Blob([copy.buffer], { type: "video/mp4" }),
+    );
+    vidOutPlayer.style.display = "block";
+    vidStatus.textContent = `Assigned audio (${mode}, ${fit}): ${res.audioTrackCount} track(s) · ${formatMs(res.durationMs)} (${formatBytes(res.byteLength)})`;
+  } catch (e) {
+    vidStatus.textContent = `Assign audio failed: ${String(e)}`;
+  }
+});
+
 vidStagePanel.append(
   el("h2", {}, ["Video Trimmer (sample_video.mp4)"]),
   vidPlayer,
@@ -442,6 +498,9 @@ vidStagePanel.append(
 const vidControls = el("aside", { class: "panel" }, [
   el("h3", {}, ["MP4 Operations"]),
   el("div", { class: "toolbar-row" }, [btnTrimVid, btnDemuxVid]),
+  el("h3", {}, ["Assign / Replace Audio"]),
+  el("div", { class: "toolbar-row" }, [assignModeSel, assignFitSel]),
+  el("div", { class: "toolbar-row" }, [assignAudInput, btnAssignAud]),
 ]);
 vidSection.append(vidStagePanel, vidControls);
 
@@ -499,7 +558,6 @@ const syncAudioTrack = () => {
 syncAudioTrack();
 audCtrl.store.subscribe(syncAudioTrack);
 
-let currentAudBytes: Uint8Array = new Uint8Array(0);
 const btnNormAud = el("button", { type: "button", class: "btn-primary" }, [
   "Normalize (-16 LUFS)",
 ]);

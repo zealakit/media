@@ -7,7 +7,7 @@ description: Process images, video, and audio locally via @zealakit/media-* Rust
 
 - **Universal Cores (Zero dependencies, Server + Browser):**
   - `@zealakit/media-image` + `@zealakit/media-image/tools`
-  - `@zealakit/media-video` + `@zealakit/media-video/tools`
+  - `@zealakit/media-video` + `@zealakit/media-video/tools` (includes `assignAudioToVideo` / `media_video_assign_audio`)
   - `@zealakit/media-audio` + `@zealakit/media-audio/tools`
 - **Headless UI Adapters (`asChild` polymorphic API, zero default styles):**
   - Vanilla: `@zealakit/media-{image,video,audio}-vanilla`

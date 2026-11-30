@@ -16,7 +16,10 @@ import {
   trimVideo,
   type ExtractedFrame,
 } from "@zealakit/media-video";
-import { VIDEO_TOOL_DEFINITIONS } from "@zealakit/media-video/tools";
+import {
+  createMediaToolExecutor,
+  VIDEO_TOOL_DEFINITIONS,
+} from "@zealakit/media-video/tools";
 
 function buildSampleFrame(
   index: number,
@@ -57,6 +60,30 @@ const trimmed = await trimVideo(videoBytes, { startMs: 0, endMs: 5000 });
 const demuxed = await demuxAudioTrack(videoBytes, { trackIndex: 0 });
 const audioProbe = await probeAudio(audioBytes);
 
+const artifactStore = new Map<string, Uint8Array>([
+  ["vid_sample", videoBytes],
+  ["aud_sample", audioBytes],
+]);
+const executeVideoTool = createMediaToolExecutor({
+  getBytes: async (ref) => {
+    const bytes = artifactStore.get(ref);
+    if (!bytes) throw new Error(`Missing artifact ${ref}`);
+    return bytes;
+  },
+  putBytes: async (bytes) => {
+    const ref = `out_${artifactStore.size}`;
+    artifactStore.set(ref, bytes);
+    return ref;
+  },
+});
+const assignedToolRes = await executeVideoTool("media_video_assign_audio", {
+  videoFileRef: "vid_sample",
+  audioFileRef: "aud_sample",
+  mode: "replace",
+  fit: "trim-audio",
+  language: "eng",
+});
+
 const frames = [0, 1, 2].map((i) => buildSampleFrame(i, 120, 80));
 const animWebp = await exportVideoAnimation(frames, {
   fps: 4,
@@ -95,6 +122,7 @@ console.log(
         keyframes: videoProbe.keyframeTimestampsMs.length,
         trimmedBytes: trimmed.byteLength,
         demuxedAudioBytes: demuxed.byteLength,
+        assignedAudioTool: assignedToolRes,
       },
       sampleAudio: audioProbe,
       imageAndAnim: {

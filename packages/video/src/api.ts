@@ -1,5 +1,7 @@
 import {
   MediaError,
+  type AssignAudioOptions,
+  type AssignAudioResult,
   type DemuxAudioOptions,
   type DemuxAudioResult,
   type ExportAnimationOptions,
@@ -28,7 +30,9 @@ import {
 import {
   accurateTrimWithAdapterOrFallback,
   decodeFramesWithAdapterOrWebCodecs,
+  encodeAudioForMp4Mux,
   getVideoCapabilities as getCaps,
+  isRawPcmOrOggAudio,
   registerVideoCodecAdapter as regAdapter,
 } from "./webcodecs.js";
 import {
@@ -302,6 +306,45 @@ export async function exportVideoAnimation(
         fps: options?.fps,
         delayMs: options?.delayMs,
         maxBytes: options?.maxBytes,
+      },
+    },
+    options?.signal,
+  );
+}
+
+export async function assignAudioToVideo(
+  videoInput: MediaInput,
+  audioInput: MediaInput,
+  options?: AssignAudioOptions,
+): Promise<AssignAudioResult> {
+  if (options?.signal?.aborted) {
+    throw new MediaError(
+      "MD1005_ABORTED",
+      "runtime",
+      "Audio assignment aborted.",
+      true,
+    );
+  }
+  const videoBytes = await normalizeVideoBufferInput(
+    videoInput,
+    options?.limits,
+  );
+  let audioBytes = await normalizeVideoBufferInput(audioInput, options?.limits);
+  if (isRawPcmOrOggAudio(audioBytes)) {
+    audioBytes = await encodeAudioForMp4Mux(audioBytes, options);
+  }
+  return runVideoOp<AssignAudioResult>(
+    "assignAudio",
+    {
+      videoBytes,
+      audioBytes,
+      options: {
+        mode: options?.mode,
+        fit: options?.fit,
+        audioStartMs: options?.audioStartMs,
+        audioOffsetMs: options?.audioOffsetMs,
+        audioTrackIndex: options?.audioTrackIndex,
+        language: options?.language,
       },
     },
     options?.signal,

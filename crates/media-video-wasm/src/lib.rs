@@ -1,6 +1,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
 pub mod anim;
+pub mod assign_audio;
 pub mod demux_audio;
 pub mod drm_guard;
 pub mod ebml;
@@ -131,6 +132,43 @@ pub extern "C" fn vid_demux_audio(ptr: u32, len: u32, track_index: u32) -> u32 {
             Ok(bytes) => write_ok(bytes, b"{}".to_vec()),
             Err(e) => write_err(&e),
         }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn vid_assign_audio(
+    vid_ptr: u32,
+    vid_len: u32,
+    aud_ptr: u32,
+    aud_len: u32,
+    opts_ptr: u32,
+    opts_len: u32,
+) -> u32 {
+    let opts: assign_audio::AssignAudioOpts = match with_input_bytes(opts_ptr, opts_len, |raw| {
+        if raw.is_empty() {
+            Ok(assign_audio::AssignAudioOpts::default())
+        } else {
+            serde_json::from_slice(raw).map_err(|e| {
+                MediaWasmError::new(
+                    "MD1006_INVALID_TOOL_ARGS",
+                    MediaDomain::Video,
+                    true,
+                    format!("Invalid assign-audio options JSON: {e}"),
+                    json!({}),
+                )
+            })
+        }
+    }) {
+        Ok(o) => o,
+        Err(e) => return write_err(&e),
+    };
+    with_input_bytes(vid_ptr, vid_len, |vid_data| {
+        with_input_bytes(aud_ptr, aud_len, |aud_data| {
+            match assign_audio::assign_audio_to_video(vid_data, aud_data, &opts) {
+                Ok((bytes, meta)) => write_ok(bytes, serde_json::to_vec(&meta).unwrap_or_default()),
+                Err(e) => write_err(&e),
+            }
+        })
     })
 }
 

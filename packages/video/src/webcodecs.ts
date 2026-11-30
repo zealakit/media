@@ -2,6 +2,7 @@ import {
   MediaError,
   type ExtractFramesOptions,
   type ExtractedFrame,
+  type MediaCallOptions,
   type MediaInput,
   type VideoCapabilities,
   type VideoCodecAdapter,
@@ -145,4 +146,172 @@ export async function accurateTrimWithAdapterOrFallback(
     );
   }
   return keyframeFallback();
+}
+
+export function isRawPcmOrOggAudio(bytes: Uint8Array): boolean {
+  if (bytes.byteLength < 12) return false;
+  const isRiffWave =
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x41 &&
+    bytes[10] === 0x56 &&
+    bytes[11] === 0x45;
+  const isOgg =
+    bytes[0] === 0x4f &&
+    bytes[1] === 0x67 &&
+    bytes[2] === 0x67 &&
+    bytes[3] === 0x53;
+  return isRiffWave || isOgg;
+}
+
+const ADTS_SAMPLE_RATES = [
+  96_000, 88_200, 64_000, 48_000, 44_100, 32_000, 24_000, 22_050, 16_000,
+  12_000, 11_025, 8_000, 7_350,
+] as const;
+
+function buildAdtsFrame(
+  payload: Uint8Array,
+  sampleRate: number,
+  channels: number,
+): Uint8Array {
+  let srIdx = ADTS_SAMPLE_RATES.indexOf(
+    sampleRate as (typeof ADTS_SAMPLE_RATES)[number],
+  );
+  if (srIdx < 0) srIdx = 3; // 48000 Hz fallback
+  const frameLen = payload.byteLength + 7;
+  const ch = Math.max(1, Math.min(7, channels));
+  const out = new Uint8Array(frameLen);
+  out[0] = 0xff;
+  out[1] = 0xf1;
+  out[2] = (1 << 6) | ((srIdx & 0x0f) << 2) | ((ch >> 2) & 0x01);
+  out[3] = ((ch & 0x03) << 6) | ((frameLen >> 11) & 0x03);
+  out[4] = (frameLen >> 3) & 0xff;
+  out[5] = ((frameLen & 0x07) << 5) | 0x1f;
+  out[6] = 0xfc;
+  out.set(payload, 7);
+  return out;
+}
+
+export async function encodeAudioForMp4Mux(
+  audioBytes: Uint8Array,
+  options?: MediaCallOptions,
+): Promise<Uint8Array> {
+  if (registeredAdapter?.encodeAudioToM4a !== undefined) {
+    return registeredAdapter.encodeAudioToM4a(audioBytes, options);
+  }
+  const g = globalThis as unknown as {
+    readonly AudioEncoder?: new (init: {
+      readonly output: (chunk: {
+        readonly byteLength: number;
+        readonly copyTo: (dest: Uint8Array) => void;
+      }) => void;
+      readonly error: (err: unknown) => void;
+    }) => {
+      readonly configure: (cfg: {
+        readonly codec: string;
+        readonly sampleRate: number;
+        readonly numberOfChannels: number;
+        readonly bitrate?: number;
+      }) => void;
+      readonly encode: (data: unknown) => void;
+      readonly flush: () => Promise<void>;
+      readonly close: () => void;
+    };
+    readonly AudioData?: new (init: {
+      readonly format: string;
+      readonly sampleRate: number;
+      readonly numberOfFrames: number;
+      readonly numberOfChannels: number;
+      readonly timestamp: number;
+      readonly data: Float32Array;
+    }) => { readonly close: () => void };
+    readonly AudioContext?: new () => {
+      readonly decodeAudioData: (buf: ArrayBuffer) => Promise<{
+        readonly sampleRate: number;
+        readonly numberOfChannels: number;
+        readonly length: number;
+        readonly getChannelData: (ch: number) => Float32Array;
+      }>;
+      readonly close: () => Promise<void>;
+    };
+  };
+
+  if (
+    typeof g.AudioEncoder !== "function" ||
+    typeof g.AudioData !== "function" ||
+    typeof g.AudioContext !== "function"
+  ) {
+    throw new MediaError(
+      "MD3004_WEBCODECS_UNAVAILABLE",
+      "video",
+      "Assigning WAV/OGG audio requires browser WebCodecs AudioEncoder or a registered VideoCodecAdapter.encodeAudioToM4a.",
+      true,
+    );
+  }
+
+  const ctx = new g.AudioContext();
+  try {
+    const ab = new Uint8Array(audioBytes).buffer;
+    const decoded = await ctx.decodeAudioData(ab);
+    const chCount = Math.max(1, Math.min(2, decoded.numberOfChannels));
+    const sr = decoded.sampleRate;
+    const adtsChunks: Uint8Array[] = [];
+    let encodeErr: unknown = null;
+
+    const encoder = new g.AudioEncoder({
+      output: (chunk) => {
+        const raw = new Uint8Array(chunk.byteLength);
+        chunk.copyTo(raw);
+        adtsChunks.push(buildAdtsFrame(raw, sr, chCount));
+      },
+      error: (err) => {
+        encodeErr = err;
+      },
+    });
+    encoder.configure({
+      codec: "mp4a.40.2",
+      sampleRate: sr,
+      numberOfChannels: chCount,
+      bitrate: 128_000,
+    });
+
+    const totalFrames = decoded.length;
+    const planar = new Float32Array(totalFrames * chCount);
+    for (let c = 0; c < chCount; c += 1) {
+      planar.set(decoded.getChannelData(c), c * totalFrames);
+    }
+    const audioData = new g.AudioData({
+      format: "f32-planar",
+      sampleRate: sr,
+      numberOfFrames: totalFrames,
+      numberOfChannels: chCount,
+      timestamp: 0,
+      data: planar,
+    });
+    encoder.encode(audioData);
+    audioData.close();
+    await encoder.flush();
+    encoder.close();
+    if (encodeErr !== null) {
+      throw new MediaError(
+        "MD3003_CODEC_UNSUPPORTED",
+        "video",
+        `WebCodecs AudioEncoder failed: ${String(encodeErr)}`,
+        true,
+      );
+    }
+    const totalLen = adtsChunks.reduce((s, c) => s + c.byteLength, 0);
+    const merged = new Uint8Array(totalLen);
+    let offset = 0;
+    for (const c of adtsChunks) {
+      merged.set(c, offset);
+      offset += c.byteLength;
+    }
+    return merged;
+  } finally {
+    await ctx.close().catch(() => undefined);
+  }
 }

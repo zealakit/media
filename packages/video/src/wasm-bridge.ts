@@ -83,6 +83,14 @@ type WasmExports = {
     optsPtr: number,
     optsLen: number,
   ) => number;
+  readonly vid_assign_audio: (
+    vidPtr: number,
+    vidLen: number,
+    audPtr: number,
+    audLen: number,
+    optsPtr: number,
+    optsLen: number,
+  ) => number;
 };
 
 let wasmExports: WasmExports | null = null;
@@ -579,5 +587,57 @@ export async function runExportAnimationWasm(
     height: meta.height,
     frameCount: meta.frameCount,
     byteLength: meta.byteLength,
+  };
+}
+
+export async function runAssignAudioWasm(
+  videoBytes: Uint8Array,
+  audioBytes: Uint8Array,
+  options: unknown,
+): Promise<{
+  readonly data: Uint8Array;
+  readonly container: "mp4";
+  readonly durationMs: number;
+  readonly videoDurationMs: number;
+  readonly audioDurationMs: number;
+  readonly audioCodec: string;
+  readonly sampleRate: number;
+  readonly channels: number;
+  readonly audioTrackCount: number;
+  readonly byteLength: number;
+}> {
+  const exp = await ensureVideoWasm();
+  const optsBytes = textEncoder.encode(JSON.stringify(options));
+  let res: { readonly out: Uint8Array; readonly metaText: string } | undefined;
+  withAlloc(exp, videoBytes, (vPtr, vLen) => {
+    withAlloc(exp, audioBytes, (aPtr, aLen) => {
+      withAlloc(exp, optsBytes, (oPtr, oLen) => {
+        exp.vid_assign_audio(vPtr, vLen, aPtr, aLen, oPtr, oLen);
+        res = readResult(exp);
+      });
+    });
+  });
+  const meta = JSON.parse(res?.metaText ?? "{}") as {
+    readonly container: "mp4";
+    readonly durationMs: number;
+    readonly videoDurationMs: number;
+    readonly audioDurationMs: number;
+    readonly audioCodec: string;
+    readonly sampleRate: number;
+    readonly channels: number;
+    readonly audioTrackCount: number;
+    readonly byteLength: number;
+  };
+  return {
+    data: res?.out ?? new Uint8Array(0),
+    container: meta.container ?? "mp4",
+    durationMs: meta.durationMs ?? 0,
+    videoDurationMs: meta.videoDurationMs ?? 0,
+    audioDurationMs: meta.audioDurationMs ?? 0,
+    audioCodec: meta.audioCodec ?? "mp4a",
+    sampleRate: meta.sampleRate ?? 48_000,
+    channels: meta.channels ?? 2,
+    audioTrackCount: meta.audioTrackCount ?? 1,
+    byteLength: meta.byteLength ?? 0,
   };
 }

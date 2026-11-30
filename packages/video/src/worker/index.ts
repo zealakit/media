@@ -2,6 +2,7 @@ import { MediaError } from "../types.js";
 import {
   demuxAudioFromBuffer,
   probeVideoInput,
+  runAssignAudioWasm,
   runExportAnimationWasm,
   runFormatSubtitlesWasm,
   runParseSubtitlesWasm,
@@ -62,6 +63,12 @@ export async function dispatchVideoWorkerOp(
         p["packedRgba"] as Uint8Array,
         p["width"] as number,
         p["height"] as number,
+        p["options"] ?? {},
+      );
+    case "assignAudio":
+      return runAssignAudioWasm(
+        p["videoBytes"] as Uint8Array,
+        p["audioBytes"] as Uint8Array,
         p["options"] ?? {},
       );
     default:

@@ -112,4 +112,27 @@ export const VIDEO_TOOL_DEFINITIONS: readonly MediaToolDefinition[] = [
       },
     },
   },
+  {
+    name: "media_video_assign_audio",
+    description:
+      "Replace or append an audio track onto an MP4/MOV video with duration fit alignment.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["videoFileRef", "audioFileRef"],
+      properties: {
+        videoFileRef: { type: "string", minLength: 1 },
+        audioFileRef: { type: "string", minLength: 1 },
+        mode: { type: "string", enum: ["replace", "add"] },
+        fit: {
+          type: "string",
+          enum: ["trim-audio", "loop-audio", "shortest", "keep-all"],
+        },
+        audioStartMs: { type: "number", minimum: 0 },
+        audioOffsetMs: { type: "number", minimum: 0 },
+        audioTrackIndex: { type: "integer", minimum: 0, maximum: 15 },
+        language: { type: "string", minLength: 3, maxLength: 3 },
+      },
+    },
+  },
 ];

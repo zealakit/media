@@ -773,6 +773,13 @@ pub fn to_probe_meta(parsed: &ParsedIsoBmff, byte_length: u64) -> VideoProbeMeta
     }
 }
 
+pub struct TrackMuxSpec<'a> {
+    pub track: &'a ParsedTrack,
+    pub samples: Vec<SampleEntry>,
+    pub delay_ms: f64,
+    pub language: Option<[u8; 3]>,
+}
+
 pub fn build_mp4_from_tracks<F>(
     parsed: &ParsedIsoBmff,
     tracks: &[(&ParsedTrack, Vec<SampleEntry>)],
@@ -781,22 +788,42 @@ pub fn build_mp4_from_tracks<F>(
 where
     F: FnMut(&SampleEntry) -> Vec<u8>,
 {
+    let specs: Vec<TrackMuxSpec<'_>> = tracks
+        .iter()
+        .map(|(trk, samples)| TrackMuxSpec {
+            track: trk,
+            samples: samples.clone(),
+            delay_ms: 0.0,
+            language: None,
+        })
+        .collect();
+    build_mp4_from_specs(parsed.mvhd_timescale, &specs, |_, s| read_sample(s))
+}
+
+pub fn build_mp4_from_specs<F>(
+    mvhd_timescale: u32,
+    specs: &[TrackMuxSpec<'_>],
+    mut read_sample: F,
+) -> Result<Vec<u8>, MediaWasmError>
+where
+    F: FnMut(usize, &SampleEntry) -> Vec<u8>,
+{
     let mut mdat_payload = Vec::new();
-    let mut track_sample_offsets: Vec<Vec<u32>> = Vec::with_capacity(tracks.len());
-    for (_, samples) in tracks {
-        let mut offs = Vec::with_capacity(samples.len());
-        for s in samples {
+    let mut track_sample_offsets: Vec<Vec<u32>> = Vec::with_capacity(specs.len());
+    for (trk_idx, spec) in specs.iter().enumerate() {
+        let mut offs = Vec::with_capacity(spec.samples.len());
+        for s in &spec.samples {
             offs.push(mdat_payload.len() as u32);
-            let bytes = read_sample(s);
+            let bytes = read_sample(trk_idx, s);
             mdat_payload.extend_from_slice(&bytes);
         }
         track_sample_offsets.push(offs);
     }
 
     let ftyp = make_box(b"ftyp", b"isom\x00\x00\x02\x00isomiso2mp41");
-    let moov_probe = build_moov_box(parsed, tracks, &track_sample_offsets, 0);
+    let moov_probe = build_moov_box(mvhd_timescale, specs, &track_sample_offsets, 0);
     let mdat_data_start = (ftyp.len() + moov_probe.len() + 8) as u32;
-    let moov = build_moov_box(parsed, tracks, &track_sample_offsets, mdat_data_start);
+    let moov = build_moov_box(mvhd_timescale, specs, &track_sample_offsets, mdat_data_start);
     let mdat = make_box(b"mdat", &mdat_payload);
 
     let mut out = Vec::with_capacity(ftyp.len() + moov.len() + mdat.len());
@@ -806,18 +833,25 @@ where
     Ok(out)
 }
 
+fn pack_iso_lang(lang: [u8; 3]) -> u16 {
+    let c0 = u16::from(lang[0].saturating_sub(0x60) & 0x1f);
+    let c1 = u16::from(lang[1].saturating_sub(0x60) & 0x1f);
+    let c2 = u16::from(lang[2].saturating_sub(0x60) & 0x1f);
+    (c0 << 10) | (c1 << 5) | c2
+}
+
 fn build_moov_box(
-    parsed: &ParsedIsoBmff,
-    tracks: &[(&ParsedTrack, Vec<SampleEntry>)],
+    base_mvhd_timescale: u32,
+    specs: &[TrackMuxSpec<'_>],
     rel_offsets: &[Vec<u32>],
     mdat_data_start: u32,
 ) -> Vec<u8> {
     let mut max_dur_ms = 0.0f64;
-    for (_, samples) in tracks {
-        let dur: f64 = samples.iter().map(|s| s.duration_ms).sum();
-        max_dur_ms = max_dur_ms.max(dur);
+    for spec in specs {
+        let dur: f64 = spec.samples.iter().map(|s| s.duration_ms).sum();
+        max_dur_ms = max_dur_ms.max(dur + spec.delay_ms.max(0.0));
     }
-    let mvhd_ts = parsed.mvhd_timescale.max(1000);
+    let mvhd_ts = base_mvhd_timescale.max(1000);
     let mvhd_dur = ((max_dur_ms / 1000.0) * f64::from(mvhd_ts)).round() as u32;
 
     let mut mvhd_body = vec![0u8; 96];
@@ -828,17 +862,21 @@ fn build_moov_box(
     mvhd_body[36..40].copy_from_slice(&0x0001_0000u32.to_be_bytes());
     mvhd_body[52..56].copy_from_slice(&0x0001_0000u32.to_be_bytes());
     mvhd_body[68..72].copy_from_slice(&0x4000_0000u32.to_be_bytes());
-    mvhd_body[92..96].copy_from_slice(&((tracks.len() as u32) + 1).to_be_bytes());
+    mvhd_body[92..96].copy_from_slice(&((specs.len() as u32) + 1).to_be_bytes());
     let mut moov_children = make_box(b"mvhd", &mvhd_body);
 
-    for (idx, (trk, samples)) in tracks.iter().enumerate() {
+    for (idx, spec) in specs.iter().enumerate() {
+        let trk = spec.track;
+        let samples = &spec.samples;
+        let track_id = (idx + 1) as u32;
         let trk_dur_ms: f64 = samples.iter().map(|s| s.duration_ms).sum();
-        let tkhd_dur = ((trk_dur_ms / 1000.0) * f64::from(mvhd_ts)).round() as u32;
+        let delay_ms = spec.delay_ms.max(0.0);
+        let tkhd_dur = (((trk_dur_ms + delay_ms) / 1000.0) * f64::from(mvhd_ts)).round() as u32;
         let mdhd_dur = ((trk_dur_ms / 1000.0) * f64::from(trk.timescale.max(1))).round() as u32;
 
         let mut tkhd_body = vec![0u8; 84];
         tkhd_body[3] = 0x03;
-        tkhd_body[12..16].copy_from_slice(&trk.track_id.to_be_bytes());
+        tkhd_body[12..16].copy_from_slice(&track_id.to_be_bytes());
         tkhd_body[20..24].copy_from_slice(&tkhd_dur.to_be_bytes());
         if &trk.handler == b"soun" {
             tkhd_body[36..38].copy_from_slice(&0x0100u16.to_be_bytes());
@@ -853,6 +891,11 @@ fn build_moov_box(
         let mut mdhd_body = vec![0u8; 24];
         mdhd_body[12..16].copy_from_slice(&trk.timescale.max(1).to_be_bytes());
         mdhd_body[16..20].copy_from_slice(&mdhd_dur.to_be_bytes());
+        if let Some(lang) = spec.language {
+            mdhd_body[20..22].copy_from_slice(&pack_iso_lang(lang).to_be_bytes());
+        } else {
+            mdhd_body[20..22].copy_from_slice(&0x55c4u16.to_be_bytes());
+        }
         let mdhd = make_box(b"mdhd", &mdhd_body);
 
         let mut hdlr_body = vec![0u8; 24];
@@ -880,6 +923,22 @@ fn build_moov_box(
 
         let mut trak_body = Vec::new();
         trak_body.extend_from_slice(&tkhd);
+        if delay_ms > 0.0 {
+            let delay_ticks = ((delay_ms / 1000.0) * f64::from(mvhd_ts)).round() as u32;
+            let media_ticks = ((trk_dur_ms / 1000.0) * f64::from(mvhd_ts)).round() as u32;
+            let mut elst_body = Vec::with_capacity(32);
+            elst_body.extend_from_slice(&0u32.to_be_bytes()); // version + flags
+            elst_body.extend_from_slice(&2u32.to_be_bytes()); // entry_count = 2
+            // Entry 1: empty edit (media_time = -1)
+            elst_body.extend_from_slice(&delay_ticks.max(1).to_be_bytes());
+            elst_body.extend_from_slice(&(-1i32).to_be_bytes());
+            elst_body.extend_from_slice(&0x0001_0000u32.to_be_bytes());
+            // Entry 2: media edit (media_time = 0)
+            elst_body.extend_from_slice(&media_ticks.max(1).to_be_bytes());
+            elst_body.extend_from_slice(&0i32.to_be_bytes());
+            elst_body.extend_from_slice(&0x0001_0000u32.to_be_bytes());
+            trak_body.extend_from_slice(&make_box(b"edts", &make_box(b"elst", &elst_body)));
+        }
         trak_body.extend_from_slice(&mdia);
         moov_children.extend_from_slice(&make_box(b"trak", &trak_body));
     }

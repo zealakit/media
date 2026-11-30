@@ -33,7 +33,14 @@ import {
   ImageRedactionBox,
   ImageRoot,
 } from "@zealakit/media-image-vue";
-import { demuxAudioTrack, probeVideo, trimVideo } from "@zealakit/media-video";
+import {
+  assignAudioToVideo,
+  demuxAudioTrack,
+  probeVideo,
+  trimVideo,
+  type AssignAudioFit,
+  type AssignAudioMode,
+} from "@zealakit/media-video";
 import {
   VideoRoot,
   VideoSegmentTrack,
@@ -225,6 +232,28 @@ const App = defineComponent({
       const res = await demuxAudioTrack(vidBytes.value, { trackIndex: 0 });
       downloadBytes(res.data, "vue-demuxed.m4a", "audio/mp4");
       vidStatus.value = `Demuxed AAC track (${formatBytes(res.byteLength)})`;
+    }
+
+    const assignMode = ref<AssignAudioMode>("replace");
+    const assignFit = ref<AssignAudioFit>("trim-audio");
+    const assignAudBytes = ref<Uint8Array | null>(null);
+
+    async function runAssignAudio() {
+      const audioSrc = assignAudBytes.value ?? audBytes.value;
+      if (vidBytes.value.byteLength === 0 || audioSrc.byteLength === 0) return;
+      vidStatus.value = "Assigning audio to video…";
+      try {
+        const res = await assignAudioToVideo(vidBytes.value, audioSrc, {
+          mode: assignMode.value,
+          fit: assignFit.value,
+        });
+        vidOutUrl.value = URL.createObjectURL(
+          new Blob([res.data.slice().buffer], { type: "video/mp4" }),
+        );
+        vidStatus.value = `Assigned audio (${assignMode.value}, ${assignFit.value}): ${res.audioTrackCount} track(s) · ${formatMs(res.durationMs)} (${formatBytes(res.byteLength)})`;
+      } catch (e) {
+        vidStatus.value = `Assign audio failed: ${String(e)}`;
+      }
     }
 
     async function runNormalizeAudio() {
@@ -485,6 +514,70 @@ const App = defineComponent({
                       "Demux Audio",
                     ),
                   ]),
+                  h(
+                    "h3",
+                    { style: { marginTop: "16px" } },
+                    "Assign / Replace Audio",
+                  ),
+                  h("div", { class: "toolbar-row" }, [
+                    h(
+                      "select",
+                      {
+                        value: assignMode.value,
+                        onChange: (e: Event) => {
+                          assignMode.value = (e.target as HTMLSelectElement)
+                            .value as AssignAudioMode;
+                        },
+                      },
+                      [
+                        h("option", { value: "replace" }, "Replace Audio"),
+                        h("option", { value: "add" }, "Add Audio Track"),
+                      ],
+                    ),
+                    h(
+                      "select",
+                      {
+                        value: assignFit.value,
+                        onChange: (e: Event) => {
+                          assignFit.value = (e.target as HTMLSelectElement)
+                            .value as AssignAudioFit;
+                        },
+                      },
+                      [
+                        h("option", { value: "trim-audio" }, "Trim Audio"),
+                        h("option", { value: "loop-audio" }, "Loop Audio"),
+                        h("option", { value: "shortest" }, "Shortest"),
+                        h("option", { value: "keep-all" }, "Keep All"),
+                      ],
+                    ),
+                  ]),
+                  h(
+                    "div",
+                    { class: "toolbar-row", style: { marginTop: "8px" } },
+                    [
+                      h("input", {
+                        type: "file",
+                        accept: "audio/*,video/mp4",
+                        onChange: async (e: Event) => {
+                          const f = (e.target as HTMLInputElement).files?.[0];
+                          if (f) {
+                            assignAudBytes.value = new Uint8Array(
+                              await f.arrayBuffer(),
+                            );
+                            vidStatus.value = `Loaded audio source: ${f.name}`;
+                          }
+                        },
+                      }),
+                      h(
+                        "button",
+                        {
+                          type: "button",
+                          onClick: () => void runAssignAudio(),
+                        },
+                        "Assign Audio to Video",
+                      ),
+                    ],
+                  ),
                 ]),
               ])
             : h("section", { class: "studio-grid" }, [
