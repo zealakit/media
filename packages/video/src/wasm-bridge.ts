@@ -1,9 +1,15 @@
 import {
   MediaError,
+  type FrameQualityFilter,
+  type FrameQualityMetrics,
   type MediaDomain,
   type MediaErrorCode,
   type MediaInput,
   type MediaSafetyLimits,
+  type SubtitleCue,
+  type SubtitleValidationOptions,
+  type SubtitleValidationResult,
+  type VideoContactSheetResult,
   type VideoProbeResult,
   type WasmSource,
 } from "./types.js";
@@ -88,6 +94,26 @@ type WasmExports = {
     vidLen: number,
     audPtr: number,
     audLen: number,
+    optsPtr: number,
+    optsLen: number,
+  ) => number;
+  readonly vid_validate_subtitles: (
+    ptr: number,
+    len: number,
+    optsPtr: number,
+    optsLen: number,
+  ) => number;
+  readonly vid_evaluate_frame_quality: (
+    ptr: number,
+    len: number,
+    width: number,
+    height: number,
+    optsPtr: number,
+    optsLen: number,
+  ) => number;
+  readonly vid_build_contact_sheet: (
+    ptr: number,
+    len: number,
     optsPtr: number,
     optsLen: number,
   ) => number;
@@ -639,5 +665,82 @@ export async function runAssignAudioWasm(
     channels: meta.channels ?? 2,
     audioTrackCount: meta.audioTrackCount ?? 1,
     byteLength: meta.byteLength ?? 0,
+  };
+}
+
+export async function runValidateSubtitlesWasm(
+  cues: readonly SubtitleCue[],
+  options?: SubtitleValidationOptions,
+): Promise<SubtitleValidationResult> {
+  const exp = await ensureVideoWasm();
+  const cuesBytes = textEncoder.encode(JSON.stringify(cues));
+  const optsBytes = textEncoder.encode(JSON.stringify(options ?? {}));
+  let res: { readonly out: Uint8Array; readonly metaText: string } | undefined;
+  withAlloc(exp, cuesBytes, (cPtr, cLen) => {
+    withAlloc(exp, optsBytes, (oPtr, oLen) => {
+      exp.vid_validate_subtitles(cPtr, cLen, oPtr, oLen);
+      res = readResult(exp);
+    });
+  });
+  return JSON.parse(res?.metaText ?? "{}") as SubtitleValidationResult;
+}
+
+export async function runEvaluateFrameQualityWasm(
+  rgba: Uint8Array,
+  width: number,
+  height: number,
+  filter?: FrameQualityFilter,
+): Promise<FrameQualityMetrics> {
+  const exp = await ensureVideoWasm();
+  const optsBytes = textEncoder.encode(JSON.stringify(filter ?? {}));
+  let res: { readonly out: Uint8Array; readonly metaText: string } | undefined;
+  withAlloc(exp, rgba, (rPtr, rLen) => {
+    withAlloc(exp, optsBytes, (oPtr, oLen) => {
+      exp.vid_evaluate_frame_quality(rPtr, rLen, width, height, oPtr, oLen);
+      res = readResult(exp);
+    });
+  });
+  return JSON.parse(res?.metaText ?? "{}") as FrameQualityMetrics;
+}
+
+export async function runBuildContactSheetWasm(
+  packedRgba: Uint8Array,
+  options: {
+    readonly columns?: number | undefined;
+    readonly cellMaxDimension?: number | undefined;
+    readonly gapPx?: number | undefined;
+    readonly showTimestamps?: boolean | undefined;
+    readonly tiles: readonly {
+      readonly timestampMs: number;
+      readonly width: number;
+      readonly height: number;
+    }[];
+  },
+): Promise<VideoContactSheetResult> {
+  const exp = await ensureVideoWasm();
+  const optsBytes = textEncoder.encode(JSON.stringify(options));
+  let res: { readonly out: Uint8Array; readonly metaText: string } | undefined;
+  withAlloc(exp, packedRgba, (pPtr, pLen) => {
+    withAlloc(exp, optsBytes, (oPtr, oLen) => {
+      exp.vid_build_contact_sheet(pPtr, pLen, oPtr, oLen);
+      res = readResult(exp);
+    });
+  });
+  const meta = JSON.parse(res?.metaText ?? "{}") as {
+    readonly format: "webp";
+    readonly mimeType: string;
+    readonly width: number;
+    readonly height: number;
+    readonly byteLength: number;
+    readonly tiles: VideoContactSheetResult["tiles"];
+  };
+  return {
+    data: res?.out ?? new Uint8Array(0),
+    format: meta.format ?? "webp",
+    mimeType: meta.mimeType ?? "image/webp",
+    width: meta.width ?? 0,
+    height: meta.height ?? 0,
+    byteLength: meta.byteLength ?? 0,
+    tiles: meta.tiles ?? [],
   };
 }

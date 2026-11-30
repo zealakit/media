@@ -111,12 +111,49 @@ export type FrameExtractStrategy =
   | "keyframes"
   | "scene-delta";
 
+export type VideoHdrFormat =
+  | "sdr"
+  | "hdr10"
+  | "hlg"
+  | "dolby-vision"
+  | "unknown";
+
+export type VideoColorInfo = {
+  readonly colorPrimaries: string | null;
+  readonly transferCharacteristics: string | null;
+  readonly matrixCoefficients: string | null;
+  readonly colorRange: "limited" | "full" | "unknown";
+  readonly isHdr: boolean;
+  readonly hdrFormat: VideoHdrFormat;
+};
+
+export type SubtitleTrackInfo = {
+  readonly trackId: number;
+  readonly codec: string;
+  readonly language: string | null;
+  readonly title: string | null;
+};
+
+export type VideoChapterInfo = {
+  readonly index: number;
+  readonly startMs: number;
+  readonly endMs: number;
+  readonly title: string;
+};
+
 export type VideoTrackInfo = {
   readonly trackId: number;
   readonly codec: string;
   readonly width: number;
   readonly height: number;
   readonly fps: number;
+  readonly effectiveFps?: number | undefined;
+  readonly isVfr?: boolean | undefined;
+  readonly hasBFrames?: boolean | undefined;
+  readonly totalFrames?: number | undefined;
+  readonly avgGopFrames?: number | undefined;
+  readonly rotationDegrees?: 0 | 90 | 180 | 270 | undefined;
+  readonly colorInfo?: VideoColorInfo | undefined;
   readonly bitrateBps: number | null;
   readonly keyframeCount: number;
 };
@@ -142,6 +179,8 @@ export type VideoProbeResult = {
   readonly hasAudio: boolean;
   readonly videoTracks: readonly VideoTrackInfo[];
   readonly audioTracks: readonly AudioTrackInfo[];
+  readonly subtitleTracks?: readonly SubtitleTrackInfo[] | undefined;
+  readonly chapters?: readonly VideoChapterInfo[] | undefined;
   readonly keyframeTimestampsMs: readonly number[];
   readonly byteLength: number;
 };
@@ -164,6 +203,24 @@ export type VideoTrimResult = {
   readonly byteLength: number;
 };
 
+export type FrameQualityFilter = {
+  readonly skipBlackFrames?: boolean | undefined;
+  readonly skipBlurryFrames?: boolean | undefined;
+  readonly minLuma?: number | undefined;
+  readonly maxLuma?: number | undefined;
+  readonly minStdDev?: number | undefined;
+  readonly minSharpness?: number | undefined;
+  readonly fallbackToBestFrame?: boolean | undefined;
+};
+
+export type FrameQualityMetrics = {
+  readonly meanLuma: number;
+  readonly lumaStdDev: number;
+  readonly sharpness: number;
+  readonly isBlackFrame: boolean;
+  readonly isBlurryFrame: boolean;
+};
+
 export type ExtractFramesOptions = MediaCallOptions & {
   readonly strategy: FrameExtractStrategy;
   readonly timestampsMs?: readonly number[] | undefined;
@@ -173,6 +230,7 @@ export type ExtractFramesOptions = MediaCallOptions & {
   readonly maxDimension?: number | undefined;
   readonly format?: VideoFrameFormat | undefined;
   readonly quality?: number | undefined;
+  readonly qualityFilter?: FrameQualityFilter | undefined;
 };
 
 export type ExtractedFrame = {
@@ -183,6 +241,7 @@ export type ExtractedFrame = {
   readonly format: VideoFrameFormat;
   readonly data: Uint8Array;
   readonly byteLength: number;
+  readonly qualityMetrics?: FrameQualityMetrics | undefined;
 };
 
 export type FilmstripOptions = ExtractFramesOptions & {
@@ -269,6 +328,8 @@ export type VideoTimeSegment = {
 export type SpliceVideoOptions = MediaCallOptions & {
   readonly keepSegments?: readonly VideoTimeSegment[] | undefined;
   readonly removeSegments?: readonly VideoTimeSegment[] | undefined;
+  readonly mode?: VideoTrimMode | undefined;
+  readonly fallbackToKeyframe?: boolean | undefined;
   readonly includeAudio?: boolean | undefined;
 };
 
@@ -287,6 +348,74 @@ export type SubtitleCue = {
   readonly endMs: number;
   readonly text: string;
   readonly voice?: string | undefined;
+};
+
+export type SubtitleTimingIssueKind =
+  | "overlap"
+  | "inverted-bounds"
+  | "too-short"
+  | "out-of-bounds";
+
+export type SubtitleTimingIssue = {
+  readonly cueIndex: number;
+  readonly kind: SubtitleTimingIssueKind;
+  readonly startMs: number;
+  readonly endMs: number;
+  readonly message: string;
+};
+
+export type SubtitleValidationOptions = {
+  readonly durationMs?: number | undefined;
+  readonly minCueDurationMs?: number | undefined;
+  readonly autoResolveOverlaps?: boolean | undefined;
+};
+
+export type SubtitleValidationResult = {
+  readonly valid: boolean;
+  readonly issues: readonly SubtitleTimingIssue[];
+  readonly resolvedCues: readonly SubtitleCue[];
+};
+
+export type SubtitleBurnInOptions = {
+  readonly fontSizePx?: number | undefined;
+  readonly position?: "bottom" | "top" | undefined;
+  readonly marginPx?: number | undefined;
+  readonly textColor?: string | undefined;
+  readonly backgroundColor?: string | undefined;
+};
+
+export type VideoContactSheetOptions = MediaCallOptions & {
+  readonly strategy?: FrameExtractStrategy | undefined;
+  readonly count?: number | undefined;
+  readonly columns?: number | undefined;
+  readonly cellMaxDimension?: number | undefined;
+  readonly gapPx?: number | undefined;
+  readonly showTimestamps?: boolean | undefined;
+  readonly qualityFilter?: FrameQualityFilter | undefined;
+  readonly format?: "webp" | "jpeg" | "png" | undefined;
+  readonly quality?: number | undefined;
+};
+
+export type VideoContactSheetTile = {
+  readonly index: number;
+  readonly timestampMs: number;
+  readonly rectPx: {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  };
+  readonly qualityMetrics?: FrameQualityMetrics | undefined;
+};
+
+export type VideoContactSheetResult = {
+  readonly data: Uint8Array;
+  readonly format: "webp" | "jpeg" | "png";
+  readonly mimeType: string;
+  readonly width: number;
+  readonly height: number;
+  readonly byteLength: number;
+  readonly tiles: readonly VideoContactSheetTile[];
 };
 
 export type ExportAnimationOptions = MediaCallOptions & {

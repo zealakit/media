@@ -147,6 +147,8 @@ pub fn probe_ebml(data: &[u8]) -> Result<VideoProbeMeta, MediaWasmError> {
         has_audio: !audio_tracks.is_empty(),
         video_tracks,
         audio_tracks,
+        subtitle_tracks: Vec::new(),
+        chapters: Vec::new(),
         keyframe_timestamps_ms,
         byte_length: data.len() as u64,
     })
@@ -205,6 +207,13 @@ fn parse_track_entry(
             width,
             height,
             fps: 30.0,
+            effective_fps: Some(30.0),
+            is_vfr: Some(false),
+            has_b_frames: Some(false),
+            total_frames: None,
+            avg_gop_frames: None,
+            rotation_degrees: Some(0),
+            color_info: None,
             bitrate_bps: None,
             keyframe_count: 0,
         });

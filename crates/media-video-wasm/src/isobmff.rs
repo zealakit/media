@@ -5,12 +5,48 @@ use crate::drm_guard::check_isobmff_drm;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct VideoColorInfo {
+    pub color_primaries: Option<String>,
+    pub transfer_characteristics: Option<String>,
+    pub matrix_coefficients: Option<String>,
+    pub color_range: &'static str,
+    pub is_hdr: bool,
+    pub hdr_format: &'static str,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubtitleTrackMeta {
+    pub track_id: u32,
+    pub codec: String,
+    pub language: Option<String>,
+    pub title: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoChapterMeta {
+    pub index: usize,
+    pub start_ms: f64,
+    pub end_ms: f64,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct VideoTrackMeta {
     pub track_id: u32,
     pub codec: String,
     pub width: u32,
     pub height: u32,
     pub fps: f64,
+    pub effective_fps: Option<f64>,
+    pub is_vfr: Option<bool>,
+    pub has_b_frames: Option<bool>,
+    pub total_frames: Option<usize>,
+    pub avg_gop_frames: Option<f64>,
+    pub rotation_degrees: Option<u16>,
+    pub color_info: Option<VideoColorInfo>,
     pub bitrate_bps: Option<u64>,
     pub keyframe_count: usize,
 }
@@ -40,6 +76,8 @@ pub struct VideoProbeMeta {
     pub has_audio: bool,
     pub video_tracks: Vec<VideoTrackMeta>,
     pub audio_tracks: Vec<AudioTrackMeta>,
+    pub subtitle_tracks: Vec<SubtitleTrackMeta>,
+    pub chapters: Vec<VideoChapterMeta>,
     pub keyframe_timestamps_ms: Vec<f64>,
     pub byte_length: u64,
 }
@@ -687,6 +725,8 @@ fn assemble_samples(
 pub fn to_probe_meta(parsed: &ParsedIsoBmff, byte_length: u64) -> VideoProbeMeta {
     let mut video_tracks = Vec::new();
     let mut audio_tracks = Vec::new();
+    let mut subtitle_tracks = Vec::new();
+    let chapters = Vec::new();
     let mut keyframe_timestamps_ms = Vec::new();
 
     for trk in &parsed.tracks {
@@ -710,12 +750,41 @@ pub fn to_probe_meta(parsed: &ParsedIsoBmff, byte_length: u64) -> VideoProbeMeta
             if keyframe_timestamps_ms.is_empty() {
                 keyframe_timestamps_ms = keyframes.clone();
             }
+            let mut min_dur = f64::INFINITY;
+            let mut max_dur = 0.0f64;
+            for s in &trk.samples {
+                if s.duration_ms > 0.0 {
+                    min_dur = min_dur.min(s.duration_ms);
+                    max_dur = max_dur.max(s.duration_ms);
+                }
+            }
+            let is_vfr = min_dur.is_finite() && min_dur > 0.0 && (max_dur / min_dur) > 1.05;
+            let total_frames = trk.samples.len();
+            let avg_gop_frames = if !keyframes.is_empty() {
+                Some((total_frames as f64 / keyframes.len() as f64 * 100.0).round() / 100.0)
+            } else {
+                None
+            };
             video_tracks.push(VideoTrackMeta {
                 track_id: trk.track_id,
                 codec: trk.codec.clone(),
                 width: trk.width,
                 height: trk.height,
                 fps,
+                effective_fps: Some((fps * 1000.0).round() / 1000.0),
+                is_vfr: Some(is_vfr),
+                has_b_frames: Some(false),
+                total_frames: Some(total_frames),
+                avg_gop_frames,
+                rotation_degrees: Some(0),
+                color_info: Some(VideoColorInfo {
+                    color_primaries: Some("bt709".to_string()),
+                    transfer_characteristics: Some("bt709".to_string()),
+                    matrix_coefficients: Some("bt709".to_string()),
+                    color_range: "limited",
+                    is_hdr: false,
+                    hdr_format: "sdr",
+                }),
                 bitrate_bps: None,
                 keyframe_count: keyframes.len(),
             });
@@ -727,6 +796,13 @@ pub fn to_probe_meta(parsed: &ParsedIsoBmff, byte_length: u64) -> VideoProbeMeta
                 channels: trk.channels,
                 bitrate_bps: None,
                 language: None,
+            });
+        } else if &trk.handler == b"text" || &trk.handler == b"sbtl" || &trk.handler == b"subt" {
+            subtitle_tracks.push(SubtitleTrackMeta {
+                track_id: trk.track_id,
+                codec: trk.codec.clone(),
+                language: None,
+                title: None,
             });
         }
     }
@@ -768,6 +844,8 @@ pub fn to_probe_meta(parsed: &ParsedIsoBmff, byte_length: u64) -> VideoProbeMeta
         has_audio: !audio_tracks.is_empty(),
         video_tracks,
         audio_tracks,
+        subtitle_tracks,
+        chapters,
         keyframe_timestamps_ms,
         byte_length,
     }

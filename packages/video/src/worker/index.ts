@@ -3,11 +3,14 @@ import {
   demuxAudioFromBuffer,
   probeVideoInput,
   runAssignAudioWasm,
+  runBuildContactSheetWasm,
+  runEvaluateFrameQualityWasm,
   runExportAnimationWasm,
   runFormatSubtitlesWasm,
   runParseSubtitlesWasm,
   runRemapSubtitlesWasm,
   runSpliceVideoWasm,
+  runValidateSubtitlesWasm,
   setVideoWasmSource,
   trimVideoKeyframe,
 } from "../wasm-bridge.js";
@@ -70,6 +73,23 @@ export async function dispatchVideoWorkerOp(
         p["videoBytes"] as Uint8Array,
         p["audioBytes"] as Uint8Array,
         p["options"] ?? {},
+      );
+    case "validateSubtitles":
+      return runValidateSubtitlesWasm(
+        p["cues"] as Parameters<typeof runValidateSubtitlesWasm>[0],
+        p["options"] as Parameters<typeof runValidateSubtitlesWasm>[1],
+      );
+    case "evaluateFrameQuality":
+      return runEvaluateFrameQualityWasm(
+        p["rgba"] as Uint8Array,
+        p["width"] as number,
+        p["height"] as number,
+        p["filter"] as Parameters<typeof runEvaluateFrameQualityWasm>[3],
+      );
+    case "buildContactSheet":
+      return runBuildContactSheetWasm(
+        p["packedRgba"] as Uint8Array,
+        p["options"] as Parameters<typeof runBuildContactSheetWasm>[1],
       );
     default:
       throw new MediaError(

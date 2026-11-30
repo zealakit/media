@@ -1,11 +1,15 @@
 import {
   assignAudioToVideo,
+  buildVideoContactSheet,
   demuxAudioTrack,
   exportVideoAnimation,
   extractVideoFrames,
+  formatSubtitles,
+  parseSubtitles,
   probeVideo,
   spliceVideo,
   trimVideo,
+  validateSubtitles,
 } from "../api.js";
 import {
   MediaError,
@@ -299,6 +303,67 @@ export function createMediaToolExecutor(
               channels: res.channels,
               audioTrackCount: res.audioTrackCount,
               byteLength: res.byteLength,
+            },
+          };
+        }
+        case "media_video_subtitles": {
+          const text = String(args["text"] ?? "");
+          const cues = await parseSubtitles(text);
+          const validation = validateSubtitles(cues, {
+            durationMs:
+              typeof args["durationMs"] === "number"
+                ? args["durationMs"]
+                : undefined,
+            minCueDurationMs:
+              typeof args["minCueDurationMs"] === "number"
+                ? args["minCueDurationMs"]
+                : undefined,
+            autoResolveOverlaps: args["autoResolveOverlaps"] === true,
+          });
+          const outFormat =
+            (args["outputFormat"] as "srt" | "vtt" | undefined) ?? "vtt";
+          const formatted = await formatSubtitles(
+            validation.resolvedCues,
+            outFormat,
+          );
+          return {
+            ok: true,
+            data: {
+              valid: validation.valid,
+              issues: validation.issues,
+              cueCount: validation.resolvedCues.length,
+              formatted,
+            },
+          };
+        }
+        case "media_video_contact_sheet": {
+          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const res = await buildVideoContactSheet(bytes, {
+            limits,
+            count:
+              typeof args["count"] === "number" ? args["count"] : undefined,
+            columns:
+              typeof args["columns"] === "number" ? args["columns"] : undefined,
+            cellMaxDimension:
+              typeof args["cellMaxDimension"] === "number"
+                ? args["cellMaxDimension"]
+                : undefined,
+            showTimestamps:
+              typeof args["showTimestamps"] === "boolean"
+                ? args["showTimestamps"]
+                : undefined,
+          });
+          const outputRef = await host.putBytes(res.data, res.mimeType);
+          return {
+            ok: true,
+            data: {
+              outputRef,
+              format: res.format,
+              mimeType: res.mimeType,
+              width: res.width,
+              height: res.height,
+              byteLength: res.byteLength,
+              tiles: res.tiles,
             },
           };
         }

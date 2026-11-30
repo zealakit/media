@@ -135,4 +135,38 @@ export const VIDEO_TOOL_DEFINITIONS: readonly MediaToolDefinition[] = [
       },
     },
   },
+  {
+    name: "media_video_subtitles",
+    description:
+      "Parse, validate overlapping/out-of-bounds cues, remap across kept segments, and format SRT/VTT subtitles.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["text"],
+      properties: {
+        text: { type: "string", minLength: 1 },
+        outputFormat: { type: "string", enum: ["srt", "vtt"] },
+        durationMs: { type: "number", minimum: 0 },
+        minCueDurationMs: { type: "number", minimum: 0 },
+        autoResolveOverlaps: { type: "boolean" },
+      },
+    },
+  },
+  {
+    name: "media_video_contact_sheet",
+    description:
+      "Build a timestamped WebP contact sheet grid from representative video frames.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["fileRef"],
+      properties: {
+        fileRef: { type: "string", minLength: 1 },
+        count: { type: "integer", minimum: 1, maximum: 36 },
+        columns: { type: "integer", minimum: 1, maximum: 16 },
+        cellMaxDimension: { type: "integer", minimum: 32, maximum: 1024 },
+        showTimestamps: { type: "boolean" },
+      },
+    },
+  },
 ];

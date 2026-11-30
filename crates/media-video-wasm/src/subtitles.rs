@@ -187,3 +187,115 @@ pub fn remap_subtitles_for_segments(
     }
     out
 }
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubtitleTimingIssue {
+    pub cue_index: usize,
+    pub kind: &'static str,
+    pub start_ms: f64,
+    pub end_ms: f64,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubtitleValidationOpts {
+    pub duration_ms: Option<f64>,
+    pub min_cue_duration_ms: Option<f64>,
+    pub auto_resolve_overlaps: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubtitleValidationResult {
+    pub valid: bool,
+    pub issues: Vec<SubtitleTimingIssue>,
+    pub resolved_cues: Vec<SubtitleCue>,
+}
+
+pub fn validate_subtitles(
+    cues: &[SubtitleCue],
+    opts: &SubtitleValidationOpts,
+) -> SubtitleValidationResult {
+    let min_dur = opts.min_cue_duration_ms.unwrap_or(200.0).max(0.0);
+    let max_dur = opts.duration_ms;
+    let auto_resolve = opts.auto_resolve_overlaps.unwrap_or(false);
+
+    let mut issues = Vec::new();
+    let mut resolved = cues.to_vec();
+
+    for (i, cue) in resolved.iter_mut().enumerate() {
+        if !cue.start_ms.is_finite() || !cue.end_ms.is_finite() || cue.start_ms < 0.0 || cue.end_ms <= cue.start_ms {
+            issues.push(SubtitleTimingIssue {
+                cue_index: i,
+                kind: "inverted-bounds",
+                start_ms: cue.start_ms,
+                end_ms: cue.end_ms,
+                message: format!("Cue {i} has inverted or negative bounds [{}, {}].", cue.start_ms, cue.end_ms),
+            });
+            if auto_resolve {
+                cue.start_ms = cue.start_ms.max(0.0);
+                if cue.end_ms <= cue.start_ms {
+                    cue.end_ms = cue.start_ms + min_dur.max(100.0);
+                }
+            }
+        } else if cue.end_ms - cue.start_ms < min_dur {
+            issues.push(SubtitleTimingIssue {
+                cue_index: i,
+                kind: "too-short",
+                start_ms: cue.start_ms,
+                end_ms: cue.end_ms,
+                message: format!("Cue {i} duration {}ms is below minCueDurationMs {min_dur}ms.", cue.end_ms - cue.start_ms),
+            });
+        }
+        if let Some(limit) = max_dur {
+            if cue.end_ms > limit {
+                issues.push(SubtitleTimingIssue {
+                    cue_index: i,
+                    kind: "out-of-bounds",
+                    start_ms: cue.start_ms,
+                    end_ms: cue.end_ms,
+                    message: format!("Cue {i} endMs {} exceeds video duration {limit}ms.", cue.end_ms),
+                });
+                if auto_resolve {
+                    cue.end_ms = limit;
+                    if cue.start_ms > cue.end_ms {
+                        cue.start_ms = (limit - min_dur).max(0.0);
+                    }
+                }
+            }
+        }
+    }
+
+    for i in 1..resolved.len() {
+        let prev_end = resolved[i - 1].end_ms;
+        let curr_start = resolved[i].start_ms;
+        if curr_start < prev_end {
+            issues.push(SubtitleTimingIssue {
+                cue_index: i,
+                kind: "overlap",
+                start_ms: curr_start,
+                end_ms: prev_end,
+                message: format!("Cue {i} startMs ({curr_start}) overlaps cue {} endMs ({prev_end}).", i - 1),
+            });
+            if auto_resolve {
+                let prev_start = resolved[i - 1].start_ms;
+                let clamped = curr_start.max(prev_start + 1.0);
+                resolved[i - 1].end_ms = clamped;
+                if resolved[i].start_ms < clamped {
+                    resolved[i].start_ms = clamped;
+                }
+                if resolved[i].end_ms <= resolved[i].start_ms {
+                    resolved[i].end_ms = resolved[i].start_ms + min_dur.max(100.0);
+                }
+            }
+        }
+    }
+
+    SubtitleValidationResult {
+        valid: issues.is_empty(),
+        issues,
+        resolved_cues: resolved,
+    }
+}

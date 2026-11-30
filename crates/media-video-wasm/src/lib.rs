@@ -4,9 +4,11 @@
 
 pub mod anim;
 pub mod assign_audio;
+pub mod contact_sheet;
 pub mod demux_audio;
 pub mod drm_guard;
 pub mod ebml;
+pub mod frame_quality;
 pub mod isobmff;
 pub mod scene_delta;
 pub mod splice;
@@ -15,12 +17,22 @@ pub mod trim_mux;
 
 pub use anim::{export_animation_from_rgba, ExportAnimOpts};
 pub use assign_audio::{assign_audio_to_video, AssignAudioMeta, AssignAudioOpts};
+pub use contact_sheet::{
+    build_contact_sheet, ContactSheetOpts, ContactSheetRect, ContactSheetTileInput,
+    ContactSheetTileMeta,
+};
 pub use demux_audio::demux_audio_track;
-pub use isobmff::{AudioTrackMeta, VideoProbeMeta, VideoTrackMeta};
+pub use frame_quality::{evaluate_frame_quality, FrameQualityFilterOpts, FrameQualityMetrics};
+pub use isobmff::{
+    AudioTrackMeta, SubtitleTrackMeta, VideoChapterMeta, VideoColorInfo, VideoProbeMeta,
+    VideoTrackMeta,
+};
 pub use scene_delta::{evaluate_scene_delta, SceneDeltaResult};
 pub use splice::{splice_video_keyframe, SpliceVideoMeta, SpliceVideoOpts};
 pub use subtitles::{
-    format_subtitles, parse_subtitles, remap_subtitles_for_segments, SubtitleCue, TimeSegment,
+    format_subtitles, parse_subtitles, remap_subtitles_for_segments, validate_subtitles,
+    SubtitleCue, SubtitleTimingIssue, SubtitleValidationOpts, SubtitleValidationResult,
+    TimeSegment,
 };
 pub use trim_mux::{
     mux_mp4_from_chunks, scan_box_ranges, trim_mp4_buffer, ByteRangeRequest, MuxChunkMeta,
@@ -412,6 +424,90 @@ pub extern "C" fn vid_export_animation(
     with_input_bytes(frames_ptr, frames_len, |frames| {
         match anim::export_animation_from_rgba(frames, width, height, &opts) {
             Ok((bytes, meta)) => write_ok(bytes, meta),
+            Err(e) => write_err(&e),
+        }
+    })
+}
+
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
+#[no_mangle]
+pub extern "C" fn vid_validate_subtitles(ptr: u32, len: u32, opts_ptr: u32, opts_len: u32) -> u32 {
+    let opts: subtitles::SubtitleValidationOpts = with_input_bytes(opts_ptr, opts_len, |raw| {
+        if raw.is_empty() {
+            subtitles::SubtitleValidationOpts::default()
+        } else {
+            serde_json::from_slice(raw).unwrap_or_default()
+        }
+    });
+    with_input_bytes(ptr, len, |raw| {
+        let cues: Vec<subtitles::SubtitleCue> = match serde_json::from_slice(raw) {
+            Ok(c) => c,
+            Err(e) => {
+                return write_err(&MediaWasmError::subtitle_cues_invalid(&format!(
+                    "invalid cues JSON: {e}"
+                )));
+            }
+        };
+        let res = subtitles::validate_subtitles(&cues, &opts);
+        write_ok(Vec::new(), serde_json::to_vec(&res).unwrap_or_default())
+    })
+}
+
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
+#[no_mangle]
+pub extern "C" fn vid_evaluate_frame_quality(
+    ptr: u32,
+    len: u32,
+    width: u32,
+    height: u32,
+    opts_ptr: u32,
+    opts_len: u32,
+) -> u32 {
+    let opts: frame_quality::FrameQualityFilterOpts = with_input_bytes(opts_ptr, opts_len, |raw| {
+        if raw.is_empty() {
+            frame_quality::FrameQualityFilterOpts::default()
+        } else {
+            serde_json::from_slice(raw).unwrap_or_default()
+        }
+    });
+    with_input_bytes(ptr, len, |rgba| {
+        let metrics = frame_quality::evaluate_frame_quality(rgba, width, height, &opts);
+        write_ok(Vec::new(), serde_json::to_vec(&metrics).unwrap_or_default())
+    })
+}
+
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
+#[no_mangle]
+pub extern "C" fn vid_build_contact_sheet(
+    ptr: u32,
+    len: u32,
+    opts_ptr: u32,
+    opts_len: u32,
+) -> u32 {
+    let opts: contact_sheet::ContactSheetOpts = with_input_bytes(opts_ptr, opts_len, |raw| {
+        if raw.is_empty() {
+            contact_sheet::ContactSheetOpts::default()
+        } else {
+            serde_json::from_slice(raw).unwrap_or_default()
+        }
+    });
+    with_input_bytes(ptr, len, |packed| {
+        match contact_sheet::build_contact_sheet(packed, &opts) {
+            Ok((bytes, width, height, tiles)) => {
+                let meta = serde_json::to_vec(&json!({
+                    "format": "webp",
+                    "mimeType": "image/webp",
+                    "width": width,
+                    "height": height,
+                    "byteLength": bytes.len(),
+                    "tiles": tiles,
+                }))
+                .unwrap_or_default();
+                write_ok(bytes, meta)
+            }
             Err(e) => write_err(&e),
         }
     })
