@@ -1,0 +1,24 @@
+{
+  "name": "@zealakit/media-node-ai-example",
+  "version": "1.0.0-beta.1",
+  "private": true,
+  "keywords": [
+    "zealakit",
+    "media",
+    "example",
+    "nodejs",
+    "ai-tools"
+  ],
+  "type": "module",
+  "author": "nqhed - Huy Ed. Nguyen",
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "start": "node --experimental-strip-types src/main.ts"
+  },
+  "dependencies": {
+    "@zealakit/media-audio": "workspace:*",
+    "@zealakit/media-image": "workspace:*",
+    "@zealakit/media-video": "workspace:*"
+  }
+}

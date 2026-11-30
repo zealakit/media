@@ -1,0 +1,6 @@
+pub const IMAGE_MAX_BYTES: usize = 104_857_600;
+pub const IMAGE_MAX_PIXELS: u64 = 100_000_000;
+pub const IMAGE_MAX_DIM: u32 = 16_384;
+pub const AUDIO_MAX_BYTES: usize = 536_870_912;
+pub const VIDEO_MAX_TYPED_ARRAY_BYTES: usize = 268_435_456;
+pub const VIDEO_MAX_BLOB_BYTES: u64 = 2_147_483_648;

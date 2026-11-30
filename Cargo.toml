@@ -1,0 +1,34 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/media-common",
+  "crates/media-image-wasm",
+  "crates/media-image-avif-wasm",
+  "crates/media-image-svg-wasm",
+  "crates/media-video-wasm",
+  "crates/media-audio-wasm",
+  "crates/zealakit-media",
+]
+
+[workspace.package]
+version = "1.0.0-beta.1"
+edition = "2021"
+license = "MIT"
+authors = ["nqhed - Huy Ed. Nguyen"]
+repository = "https://github.com/zealakit/media"
+homepage = "https://github.com/zealakit/media"
+rust-version = "1.88"
+
+[workspace.dependencies]
+serde = { version = "1.0", default-features = false, features = [
+  "derive",
+  "alloc",
+] }
+serde_json = { version = "1.0", default-features = false, features = ["alloc"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

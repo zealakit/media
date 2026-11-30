@@ -1,0 +1,14 @@
+# Changelog
+
+## Unreleased
+
+- Initial `@zealakit/media` Rust/Wasm cores (`media-image`, `media-video`, `media-audio`), AI `/tools`, headless UI adapters (`vanilla`, `react`, `vue`, `svelte`), conformance suite, and Playwright e2e verification.
+- Added Creative Studio, Privacy Sanitization & Smart DSP Pipelines: image adjustments (`brightness`/`contrast`/`saturation`/`sharpen`/`grayscale`), ROI redaction (`redactImageRegions`, `<ImageRedactionBox>`), Vision-AI grid (`compositeImageGrid`), multi-cut video splicing (`spliceVideo`, `<VideoSegmentTrack>`), `.srt`/`.vtt` subtitles, Animated WebP/GIF export (`exportVideoAnimation`), EBU R128 loudness & biquad cleanup (`measureLoudness`, `normalizeAudio`), speaker-turn hints (`detectSpeakerHints`), and `ReadableStream` ingestion (`probeImageStream`, `probeVideoStream`, `probeAudioStream`, `splitAudioStreamForStt`).
+- Added `assignAudioToVideo` and `media_video_assign_audio` to replace or add audio tracks onto MP4/MOV video with pure-Rust zero-reencode muxing (M4A/MP4/MOV, ADTS AAC, MP3) and optional WebCodecs AAC fallback for WAV/OGG.
+- Prepared dual `crates.io` (`zealakit-media`, `zealakit-media-common`, `zealakit-media-image`, `zealakit-media-image-avif`, `zealakit-media-image-svg`, `zealakit-media-video`, `zealakit-media-audio`) and `npm` distribution by gating linear-memory Wasm exports behind `--features wasm-abi`, exposing native Rust helpers + `MediaError` (`Display`/`Error`), and adding `pnpm cargo:check`.
+- Phase 5 Media Intelligence, Studio Editing & Pipeline Runtime:
+  - Per-core `run*Pipeline` & `run*Batch`, throttled `onProgress`, `maxMemoryBytes`/`maxQueuedJobs` backpressure (`MD1008_CONCURRENCY_LIMIT_EXCEEDED`), and per-job `timeoutMs` watchdogs (`MD1009_OPERATION_TIMEOUT`).
+  - Selective `MetadataPolicy` (`retainFields`, `stripSensitive`, unconditional redaction strip), `analyzeImage` (palette, ThumbHash/LQIP, `dhash64`/`phash64` + `compareImageFingerprints`), lazy sandboxed SVG rasterizer (`crates/media-image-svg-wasm`, `rasterizeVector`, `MD2008`), polygon/ellipse redaction masks (`MD2009`), and standardized `ImageOperationVerification`.
+  - Video `validateSubtitles`, safe `Canvas2D` `burnSubtitlesOnFrame`, `evaluateFrameQuality` / `qualityFilter`, self-contained `buildVideoContactSheet`, and `probeVideo` v2 (`effectiveFps`, `isVfr`, `totalFrames`, `avgGopFrames`, `colorInfo`, `subtitleTracks`, `chapters`).
+  - Audio FLAC/M4A/WebM probing + `registerAudioCodecAdapter` / `getAudioCapabilities`, VAD-gated `enhanceSpeech`, and AI-ready `analyzeAudioSegments`.
+  - Interactive studio UI primitives (`ImageMaskOverlay`, `ImageMaskVertex`, `VideoTimelineRuler`, `VideoScrubber`, `VideoChapterMarkers`, `AudioTimeRuler`, `AudioPlayhead`, `AudioSegmentNav`) across `vanilla`, `react`, `vue`, and `svelte`, plus 24 total AI `/tools`.

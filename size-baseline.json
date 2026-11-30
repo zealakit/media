@@ -1,0 +1,24 @@
+{
+  "version": "1.0.0-beta.1",
+  "ceilingsGzBytes": {
+    "packages/image/dist/index.js": 18432,
+    "packages/image/wasm/media_image_wasm.wasm": 460800,
+    "packages/image/wasm/media_image_svg_wasm.wasm": 225280,
+    "packages/video/dist/index.js": 20480,
+    "packages/video/wasm/media_video_wasm.wasm": 327680,
+    "packages/audio/dist/index.js": 18432,
+    "packages/audio/wasm/media_audio_wasm.wasm": 491520,
+    "packages/image-vanilla/dist/index.js": 20480,
+    "packages/image-react/dist/index.js": 20480,
+    "packages/image-vue/dist/index.js": 20480,
+    "packages/image-svelte/dist/index.js": 20480,
+    "packages/video-vanilla/dist/index.js": 20480,
+    "packages/video-react/dist/index.js": 20480,
+    "packages/video-vue/dist/index.js": 20480,
+    "packages/video-svelte/dist/index.js": 20480,
+    "packages/audio-vanilla/dist/index.js": 20480,
+    "packages/audio-react/dist/index.js": 20480,
+    "packages/audio-vue/dist/index.js": 20480,
+    "packages/audio-svelte/dist/index.js": 20480
+  }
+}

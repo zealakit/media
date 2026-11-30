@@ -1,0 +1,75 @@
+{
+  "name": "@zealakit/media-video-react",
+  "version": "1.0.0-beta.1",
+  "private": false,
+  "type": "module",
+  "sideEffects": false,
+  "description": "Zero-style composable headless React primitives for @zealakit/media-video.",
+  "keywords": [
+    "zealakit",
+    "media",
+    "video",
+    "trimmer",
+    "timeline",
+    "scrubber",
+    "chapters",
+    "react",
+    "headless-ui",
+    "accessibility",
+    "as-child"
+  ],
+  "author": "nqhed - Huy Ed. Nguyen",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zealakit/media.git",
+    "directory": "packages/video-react"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "publishConfig": {
+    "access": "public"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dependencies": {},
+  "peerDependencies": {
+    "@zealakit/media-video": "^1.0.0-beta.1",
+    "@zealakit/ui-engine": "^1.0.0-beta.1",
+    "react": ">=18 <20",
+    "react-dom": ">=18 <20"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@zealakit/media-conformance": "workspace:*",
+    "@zealakit/media-video": "workspace:*",
+    "@zealakit/media-ui-core": "workspace:*",
+    "@zealakit/ui-engine": "^1.0.0-beta.1",
+    "happy-dom": "^21.0.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && node ../../scripts/vendor-core.mjs packages/video-react",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tests/tsconfig.json --noEmit",
+    "test": "pnpm build && node --import ./tests/setup.ts --test tests/*.test.ts",
+    "clean": "rm -rf dist",
+    "prepack": "pnpm run build"
+  }
+}

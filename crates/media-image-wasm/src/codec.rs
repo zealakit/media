@@ -1,0 +1,162 @@
+use image_webp::{ColorType as WebpColorType, WebPDecoder, WebPEncoder};
+use jpeg_encoder::{ColorType as JpegColorType, Encoder as JpegEncoder};
+use zealakit_media_common::error::MediaWasmError;
+use std::io::Cursor;
+use zune_jpeg::zune_core::colorspace::ColorSpace;
+use zune_jpeg::zune_core::options::DecoderOptions;
+use zune_jpeg::JpegDecoder;
+
+pub struct DecodedRgba {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+pub fn decode_image_rgba(bytes: &[u8], format: &str) -> Result<DecodedRgba, MediaWasmError> {
+    match format {
+        "png" => decode_png(bytes),
+        "jpeg" => decode_jpeg(bytes),
+        "webp" => decode_webp(bytes),
+        _ => Err(MediaWasmError::unsupported_format("decode format unsupported in core wasm")),
+    }
+}
+
+fn decode_png(bytes: &[u8]) -> Result<DecodedRgba, MediaWasmError> {
+    let mut decoder = png::Decoder::new(Cursor::new(bytes));
+    decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut reader = decoder
+        .read_info()
+        .map_err(|_| MediaWasmError::corrupt_image("PNG header error"))?;
+    let mut buf = vec![0u8; reader.output_buffer_size()];
+    let info = reader
+        .next_frame(&mut buf)
+        .map_err(|_| MediaWasmError::corrupt_image("PNG frame error"))?;
+    let raw = &buf[..info.buffer_size()];
+    let rgba = match info.color_type {
+        png::ColorType::Rgba => raw.to_vec(),
+        png::ColorType::Rgb => {
+            let mut out = Vec::with_capacity((info.width * info.height * 4) as usize);
+            for chunk in raw.as_chunks::<3>().0 {
+                out.extend_from_slice(&[chunk[0], chunk[1], chunk[2], 255]);
+            }
+            out
+        }
+        png::ColorType::Grayscale => {
+            let mut out = Vec::with_capacity((info.width * info.height * 4) as usize);
+            for &g in raw {
+                out.extend_from_slice(&[g, g, g, 255]);
+            }
+            out
+        }
+        png::ColorType::GrayscaleAlpha => {
+            let mut out = Vec::with_capacity((info.width * info.height * 4) as usize);
+            for chunk in raw.as_chunks::<2>().0 {
+                out.extend_from_slice(&[chunk[0], chunk[0], chunk[0], chunk[1]]);
+            }
+            out
+        }
+        png::ColorType::Indexed => {
+            return Err(MediaWasmError::corrupt_image("unexpanded indexed PNG"));
+        }
+    };
+    Ok(DecodedRgba {
+        width: info.width,
+        height: info.height,
+        rgba,
+    })
+}
+
+fn decode_jpeg(bytes: &[u8]) -> Result<DecodedRgba, MediaWasmError> {
+    let opts = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA);
+    let mut decoder = JpegDecoder::new_with_options(bytes, opts);
+    let rgba = decoder
+        .decode()
+        .map_err(|_| MediaWasmError::corrupt_image("JPEG decode error"))?;
+    let info = decoder
+        .info()
+        .ok_or_else(|| MediaWasmError::corrupt_image("missing JPEG info after decode"))?;
+    Ok(DecodedRgba {
+        width: u32::from(info.width),
+        height: u32::from(info.height),
+        rgba,
+    })
+}
+
+fn decode_webp(bytes: &[u8]) -> Result<DecodedRgba, MediaWasmError> {
+    let mut decoder = WebPDecoder::new(Cursor::new(bytes))
+        .map_err(|_| MediaWasmError::corrupt_image("WebP decode error"))?;
+    let (width, height) = decoder.dimensions();
+    let has_alpha = decoder.has_alpha();
+    let expected = if has_alpha {
+        (width as usize) * (height as usize) * 4
+    } else {
+        (width as usize) * (height as usize) * 3
+    };
+    let mut raw = vec![0u8; expected];
+    decoder
+        .read_image(&mut raw)
+        .map_err(|_| MediaWasmError::corrupt_image("WebP read error"))?;
+    let rgba = if has_alpha {
+        raw
+    } else {
+        let mut out = Vec::with_capacity((width as usize) * (height as usize) * 4);
+        for chunk in raw.as_chunks::<3>().0 {
+            out.extend_from_slice(&[chunk[0], chunk[1], chunk[2], 255]);
+        }
+        out
+    };
+    Ok(DecodedRgba { width, height, rgba })
+}
+
+pub fn encode_image_rgba(
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+    format: &str,
+    quality: u8,
+    background: [u8; 4],
+) -> Result<(Vec<u8>, &'static str), MediaWasmError> {
+    match format {
+        "png" => {
+            let mut out = Vec::new();
+            {
+                let mut enc = png::Encoder::new(&mut out, width, height);
+                enc.set_color(png::ColorType::Rgba);
+                enc.set_depth(png::BitDepth::Eight);
+                let mut writer = enc
+                    .write_header()
+                    .map_err(|_| MediaWasmError::corrupt_image("PNG encode header"))?;
+                writer
+                    .write_image_data(rgba)
+                    .map_err(|_| MediaWasmError::corrupt_image("PNG encode data"))?;
+            }
+            Ok((out, "image/png"))
+        }
+        "jpeg" => {
+            let mut rgb = Vec::with_capacity((width as usize) * (height as usize) * 3);
+            let bg_r = f32::from(background[0]);
+            let bg_g = f32::from(background[1]);
+            let bg_b = f32::from(background[2]);
+            for px in rgba.as_chunks::<4>().0 {
+                let a = f32::from(px[3]) / 255.0;
+                let inv = 1.0 - a;
+                rgb.push((f32::from(px[0]) * a + bg_r * inv).round().clamp(0.0, 255.0) as u8);
+                rgb.push((f32::from(px[1]) * a + bg_g * inv).round().clamp(0.0, 255.0) as u8);
+                rgb.push((f32::from(px[2]) * a + bg_b * inv).round().clamp(0.0, 255.0) as u8);
+            }
+            let mut out = Vec::new();
+            let enc = JpegEncoder::new(&mut out, quality.clamp(1, 100));
+            enc.encode(&rgb, width as u16, height as u16, JpegColorType::Rgb)
+                .map_err(|_| MediaWasmError::corrupt_image("JPEG encode error"))?;
+            Ok((out, "image/jpeg"))
+        }
+        "webp" => {
+            let mut out = Vec::new();
+            let enc = WebPEncoder::new(&mut out);
+            enc.encode(rgba, width, height, WebpColorType::Rgba8)
+                .map_err(|_| MediaWasmError::corrupt_image("WebP encode error"))?;
+            Ok((out, "image/webp"))
+        }
+        _ => Err(MediaWasmError::unsupported_format("unknown encode format")),
+    }
+}
