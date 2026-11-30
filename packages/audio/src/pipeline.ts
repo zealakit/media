@@ -1,5 +1,6 @@
 import {
   convertAudio,
+  enhanceSpeech,
   normalizeAudio,
   probeAudio,
   trimSilence,
@@ -11,6 +12,7 @@ import {
   type MediaCallOptions,
   type MediaInput,
   type NormalizeAudioOptions,
+  type SpeechEnhanceOptions,
   type TrimSilenceOptions,
 } from "./types.js";
 
@@ -18,6 +20,10 @@ export type AudioPipelineStep =
   | {
       readonly op: "trimSilence";
       readonly options?: TrimSilenceOptions | undefined;
+    }
+  | {
+      readonly op: "enhanceSpeech";
+      readonly options?: SpeechEnhanceOptions | undefined;
     }
   | {
       readonly op: "normalize";
@@ -73,6 +79,23 @@ export async function runAudioPipeline(
         timeoutMs: step.options?.timeoutMs ?? options?.timeoutMs,
       });
       lastResult = res;
+      currentInput = res.data;
+    } else if (step.op === "enhanceSpeech") {
+      const res = await enhanceSpeech(currentInput, {
+        ...step.options,
+        signal,
+        limits: step.options?.limits ?? options?.limits,
+        timeoutMs: step.options?.timeoutMs ?? options?.timeoutMs,
+      });
+      const probed = await probeAudio(res.data, { signal });
+      lastResult = {
+        data: res.data,
+        format: res.format,
+        durationMs: res.measurement.durationMs,
+        sampleRate: probed.sampleRate,
+        channels: probed.channels,
+        byteLength: res.byteLength,
+      };
       currentInput = res.data;
     } else if (step.op === "normalize") {
       const res = await normalizeAudio(currentInput, {

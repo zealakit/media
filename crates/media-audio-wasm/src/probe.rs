@@ -24,6 +24,12 @@ pub fn probe_audio_bytes(data: &[u8]) -> Result<AudioProbeMeta, MediaWasmError> 
     if &data[0..4] == b"OggS" {
         return probe_ogg(data);
     }
+    if &data[0..4] == b"fLaC" {
+        return probe_flac(data);
+    }
+    if &data[0..4] == [0x1A, 0x45, 0xDF, 0xA3] {
+        return probe_webm(data);
+    }
     if &data[0..3] == b"ID3" || (data[0] == 0xFF && (data[1] & 0xE0) == 0xE0) {
         return probe_mp3(data);
     }
@@ -31,6 +37,60 @@ pub fn probe_audio_bytes(data: &[u8]) -> Result<AudioProbeMeta, MediaWasmError> 
         return probe_isobmff(data);
     }
     Err(MediaWasmError::invalid_audio("Unrecognized audio container."))
+}
+
+fn probe_flac(data: &[u8]) -> Result<AudioProbeMeta, MediaWasmError> {
+    // 4-byte 'fLaC' + 4-byte metadata block header + 34-byte STREAMINFO = 42 bytes min
+    if data.len() < 42 {
+        return Err(MediaWasmError::empty_or_truncated(data.len()));
+    }
+    let si = &data[8..42];
+    let sr = (u32::from(si[10]) << 12) | (u32::from(si[11]) << 4) | (u32::from(si[12]) >> 4);
+    let channels = u16::from(((si[12] >> 1) & 0x07) + 1);
+    let bit_depth = u16::from((((si[12] & 0x01) << 4) | (si[13] >> 4)) + 1);
+    let total_samples = (u64::from(si[13] & 0x0F) << 32)
+        | (u64::from(si[14]) << 24)
+        | (u64::from(si[15]) << 16)
+        | (u64::from(si[16]) << 8)
+        | u64::from(si[17]);
+    let duration_ms = if sr > 0 && total_samples > 0 {
+        (total_samples as f64 / f64::from(sr)) * 1000.0
+    } else {
+        0.0
+    };
+    let bitrate_bps = if duration_ms > 0.0 {
+        Some(((data.len() as f64 * 8_000.0) / duration_ms) as u64)
+    } else {
+        None
+    };
+    Ok(AudioProbeMeta {
+        format: "flac",
+        codec: "flac",
+        duration_ms,
+        sample_rate: sr.max(8000),
+        channels,
+        bit_depth: Some(bit_depth),
+        bitrate_bps,
+        byte_length: data.len(),
+    })
+}
+
+fn probe_webm(data: &[u8]) -> Result<AudioProbeMeta, MediaWasmError> {
+    let codec = if data.windows(6).any(|w| w == b"A_OPUS") {
+        "opus"
+    } else {
+        "vorbis"
+    };
+    Ok(AudioProbeMeta {
+        format: "webm",
+        codec,
+        duration_ms: 0.0,
+        sample_rate: 48_000,
+        channels: 2,
+        bit_depth: None,
+        bitrate_bps: None,
+        byte_length: data.len(),
+    })
 }
 
 fn read_u32_be(data: &[u8], off: usize) -> Option<u32> {

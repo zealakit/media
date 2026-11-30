@@ -72,6 +72,18 @@ type WasmExports = {
     optsPtr: number,
     optsLen: number,
   ) => number;
+  readonly aud_enhance_speech: (
+    ptr: number,
+    len: number,
+    optsPtr: number,
+    optsLen: number,
+  ) => number;
+  readonly aud_analyze_segments: (
+    ptr: number,
+    len: number,
+    optsPtr: number,
+    optsLen: number,
+  ) => number;
 };
 
 let wasmExports: WasmExports | null = null;
@@ -466,7 +478,6 @@ export async function callAudMeasureLoudness<T>(bytes: Uint8Array): Promise<T> {
   });
   return JSON.parse(metaText) as T;
 }
-
 export async function callAudNormalizeAudio<T>(
   bytes: Uint8Array,
   opts: unknown,
@@ -496,6 +507,41 @@ export async function callAudDetectSpeakerHints<T>(
   withAlloc(exp, bytes, (ptr, len) => {
     withAlloc(exp, optsBytes, (oPtr, oLen) => {
       exp.aud_detect_speaker_hints(ptr, len, oPtr, oLen);
+      metaText = readResult(exp).metaText;
+    });
+  });
+  return JSON.parse(metaText) as T;
+}
+
+export async function callAudEnhanceSpeech<T>(
+  bytes: Uint8Array,
+  opts: unknown,
+): Promise<{ readonly data: Uint8Array; readonly meta: T }> {
+  const exp = await ensureAudioWasm();
+  const optsBytes = textEncoder.encode(JSON.stringify(opts));
+  let res: { readonly out: Uint8Array; readonly metaText: string } | undefined;
+  withAlloc(exp, bytes, (ptr, len) => {
+    withAlloc(exp, optsBytes, (oPtr, oLen) => {
+      exp.aud_enhance_speech(ptr, len, oPtr, oLen);
+      res = readResult(exp);
+    });
+  });
+  return {
+    data: res?.out ?? new Uint8Array(0),
+    meta: JSON.parse(res?.metaText ?? "{}") as T,
+  };
+}
+
+export async function callAudAnalyzeSegments<T>(
+  bytes: Uint8Array,
+  opts: unknown,
+): Promise<T> {
+  const exp = await ensureAudioWasm();
+  const optsBytes = textEncoder.encode(JSON.stringify(opts));
+  let metaText = "{}";
+  withAlloc(exp, bytes, (ptr, len) => {
+    withAlloc(exp, optsBytes, (oPtr, oLen) => {
+      exp.aud_analyze_segments(ptr, len, oPtr, oLen);
       metaText = readResult(exp).metaText;
     });
   });

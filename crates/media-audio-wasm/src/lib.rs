@@ -6,8 +6,10 @@ pub mod dsp;
 pub mod peaks;
 pub mod probe;
 pub mod resample;
+pub mod segments;
 pub mod silence;
 pub mod speaker_hints;
+pub mod speech_enhance;
 pub mod stt_split;
 
 pub use dsp::{measure_loudness, normalize_audio, LoudnessMeasurement, NormalizeAudioOpts};
@@ -16,11 +18,19 @@ pub use probe::{probe_audio_bytes, AudioProbeMeta};
 pub use resample::{
     decode_audio_to_f32, encode_ogg_bytes, encode_wav_bytes, resample_interleaved, DecodedPcm,
 };
+pub use segments::{
+    analyze_audio_segments, AnalyzeAudioSegmentsMeta, AnalyzeAudioSegmentsOpts,
+    TaggedAudioSegment,
+};
 pub use silence::{
     detect_silence, trim_silence_pcm, SilenceDetectMeta, SilenceDetectOpts, TimeSegment,
     TrimSilenceOpts,
 };
 pub use speaker_hints::{detect_speaker_hints, DetectSpeakerHintsOpts, SpeakerHint};
+pub use speech_enhance::{
+    enhance_speech, SpeechCleanFilterOpts, SpeechCompressorOpts, SpeechEnhanceMeta,
+    SpeechEnhanceOpts,
+};
 pub use stt_split::{split_for_stt, AudioSttChunkMeta, SplitForSttMeta, SplitForSttOpts};
 pub use zealakit_media_common::{MediaDomain, MediaError, MediaWasmError};
 
@@ -310,6 +320,44 @@ pub extern "C" fn aud_detect_speaker_hints(
     };
     with_input_bytes(ptr, len, |data| match speaker_hints::detect_speaker_hints(data, &opts) {
         Ok(hints) => write_ok(Vec::new(), serde_json::to_vec(&hints).unwrap_or_default()),
+        Err(e) => write_err(&e),
+    })
+}
+
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
+#[no_mangle]
+pub extern "C" fn aud_enhance_speech(
+    ptr: u32,
+    len: u32,
+    opts_ptr: u32,
+    opts_len: u32,
+) -> u32 {
+    let opts: speech_enhance::SpeechEnhanceOpts = match parse_opts(opts_ptr, opts_len) {
+        Ok(o) => o,
+        Err(e) => return write_err(&e),
+    };
+    with_input_bytes(ptr, len, |data| match speech_enhance::enhance_speech(data, &opts) {
+        Ok((bytes, meta)) => write_ok(bytes, serde_json::to_vec(&meta).unwrap_or_default()),
+        Err(e) => write_err(&e),
+    })
+}
+
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
+#[no_mangle]
+pub extern "C" fn aud_analyze_segments(
+    ptr: u32,
+    len: u32,
+    opts_ptr: u32,
+    opts_len: u32,
+) -> u32 {
+    let opts: segments::AnalyzeAudioSegmentsOpts = match parse_opts(opts_ptr, opts_len) {
+        Ok(o) => o,
+        Err(e) => return write_err(&e),
+    };
+    with_input_bytes(ptr, len, |data| match segments::analyze_audio_segments(data, &opts) {
+        Ok(res) => write_ok(Vec::new(), serde_json::to_vec(&res).unwrap_or_default()),
         Err(e) => write_err(&e),
     })
 }

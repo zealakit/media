@@ -97,12 +97,19 @@ export type MediaBatchResult<T> = {
   readonly results: readonly MediaBatchItemResult<T>[];
 };
 
-export type AudioInputFormat = "wav" | "mp3" | "ogg" | "m4a" | "mp4";
+export type AudioInputFormat =
+  | "wav"
+  | "mp3"
+  | "ogg"
+  | "flac"
+  | "m4a"
+  | "mp4"
+  | "webm";
 export type AudioOutputFormat = "wav" | "ogg" | "mp3";
 
 export type AudioProbeResult = {
   readonly format: AudioInputFormat;
-  readonly codec: "pcm" | "mp3" | "opus" | "vorbis" | "aac";
+  readonly codec: "pcm" | "mp3" | "opus" | "vorbis" | "flac" | "aac";
   readonly durationMs: number;
   readonly sampleRate: number;
   readonly channels: number;
@@ -247,4 +254,92 @@ export type SpeakerHint = {
 export type DetectSpeakerHintsOptions = MediaCallOptions & {
   readonly minTurnMs?: number | undefined;
   readonly sensitivity?: number | undefined;
+};
+
+export type AudioCleanFilterOptions = {
+  readonly highPassHz?: number | undefined;
+  readonly lowPassHz?: number | undefined;
+  readonly humNotchHz?: 50 | 60 | undefined;
+  readonly noiseGateDb?: number | undefined;
+};
+
+export type AudioCodecAdapter = {
+  readonly formats: readonly string[];
+  readonly decode?:
+    | ((
+        bytes: Uint8Array,
+        format: string,
+        options?: MediaCallOptions,
+      ) => Promise<{
+        readonly pcmInterleavedF32: Float32Array;
+        readonly sampleRate: number;
+        readonly channels: number;
+      }>)
+    | undefined;
+  readonly encode?:
+    | ((
+        pcmInterleavedF32: Float32Array,
+        sampleRate: number,
+        channels: number,
+        format: string,
+        bitrateKbps?: number,
+      ) => Promise<Uint8Array>)
+    | undefined;
+};
+
+export type AudioCapabilities = {
+  readonly nativeDecodeFormats: readonly AudioInputFormat[];
+  readonly nativeEncodeFormats: readonly AudioOutputFormat[];
+  readonly webAudioDecode: boolean;
+  readonly customAdapterFormats: readonly string[];
+};
+
+export type SpeechCompressorOptions = {
+  readonly thresholdDb?: number | undefined;
+  readonly ratio?: number | undefined;
+  readonly attackMs?: number | undefined;
+  readonly releaseMs?: number | undefined;
+};
+
+export type SpeechEnhanceOptions = MediaCallOptions & {
+  readonly targetLufs?: number | undefined;
+  readonly maxSegmentGainDb?: number | undefined;
+  readonly maxTruePeakDbtp?: number | undefined;
+  readonly filter?: AudioCleanFilterOptions | undefined;
+  readonly compressor?: SpeechCompressorOptions | undefined;
+  readonly crossfadeMs?: number | undefined;
+  readonly format?: AudioOutputFormat | undefined;
+  readonly sampleRate?: number | undefined;
+  readonly channels?: 1 | 2 | undefined;
+};
+
+export type SpeechEnhanceResult = NormalizeAudioResult & {
+  readonly leveledSegmentCount: number;
+  readonly noiseFloorDb: number;
+};
+
+export type AudioSegmentKind = "speech" | "silence" | "music-or-noise";
+
+export type TaggedAudioSegment = {
+  readonly index: number;
+  readonly startMs: number;
+  readonly endMs: number;
+  readonly durationMs: number;
+  readonly kind: AudioSegmentKind;
+  readonly integratedLufs: number;
+  readonly peakDbfs: number;
+  readonly snrEstimateDb: number;
+  readonly speakerClusterHint: string | null;
+  readonly medianPitchHz: number | null;
+  readonly speakerChangeConfidence: number;
+};
+
+export type AnalyzeAudioSegmentsOptions = SilenceDetectOptions &
+  DetectSpeakerHintsOptions;
+
+export type AnalyzeAudioSegmentsResult = {
+  readonly durationMs: number;
+  readonly segments: readonly TaggedAudioSegment[];
+  readonly totalSpeechMs: number;
+  readonly totalSilenceMs: number;
 };

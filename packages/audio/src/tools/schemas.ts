@@ -111,4 +111,38 @@ export const AUDIO_TOOL_DEFINITIONS: readonly MediaToolDefinition[] = [
       },
     },
   },
+  {
+    name: "media_audio_enhance_speech",
+    description:
+      "Level per-segment speech loudness, apply soft-knee speech compression, noise gating, and true-peak limiting for STT.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["fileRef"],
+      properties: {
+        fileRef: { type: "string", minLength: 1 },
+        targetLufs: { type: "number", minimum: -40, maximum: -5 },
+        maxSegmentGainDb: { type: "number", minimum: 0, maximum: 36 },
+        maxTruePeakDbtp: { type: "number", minimum: -12, maximum: 0 },
+        format: { type: "string", enum: ["wav", "ogg"] },
+        sampleRate: { type: "integer", minimum: 8000, maximum: 192000 },
+      },
+    },
+  },
+  {
+    name: "media_audio_analyze_segments",
+    description:
+      "Segment audio into speech/silence regions with EBU R128 loudness, SNR, and speaker pitch cluster hints.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["fileRef"],
+      properties: {
+        fileRef: { type: "string", minLength: 1 },
+        thresholdDb: { type: "number", minimum: -80, maximum: -5 },
+        minSilenceDurationMs: { type: "number", minimum: 50, maximum: 10000 },
+        minTurnMs: { type: "number", minimum: 100, maximum: 10000 },
+      },
+    },
+  },
 ];

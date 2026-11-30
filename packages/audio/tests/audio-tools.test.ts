@@ -16,12 +16,12 @@ after(async () => {
 });
 
 describe("@zealakit/media-audio /tools AI catalog & security", () => {
-  test("[MD-TOOL-01] exposes all 6 audio tools across 4 provider formats", () => {
-    assert.equal(AUDIO_TOOL_DEFINITIONS.length, 6);
-    assert.equal(toGeminiTools().length, 6);
-    assert.equal(toOpenAiTools().length, 6);
-    assert.equal(toAnthropicTools().length, 6);
-    assert.equal(toMcpTools().length, 6);
+  test("[MD-TOOL-01] exposes all 8 audio tools across 4 provider formats", () => {
+    assert.equal(AUDIO_TOOL_DEFINITIONS.length, 8);
+    assert.equal(toGeminiTools().length, 8);
+    assert.equal(toOpenAiTools().length, 8);
+    assert.equal(toAnthropicTools().length, 8);
+    assert.equal(toMcpTools().length, 8);
   });
 
   test("EC-MED-18 rejects __proto__, constructor, prototype in tool args", async () => {

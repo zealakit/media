@@ -1,9 +1,11 @@
 import { MediaError } from "../types.js";
 import {
+  callAudAnalyzeSegments,
   callAudConvert,
   callAudDecodePcmF32,
   callAudDetectSilence,
   callAudDetectSpeakerHints,
+  callAudEnhanceSpeech,
   callAudMeasureLoudness,
   callAudNormalizeAudio,
   callAudProbe,
@@ -53,6 +55,13 @@ export async function dispatchAudioWorkerOp(
       );
     case "detectSpeakerHints":
       return callAudDetectSpeakerHints(
+        p["bytes"] as Uint8Array,
+        p["options"] ?? {},
+      );
+    case "enhanceSpeech":
+      return callAudEnhanceSpeech(p["bytes"] as Uint8Array, p["options"] ?? {});
+    case "analyzeSegments":
+      return callAudAnalyzeSegments(
         p["bytes"] as Uint8Array,
         p["options"] ?? {},
       );

@@ -1,6 +1,8 @@
 import {
+  analyzeAudioSegments,
   convertAudio,
   detectSpeakerHints,
+  enhanceSpeech,
   normalizeAudio,
   probeAudio,
   splitAudioForStt,
@@ -284,6 +286,66 @@ export function createMediaToolExecutor(
           return {
             ok: true,
             data: { hints },
+          };
+        }
+        case "media_audio_enhance_speech": {
+          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const res = await enhanceSpeech(bytes, {
+            limits,
+            targetLufs:
+              typeof args["targetLufs"] === "number"
+                ? args["targetLufs"]
+                : undefined,
+            maxSegmentGainDb:
+              typeof args["maxSegmentGainDb"] === "number"
+                ? args["maxSegmentGainDb"]
+                : undefined,
+            maxTruePeakDbtp:
+              typeof args["maxTruePeakDbtp"] === "number"
+                ? args["maxTruePeakDbtp"]
+                : undefined,
+            format: args["format"] as AudioOutputFormat | undefined,
+            sampleRate:
+              typeof args["sampleRate"] === "number"
+                ? args["sampleRate"]
+                : undefined,
+          });
+          const outputRef = await host.putBytes(
+            res.data,
+            mimeForFormat(res.format),
+          );
+          return {
+            ok: true,
+            data: {
+              outputRef,
+              format: res.format,
+              measurement: res.measurement,
+              leveledSegmentCount: res.leveledSegmentCount,
+              noiseFloorDb: res.noiseFloorDb,
+              byteLength: res.byteLength,
+            },
+          };
+        }
+        case "media_audio_analyze_segments": {
+          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const res = await analyzeAudioSegments(bytes, {
+            limits,
+            thresholdDb:
+              typeof args["thresholdDb"] === "number"
+                ? args["thresholdDb"]
+                : undefined,
+            minSilenceDurationMs:
+              typeof args["minSilenceDurationMs"] === "number"
+                ? args["minSilenceDurationMs"]
+                : undefined,
+            minTurnMs:
+              typeof args["minTurnMs"] === "number"
+                ? args["minTurnMs"]
+                : undefined,
+          });
+          return {
+            ok: true,
+            data: res as unknown as Readonly<Record<string, unknown>>,
           };
         }
         default:

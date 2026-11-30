@@ -1,5 +1,9 @@
 import {
   MediaError,
+  type AnalyzeAudioSegmentsOptions,
+  type AnalyzeAudioSegmentsResult,
+  type AudioCapabilities,
+  type AudioCodecAdapter,
   type AudioContainerDecoder,
   type AudioEncoderAdapter,
   type AudioLoudnessMeasurement,
@@ -15,6 +19,8 @@ import {
   type SilenceDetectOptions,
   type SilenceDetectResult,
   type SpeakerHint,
+  type SpeechEnhanceOptions,
+  type SpeechEnhanceResult,
   type SplitForSttOptions,
   type SplitForSttResult,
   type TrimSilenceOptions,
@@ -33,11 +39,34 @@ export { configureAudioRuntime, disposeAudioWorkers };
 
 let registeredEncoderAdapter: AudioEncoderAdapter | null = null;
 let registeredContainerDecoder: AudioContainerDecoder | null = null;
+let registeredCodecAdapter: AudioCodecAdapter | null = null;
 
 export function registerAudioEncoderAdapter(
   adapter: AudioEncoderAdapter | null,
 ): void {
   registeredEncoderAdapter = adapter;
+}
+
+export function registerAudioCodecAdapter(
+  adapter: AudioCodecAdapter | null,
+): void {
+  registeredCodecAdapter = adapter;
+}
+
+export async function getAudioCapabilities(): Promise<AudioCapabilities> {
+  const webAudioDecode =
+    typeof (globalThis as { readonly AudioContext?: unknown }).AudioContext ===
+      "function" ||
+    typeof (globalThis as { readonly OfflineAudioContext?: unknown })
+      .OfflineAudioContext === "function";
+  return {
+    nativeDecodeFormats: ["wav", "mp3", "ogg", "flac", "m4a", "webm"],
+    nativeEncodeFormats: ["wav", "ogg"],
+    webAudioDecode,
+    customAdapterFormats: registeredCodecAdapter
+      ? [...registeredCodecAdapter.formats]
+      : [],
+  };
 }
 
 export function registerAudioContainerDecoder(
@@ -415,6 +444,76 @@ export async function detectSpeakerHints(
       },
     },
     options?.signal,
+  );
+}
+
+export async function enhanceSpeech(
+  input: MediaInput,
+  options?: SpeechEnhanceOptions,
+): Promise<SpeechEnhanceResult> {
+  const bytes = await resolveDspBytes(
+    await normalizeAudioInput(input, options?.limits),
+  );
+  const format = options?.format ?? "wav";
+  const res = await runAudioOp<{
+    readonly data: Uint8Array;
+    readonly meta: {
+      readonly format: "wav" | "ogg" | "mp3";
+      readonly measurement: AudioLoudnessMeasurement;
+      readonly leveledSegmentCount: number;
+      readonly noiseFloorDb: number;
+      readonly byteLength: number;
+    };
+  }>(
+    "enhanceSpeech",
+    {
+      bytes,
+      options: {
+        targetLufs: options?.targetLufs,
+        maxSegmentGainDb: options?.maxSegmentGainDb,
+        maxTruePeakDbtp: options?.maxTruePeakDbtp,
+        filter: options?.filter,
+        compressor: options?.compressor,
+        crossfadeMs: options?.crossfadeMs,
+        format,
+        sampleRate: options?.sampleRate,
+        channels: options?.channels,
+      },
+    },
+    options,
+  );
+  return {
+    data: res.data,
+    format: res.meta.format ?? format,
+    measurement: res.meta.measurement,
+    leveledSegmentCount: res.meta.leveledSegmentCount ?? 0,
+    noiseFloorDb: res.meta.noiseFloorDb ?? -60,
+    byteLength: res.data.byteLength,
+  };
+}
+
+export async function analyzeAudioSegments(
+  input: MediaInput,
+  options?: AnalyzeAudioSegmentsOptions,
+): Promise<AnalyzeAudioSegmentsResult> {
+  const bytes = await resolveDspBytes(
+    await normalizeAudioInput(input, options?.limits),
+  );
+  return runAudioOp<AnalyzeAudioSegmentsResult>(
+    "analyzeSegments",
+    {
+      bytes,
+      options: {
+        thresholdDb: options?.thresholdDb,
+        minSilenceDurationMs: options?.minSilenceDurationMs,
+        paddingMs: options?.paddingMs,
+        windowMs: options?.windowMs,
+        hopMs: options?.hopMs,
+        minTurnMs: options?.minTurnMs,
+        sensitivity: options?.sensitivity,
+      },
+    },
+    options,
   );
 }
 
