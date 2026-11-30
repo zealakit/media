@@ -1,5 +1,7 @@
 # @zealakit/media
 
+![Zealakit Media cover](https://github.com/zealakit/media/blob/main/assets/images/media-cover.jpg?raw=true)
+
 快速、零外部依赖的 **Rust + WebAssembly** 多媒体套件，支持直接在浏览器、Node.js、Edge/Workers、AI Agent 工具链及原生 Rust 中处理**图像、视频与音频**。
 
 > **为什么选择 `@zealakit/media`？** 无需安装 `ffmpeg` 命令行工具，无需本地 C++ 编译（`node-gyp`），无需上传文件到后端，同一套确定性的 Rust 内核跨端通用。

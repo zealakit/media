@@ -1,5 +1,7 @@
 # @zealakit/media
 
+![Zealakit Media cover](https://github.com/zealakit/media/blob/main/assets/images/media-cover.jpg?raw=true)
+
 Fast, zero-dependency **Rust + WebAssembly** toolkit for processing **images, videos, and audio** directly in the browser, Node.js, Edge/Workers, AI agent toolchains, or native Rust.
 
 > **Why `@zealakit/media`?** No `ffmpeg` binary to install, no native C++ compilation (`node-gyp`), no network uploads required, and the same deterministic Rust core runs in browsers, servers, and native binaries.

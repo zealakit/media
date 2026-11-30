@@ -1,5 +1,7 @@
 # @zealakit/media
 
+![Zealakit Media cover](https://github.com/zealakit/media/blob/main/assets/images/media-cover.jpg?raw=true)
+
 Bộ công cụ **Rust + WebAssembly** tốc độ cao, không phụ thuộc thư viện ngoài để xử lý **ảnh, video và âm thanh** trực tiếp trên trình duyệt, Node.js, Edge/Workers, chuỗi công cụ AI agent hoặc Rust thuần.
 
 > **Tại sao chọn `@zealakit/media`?** Không cần cài `ffmpeg`, không cần biên dịch C++ (`node-gyp`), không cần tải tệp lên server, và cùng một lõi Rust ổn định chạy trên mọi môi trường.
