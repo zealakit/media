@@ -17,7 +17,14 @@ const PROJECT_ROOT = path.resolve(
   "..",
 );
 
-type CrateId = "common" | "image" | "avif" | "video" | "audio" | "umbrella";
+type CrateId =
+  | "common"
+  | "image"
+  | "avif"
+  | "svg"
+  | "video"
+  | "audio"
+  | "umbrella";
 type Command = "check" | CrateId | "all";
 
 type CrateMeta = {
@@ -45,6 +52,12 @@ const CRATES: readonly CrateMeta[] = [
     id: "avif",
     name: "zealakit-media-image-avif",
     dir: "crates/media-image-avif-wasm",
+    waitAfterPublishMs: 0,
+  },
+  {
+    id: "svg",
+    name: "zealakit-media-image-svg",
+    dir: "crates/media-image-svg-wasm",
     waitAfterPublishMs: 0,
   },
   {

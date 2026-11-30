@@ -492,11 +492,30 @@ export function validateSubtitles(
 }
 
 function sanitizeCaptionPlainText(text: string): string {
-  return text
-    .replace(/<[^>]*>/g, "")
-    .replace(/[\u0000-\u001f]/g, " ")
-    .trim();
+  const stripped = text.replace(/<[^>]*>/g, "");
+  let out = "";
+  for (let i = 0; i < stripped.length; i += 1) {
+    out += stripped.charCodeAt(i) < 32 ? " " : stripped[i];
+  }
+  return out.trim();
 }
+
+type Offscreen2dContextLike = {
+  font: string;
+  textAlign: string;
+  textBaseline: string;
+  fillStyle: string;
+  readonly putImageData: (data: ImageData, dx: number, dy: number) => void;
+  readonly measureText: (text: string) => { readonly width: number };
+  readonly fillRect: (x: number, y: number, w: number, h: number) => void;
+  readonly fillText: (text: string, x: number, y: number) => void;
+  readonly getImageData: (
+    sx: number,
+    sy: number,
+    sw: number,
+    sh: number,
+  ) => ImageData;
+};
 
 export function burnSubtitlesOnFrame(
   rgba: Uint8ClampedArray,
@@ -511,7 +530,7 @@ export function burnSubtitlesOnFrame(
         w: number,
         h: number,
       ) => {
-        getContext: (id: "2d") => CanvasRenderingContext2D | null;
+        getContext: (id: "2d") => Offscreen2dContextLike | null;
       };
     }
   ).OffscreenCanvas;

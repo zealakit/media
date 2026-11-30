@@ -145,7 +145,18 @@ export async function runVideoOp<T>(
   if (activeCount >= maxConcurrency) {
     emit("queued", 0, 0);
     await new Promise<void>((resolve, reject) => {
-      const onAbort = (): void => {
+      let onAbortRef: (() => void) | undefined;
+      const entry: QueuedVideoJob = {
+        run: () => {
+          if (onAbortRef) signal?.removeEventListener("abort", onAbortRef);
+          resolve();
+        },
+        cancel: (err) => {
+          if (onAbortRef) signal?.removeEventListener("abort", onAbortRef);
+          reject(err);
+        },
+      };
+      onAbortRef = () => {
         const idx = waitQueue.indexOf(entry);
         if (idx !== -1) waitQueue.splice(idx, 1);
         reject(
@@ -157,17 +168,7 @@ export async function runVideoOp<T>(
           ),
         );
       };
-      const entry: QueuedVideoJob = {
-        run: () => {
-          signal?.removeEventListener("abort", onAbort);
-          resolve();
-        },
-        cancel: (err) => {
-          signal?.removeEventListener("abort", onAbort);
-          reject(err);
-        },
-      };
-      signal?.addEventListener("abort", onAbort, { once: true });
+      signal?.addEventListener("abort", onAbortRef, { once: true });
       waitQueue.push(entry);
     }).catch((err) => {
       reservedMemoryBytes = Math.max(0, reservedMemoryBytes - payloadBytes);

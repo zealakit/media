@@ -10,6 +10,7 @@ const CRATE_ORDER = [
   { name: "zealakit-media-common", dir: "crates/media-common" },
   { name: "zealakit-media-image", dir: "crates/media-image-wasm" },
   { name: "zealakit-media-image-avif", dir: "crates/media-image-avif-wasm" },
+  { name: "zealakit-media-image-svg", dir: "crates/media-image-svg-wasm" },
   { name: "zealakit-media-video", dir: "crates/media-video-wasm" },
   { name: "zealakit-media-audio", dir: "crates/media-audio-wasm" },
   { name: "zealakit-media", dir: "crates/zealakit-media" },

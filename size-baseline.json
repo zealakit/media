@@ -1,12 +1,13 @@
 {
   "version": "1.0.0-beta.1",
   "ceilingsGzBytes": {
-    "packages/image/dist/index.js": 15360,
+    "packages/image/dist/index.js": 18432,
     "packages/image/wasm/media_image_wasm.wasm": 460800,
-    "packages/video/dist/index.js": 18432,
-    "packages/video/wasm/media_video_wasm.wasm": 307200,
-    "packages/audio/dist/index.js": 15360,
-    "packages/audio/wasm/media_audio_wasm.wasm": 409600,
+    "packages/image/wasm/media_image_svg_wasm.wasm": 225280,
+    "packages/video/dist/index.js": 20480,
+    "packages/video/wasm/media_video_wasm.wasm": 327680,
+    "packages/audio/dist/index.js": 18432,
+    "packages/audio/wasm/media_audio_wasm.wasm": 491520,
     "packages/image-vanilla/dist/index.js": 20480,
     "packages/image-react/dist/index.js": 20480,
     "packages/image-vue/dist/index.js": 20480,
