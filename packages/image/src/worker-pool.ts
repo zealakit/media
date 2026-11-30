@@ -2,8 +2,12 @@ import type { TransferListItem } from "node:worker_threads";
 import { MediaError } from "./types.js";
 import type { MediaProgressEvent, MediaRuntimeConfig } from "./types.js";
 import {
+  runAnalyzeWasm,
+  runCompositeGridWasm,
   runDecodeRgbaWasm,
   runProbeWasm,
+  runRasterizeSvgWasm,
+  runRedactImageWasm,
   runTransformWasm,
 } from "./wasm-bridge.js";
 import type {
@@ -427,6 +431,18 @@ async function runInProcess(
   }
   if (req.type === "decodeRgba") {
     return runDecodeRgbaWasm(req.bytes, req.options);
+  }
+  if (req.type === "redact") {
+    return runRedactImageWasm(req.bytes, req.regions, req.options);
+  }
+  if (req.type === "compositeGrid") {
+    return runCompositeGridWasm(req.images, req.options);
+  }
+  if (req.type === "analyze") {
+    return runAnalyzeWasm(req.bytes, req.options);
+  }
+  if (req.type === "rasterizeVector") {
+    return runRasterizeSvgWasm(req.bytes, req.options);
   }
   return undefined;
 }

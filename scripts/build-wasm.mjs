@@ -18,6 +18,11 @@ const WASM_TARGETS = [
     dest: "packages/image/wasm/media_image_avif_wasm.wasm",
   },
   {
+    crate: "zealakit-media-image-svg",
+    dir: "crates/media-image-svg-wasm",
+    dest: "packages/image/wasm/media_image_svg_wasm.wasm",
+  },
+  {
     crate: "zealakit-media-video",
     dir: "crates/media-video-wasm",
     dest: "packages/video/wasm/media_video_wasm.wasm",

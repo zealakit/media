@@ -183,10 +183,70 @@ export type WatermarkOptions = {
   readonly marginPx?: number | undefined;
 };
 
+export type MetadataRetainField =
+  | "icc"
+  | "copyright"
+  | "artist"
+  | "description"
+  | "orientation";
+
 export type MetadataPolicy = {
   readonly stripAll?: boolean | undefined;
   readonly preserveIcc?: boolean | undefined;
+  readonly stripSensitive?: boolean | undefined;
+  readonly retainFields?: readonly MetadataRetainField[] | undefined;
 };
+
+export type ImageMetadataReport = {
+  readonly metadataStripped: boolean;
+  readonly gpsStripped: boolean;
+  readonly deviceTagsStripped: boolean;
+  readonly ifd1ThumbnailStripped: boolean;
+  readonly retainedFields: readonly MetadataRetainField[];
+  readonly strippedFields: readonly string[];
+};
+
+export type ImageOperationVerification = {
+  readonly outputWidth: number;
+  readonly outputHeight: number;
+  readonly inputByteLength: number;
+  readonly outputByteLength: number;
+  readonly compressionRatio: number;
+  readonly metadataStripped: boolean;
+  readonly gpsStripped: boolean;
+  readonly retainedMetadataFields: readonly MetadataRetainField[];
+  readonly redactedRegionCount: number;
+  readonly redactionVerified: boolean;
+  readonly outputFormat: ImageFormat;
+};
+
+export type ImagePolygonPoint = {
+  readonly x: number;
+  readonly y: number;
+};
+
+export type ImageRedactionMask =
+  | {
+      readonly shape: "rect";
+      readonly unit?: "px" | "normalized" | "ratio" | undefined;
+      readonly x: number;
+      readonly y: number;
+      readonly width: number;
+      readonly height: number;
+    }
+  | {
+      readonly shape: "ellipse";
+      readonly unit?: "px" | "normalized" | "ratio" | undefined;
+      readonly x: number;
+      readonly y: number;
+      readonly width: number;
+      readonly height: number;
+    }
+  | {
+      readonly shape: "polygon";
+      readonly unit?: "px" | "normalized" | "ratio" | undefined;
+      readonly points: readonly ImagePolygonPoint[];
+    };
 
 export type ImageAdjustments = {
   readonly brightness?: number | undefined;
@@ -199,11 +259,12 @@ export type ImageAdjustments = {
 export type ImageRedactionMode = "blur" | "pixelate" | "solid";
 
 export type ImageRedactionRegion = {
-  readonly unit?: "px" | "ratio" | undefined;
+  readonly unit?: "px" | "ratio" | "normalized" | undefined;
   readonly x: number;
   readonly y: number;
   readonly width: number;
   readonly height: number;
+  readonly mask?: ImageRedactionMask | undefined;
   readonly mode?: ImageRedactionMode | undefined;
   readonly radiusPx?: number | undefined;
   readonly blockSizePx?: number | undefined;
@@ -301,6 +362,80 @@ export type ImageTransformResult = {
   readonly byteLength: number;
   readonly originalByteLength: number;
   readonly savingsRatio: number;
+  readonly metadataReport?: ImageMetadataReport | undefined;
+  readonly verification?: ImageOperationVerification | undefined;
+};
+
+export type PaletteColor = {
+  readonly hex: string;
+  readonly rgb: readonly [number, number, number];
+  readonly ratio: number;
+};
+
+export type ImagePlaceholder = {
+  readonly kind: "thumbhash" | "lqip";
+  readonly thumbhashBase64?: string | undefined;
+  readonly data?: Uint8Array | undefined;
+  readonly mimeType?: "image/webp" | undefined;
+  readonly width: number;
+  readonly height: number;
+};
+
+export type ImageFingerprints = {
+  readonly dhash64: string;
+  readonly phash64: string;
+};
+
+export type ImageAnalysisOptions = MediaCallOptions & {
+  readonly paletteMaxColors?: number | undefined;
+  readonly placeholderKind?: "thumbhash" | "lqip" | "both" | undefined;
+  readonly fingerprints?: boolean | undefined;
+};
+
+export type ImageAnalysisResult = {
+  readonly width: number;
+  readonly height: number;
+  readonly aspectRatio: number;
+  readonly palette: readonly PaletteColor[];
+  readonly placeholder: ImagePlaceholder;
+  readonly fingerprints: ImageFingerprints;
+};
+
+export type FingerprintComparison = {
+  readonly dhashDistance: number;
+  readonly phashDistance: number;
+  readonly similarity: number;
+};
+
+export type SvgRasterizeOptions = MediaCallOptions & {
+  readonly width?: number | undefined;
+  readonly height?: number | undefined;
+  readonly scale?: number | undefined;
+  readonly background?: readonly [number, number, number, number] | undefined;
+  readonly format?: "webp" | "png" | "jpeg" | "raw-rgba" | undefined;
+  readonly quality?: number | undefined;
+};
+
+export type ImageCodecAdapter = {
+  readonly formats: readonly string[];
+  readonly decode?:
+    | ((bytes: Uint8Array, format: string) => Promise<RawRgbaResult>)
+    | undefined;
+  readonly encode?:
+    | ((
+        rgba: Uint8ClampedArray,
+        width: number,
+        height: number,
+        format: string,
+        quality?: number,
+      ) => Promise<Uint8Array>)
+    | undefined;
+};
+
+export type ImageCapabilities = {
+  readonly formats: readonly ImageFormat[];
+  readonly svgSidecarAvailable: boolean;
+  readonly hasCustomCodecAdapter: boolean;
 };
 
 export type RawRgbaResult = {

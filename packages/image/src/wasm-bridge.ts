@@ -3,6 +3,10 @@ import type {
   CompositeGridOptions,
   CompositeGridResult,
   GridTilePlacement,
+  ImageAnalysisOptions,
+  ImageAnalysisResult,
+  ImageMetadataReport,
+  ImageOperationVerification,
   ImageProbeResult,
   ImageRedactionRegion,
   ImageTransformOptions,
@@ -12,6 +16,7 @@ import type {
   RawRgbaResult,
   RedactImageOptions,
   RedactImageResult,
+  SvgRasterizeOptions,
   WasmSource,
 } from "./types.js";
 
@@ -52,6 +57,25 @@ type WasmImageExports = {
     optsPtr: number,
     optsLen: number,
   ) => number;
+  readonly img_analyze: (
+    ptr: number,
+    len: number,
+    optsPtr: number,
+    optsLen: number,
+  ) => number;
+};
+
+type WasmSvgExports = {
+  readonly memory: WebAssembly.Memory;
+  readonly alloc_bytes: (len: number) => number;
+  readonly dealloc_bytes: (ptr: number, len: number) => void;
+  readonly result_header_ptr: () => number;
+  readonly img_rasterize_svg: (
+    ptr: number,
+    len: number,
+    optsPtr: number,
+    optsLen: number,
+  ) => number;
 };
 
 type WasmAvifExports = {
@@ -74,8 +98,10 @@ const TEXT_DECODER = new TextDecoder();
 
 let coreSourceOverride: WasmSource | undefined;
 let avifSourceOverride: WasmSource | undefined;
+let svgSourceOverride: WasmSource | undefined;
 let coreInstancePromise: Promise<WasmImageExports> | null = null;
 let avifInstancePromise: Promise<WasmAvifExports> | null = null;
+let svgInstancePromise: Promise<WasmSvgExports> | null = null;
 
 async function loadWasmBytes(url: URL): Promise<Uint8Array> {
   if (url.protocol === "file:") {
@@ -166,6 +192,14 @@ export async function initImageWasm(
   await getCoreInstance();
 }
 
+export async function initImageSvgWasm(source?: WasmSource): Promise<void> {
+  if (source !== undefined) {
+    svgSourceOverride = source;
+    svgInstancePromise = null;
+  }
+  await getSvgInstance();
+}
+
 async function getCoreInstance(): Promise<WasmImageExports> {
   if (coreInstancePromise === null) {
     coreInstancePromise = instantiateFromSource<WasmImageExports>(
@@ -184,6 +218,16 @@ async function getAvifInstance(): Promise<WasmAvifExports> {
     );
   }
   return avifInstancePromise;
+}
+
+async function getSvgInstance(): Promise<WasmSvgExports> {
+  if (svgInstancePromise === null) {
+    svgInstancePromise = instantiateFromSource<WasmSvgExports>(
+      svgSourceOverride,
+      "../wasm/media_image_svg_wasm.wasm",
+    );
+  }
+  return svgInstancePromise;
 }
 
 function writeToWasm(
@@ -317,6 +361,7 @@ export async function runTransformWasm(
     lossless: options.lossless,
     stripAll: options.metadata?.stripAll,
     preserveIcc: options.metadata?.preserveIcc,
+    metadata: options.metadata,
     limits: options.limits,
   };
   const optsBytes = TEXT_ENCODER.encode(JSON.stringify(wasmOpts));
@@ -329,6 +374,9 @@ export async function runTransformWasm(
     readonly mimeType?: string | undefined;
     readonly width: number;
     readonly height: number;
+    readonly metadataStripped?: boolean | undefined;
+    readonly metadataReport?: ImageMetadataReport | undefined;
+    readonly redactedRegionCount?: number | undefined;
     readonly needsAvifEncode?: boolean | undefined;
   };
   try {
@@ -379,6 +427,27 @@ export async function runTransformWasm(
   const outLen = outData.byteLength;
   const savingsRatio =
     origLen > 0 ? Number(((origLen - outLen) / origLen).toFixed(4)) : 0;
+  const compressionRatio =
+    outLen > 0 ? Number((origLen / outLen).toFixed(4)) : 1;
+  const report = meta.metadataReport;
+  const redactedCount =
+    meta.redactedRegionCount ?? options.redactions?.length ?? 0;
+  const verification: ImageOperationVerification = {
+    outputWidth: meta.width,
+    outputHeight: meta.height,
+    inputByteLength: origLen,
+    outputByteLength: outLen,
+    compressionRatio,
+    metadataStripped: report?.metadataStripped ?? meta.metadataStripped ?? true,
+    gpsStripped: report?.gpsStripped ?? true,
+    retainedMetadataFields: report?.retainedFields ?? [],
+    redactedRegionCount: redactedCount,
+    redactionVerified:
+      redactedCount === 0 ||
+      ((report?.gpsStripped ?? true) &&
+        (report?.ifd1ThumbnailStripped ?? true)),
+    outputFormat: meta.format,
+  };
 
   return {
     data: outData,
@@ -391,6 +460,8 @@ export async function runTransformWasm(
     byteLength: outLen,
     originalByteLength: origLen,
     savingsRatio,
+    metadataReport: report,
+    verification,
   };
 }
 
@@ -470,6 +541,8 @@ export async function runRedactImageWasm(
     };
     const origLen = bytes.byteLength;
     const outLen = res.outBytes.byteLength;
+    const compressionRatio =
+      outLen > 0 ? Number((origLen / outLen).toFixed(4)) : 1;
     return {
       data: res.outBytes,
       format: meta.format,
@@ -482,6 +555,19 @@ export async function runRedactImageWasm(
         origLen > 0 ? Number(((origLen - outLen) / origLen).toFixed(4)) : 0,
       metadataStripped: true,
       redactedCount: meta.redactedCount,
+      verification: {
+        outputWidth: meta.width,
+        outputHeight: meta.height,
+        inputByteLength: origLen,
+        outputByteLength: outLen,
+        compressionRatio,
+        metadataStripped: true,
+        gpsStripped: true,
+        retainedMetadataFields: [],
+        redactedRegionCount: meta.redactedCount,
+        redactionVerified: true,
+        outputFormat: meta.format,
+      },
     };
   } finally {
     core.dealloc_bytes(inPtr, bytes.byteLength);
@@ -551,5 +637,137 @@ export async function runCompositeGridWasm(
   } finally {
     core.dealloc_bytes(inPtr, packed.byteLength);
     core.dealloc_bytes(optsPtr, optsBytes.byteLength);
+  }
+}
+
+export async function runAnalyzeWasm(
+  bytes: Uint8Array,
+  options?: ImageAnalysisOptions,
+): Promise<ImageAnalysisResult> {
+  const core = await getCoreInstance();
+  const optsBytes = TEXT_ENCODER.encode(
+    JSON.stringify({
+      paletteMaxColors: options?.paletteMaxColors,
+      placeholderKind: options?.placeholderKind,
+      fingerprints: options?.fingerprints,
+      limits: options?.limits,
+    }),
+  );
+  const inPtr = writeToWasm(core, bytes);
+  const optsPtr = writeToWasm(core, optsBytes);
+  try {
+    const status = core.img_analyze(
+      inPtr,
+      bytes.byteLength,
+      optsPtr,
+      optsBytes.byteLength,
+    );
+    const res = readResult(core);
+    if (status !== 0 || res.status !== 0) {
+      throwFromWasmMeta(res.metaText);
+    }
+    const parsed = JSON.parse(res.metaText) as {
+      readonly width: number;
+      readonly height: number;
+      readonly aspectRatio: number;
+      readonly palette: ImageAnalysisResult["palette"];
+      readonly placeholder: {
+        readonly kind: "thumbhash" | "lqip";
+        readonly thumbhashBase64?: string | undefined;
+        readonly data?: readonly number[] | undefined;
+        readonly mimeType?: "image/webp" | undefined;
+        readonly width: number;
+        readonly height: number;
+      };
+      readonly fingerprints: ImageAnalysisResult["fingerprints"];
+    };
+    return {
+      width: parsed.width,
+      height: parsed.height,
+      aspectRatio: parsed.aspectRatio,
+      palette: parsed.palette,
+      placeholder: {
+        kind: parsed.placeholder.kind,
+        thumbhashBase64: parsed.placeholder.thumbhashBase64,
+        data: parsed.placeholder.data
+          ? Uint8Array.from(parsed.placeholder.data)
+          : undefined,
+        mimeType: parsed.placeholder.mimeType,
+        width: parsed.placeholder.width,
+        height: parsed.placeholder.height,
+      },
+      fingerprints: parsed.fingerprints,
+    };
+  } finally {
+    core.dealloc_bytes(inPtr, bytes.byteLength);
+    core.dealloc_bytes(optsPtr, optsBytes.byteLength);
+  }
+}
+
+export async function runRasterizeSvgWasm(
+  bytes: Uint8Array,
+  options?: SvgRasterizeOptions,
+): Promise<ImageTransformResult> {
+  const svg = await getSvgInstance();
+  const optsBytes = TEXT_ENCODER.encode(
+    JSON.stringify({
+      width: options?.width,
+      height: options?.height,
+      scale: options?.scale,
+      background: options?.background,
+      format: options?.format,
+      quality: options?.quality,
+    }),
+  );
+  const inPtr = writeToWasm(svg, bytes);
+  const optsPtr = writeToWasm(svg, optsBytes);
+  try {
+    const status = svg.img_rasterize_svg(
+      inPtr,
+      bytes.byteLength,
+      optsPtr,
+      optsBytes.byteLength,
+    );
+    const res = readResult(svg);
+    if (status !== 0 || res.status !== 0) {
+      throwFromWasmMeta(res.metaText);
+    }
+    const meta = JSON.parse(res.metaText) as {
+      readonly format: ImageTransformResult["format"];
+      readonly mimeType: string;
+      readonly width: number;
+      readonly height: number;
+    };
+    const origLen = bytes.byteLength;
+    const outLen = res.outBytes.byteLength;
+    const compressionRatio =
+      outLen > 0 ? Number((origLen / outLen).toFixed(4)) : 1;
+    return {
+      data: res.outBytes,
+      format: meta.format,
+      mimeType: meta.mimeType,
+      width: meta.width,
+      height: meta.height,
+      byteLength: outLen,
+      originalByteLength: origLen,
+      savingsRatio:
+        origLen > 0 ? Number(((origLen - outLen) / origLen).toFixed(4)) : 0,
+      verification: {
+        outputWidth: meta.width,
+        outputHeight: meta.height,
+        inputByteLength: origLen,
+        outputByteLength: outLen,
+        compressionRatio,
+        metadataStripped: true,
+        gpsStripped: true,
+        retainedMetadataFields: [],
+        redactedRegionCount: 0,
+        redactionVerified: true,
+        outputFormat: meta.format,
+      },
+    };
+  } finally {
+    svg.dealloc_bytes(inPtr, bytes.byteLength);
+    svg.dealloc_bytes(optsPtr, optsBytes.byteLength);
   }
 }

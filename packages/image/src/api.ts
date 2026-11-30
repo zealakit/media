@@ -4,6 +4,12 @@ import type {
   CompositeGridOptions,
   CompositeGridResult,
   CropRect,
+  FingerprintComparison,
+  ImageAnalysisOptions,
+  ImageAnalysisResult,
+  ImageCapabilities,
+  ImageCodecAdapter,
+  ImageFingerprints,
   ImageFormat,
   ImageProbeResult,
   ImageRedactionRegion,
@@ -17,16 +23,26 @@ import type {
   RedactImageOptions,
   RedactImageResult,
   ResizeOptions,
+  SvgRasterizeOptions,
   WatermarkOptions,
 } from "./types.js";
-import { initImageWasm, normalizeMediaInput } from "./wasm-bridge.js";
+import {
+  initImageSvgWasm,
+  initImageWasm,
+  normalizeMediaInput,
+} from "./wasm-bridge.js";
 import {
   configureImageRuntime,
   dispatchImageJob,
   disposeImageWorkers,
 } from "./worker-pool.js";
 
-export { initImageWasm, configureImageRuntime, disposeImageWorkers };
+export {
+  initImageWasm,
+  initImageSvgWasm,
+  configureImageRuntime,
+  disposeImageWorkers,
+};
 
 function toTransferableBytes(
   view: Uint8Array,
@@ -532,6 +548,117 @@ export async function compositeImageGrid(
     {
       worker: options?.worker,
       signal: options?.signal,
+      onProgress: options?.onProgress,
+      timeoutMs: options?.timeoutMs,
+    },
+  );
+}
+
+let customCodecAdapter: ImageCodecAdapter | null = null;
+
+export function registerImageCodecAdapter(
+  adapter: ImageCodecAdapter | null,
+): void {
+  customCodecAdapter = adapter;
+}
+
+export function getImageCapabilities(): ImageCapabilities {
+  const baseFormats: ImageFormat[] = ["webp", "jpeg", "png", "avif"];
+  return {
+    formats: baseFormats,
+    svgSidecarAvailable: true,
+    hasCustomCodecAdapter: customCodecAdapter !== null,
+  };
+}
+
+export async function analyzeImage(
+  input: MediaInput,
+  options?: ImageAnalysisOptions,
+): Promise<ImageAnalysisResult> {
+  const raw = await normalizeMediaInput(input);
+  const { bytes, transfer } = toTransferableBytes(
+    raw,
+    options?.transferInput ?? false,
+  );
+  return dispatchImageJob<ImageAnalysisResult>(
+    (jobId) => ({
+      type: "analyze",
+      jobId,
+      bytes,
+      options: {
+        paletteMaxColors: options?.paletteMaxColors,
+        placeholderKind: options?.placeholderKind,
+        fingerprints: options?.fingerprints,
+        limits: options?.limits,
+      },
+    }),
+    {
+      worker: options?.worker,
+      signal: options?.signal,
+      transfer,
+      onProgress: options?.onProgress,
+      timeoutMs: options?.timeoutMs,
+    },
+  );
+}
+
+function hammingDistanceHex64(a: string, b: string): number {
+  const na = BigInt(`0x${a.padStart(16, "0").slice(0, 16)}`);
+  const nb = BigInt(`0x${b.padStart(16, "0").slice(0, 16)}`);
+  let x = na ^ nb;
+  let count = 0;
+  while (x !== 0n) {
+    count += Number(x & 1n);
+    x >>= 1n;
+  }
+  return count;
+}
+
+export function compareImageFingerprints(
+  a: ImageFingerprints,
+  b: ImageFingerprints,
+): FingerprintComparison {
+  const dhashDistance = hammingDistanceHex64(a.dhash64, b.dhash64);
+  const phashDistance = hammingDistanceHex64(a.phash64, b.phash64);
+  const similarity = Number(
+    (1 - (dhashDistance + phashDistance) / 128).toFixed(4),
+  );
+  return {
+    dhashDistance,
+    phashDistance,
+    similarity,
+  };
+}
+
+export async function rasterizeVector(
+  input: MediaInput,
+  options?: SvgRasterizeOptions,
+): Promise<ImageTransformResult> {
+  const raw = await normalizeMediaInput(input);
+  const { bytes, transfer } = toTransferableBytes(
+    raw,
+    options?.transferInput ?? false,
+  );
+  return dispatchImageJob<ImageTransformResult>(
+    (jobId) => ({
+      type: "rasterizeVector",
+      jobId,
+      bytes,
+      options: {
+        width: options?.width,
+        height: options?.height,
+        scale: options?.scale,
+        background: options?.background,
+        format: options?.format,
+        quality: options?.quality,
+      },
+    }),
+    {
+      worker: options?.worker,
+      signal: options?.signal,
+      transfer,
+      onProgress: options?.onProgress,
+      timeoutMs: options?.timeoutMs,
     },
   );
 }

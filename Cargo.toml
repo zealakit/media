@@ -4,6 +4,7 @@ members = [
   "crates/media-common",
   "crates/media-image-wasm",
   "crates/media-image-avif-wasm",
+  "crates/media-image-svg-wasm",
   "crates/media-video-wasm",
   "crates/media-audio-wasm",
   "crates/zealakit-media",

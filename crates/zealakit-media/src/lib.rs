@@ -14,6 +14,9 @@ pub use zealakit_media_image as image;
 #[cfg(feature = "avif")]
 pub use zealakit_media_image_avif as avif;
 
+#[cfg(feature = "svg")]
+pub use zealakit_media_image_svg as svg;
+
 #[cfg(feature = "video")]
 pub use zealakit_media_video as video;
 

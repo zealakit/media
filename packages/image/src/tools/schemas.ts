@@ -128,4 +128,40 @@ export const MEDIA_IMAGE_TOOL_DEFINITIONS: readonly MediaToolDefinition[] = [
       },
     },
   },
+  {
+    name: "media_image_analyze",
+    description:
+      "Extract dominant color palette, ThumbHash/LQIP placeholder, and dhash64/phash64 perceptual fingerprints.",
+    parameters: {
+      $schema: "https://json-schema.org/draft/2020-12/schema",
+      type: "object",
+      additionalProperties: false,
+      required: ["fileRef"],
+      properties: {
+        fileRef: { type: "string", minLength: 1 },
+        paletteMaxColors: { type: "integer", minimum: 1, maximum: 16 },
+        placeholderKind: { enum: ["thumbhash", "lqip", "both"] },
+        fingerprints: { type: "boolean" },
+      },
+    },
+  },
+  {
+    name: "media_image_rasterize_svg",
+    description:
+      "Safely validate and rasterize a static SVG vector file into WebP, PNG, or JPEG.",
+    parameters: {
+      $schema: "https://json-schema.org/draft/2020-12/schema",
+      type: "object",
+      additionalProperties: false,
+      required: ["fileRef"],
+      properties: {
+        fileRef: { type: "string", minLength: 1 },
+        width: { type: "integer", minimum: 1, maximum: 8192 },
+        height: { type: "integer", minimum: 1, maximum: 8192 },
+        scale: { type: "number", minimum: 0.1, maximum: 16 },
+        format: { enum: ["webp", "png", "jpeg"] },
+        quality: { type: "integer", minimum: 1, maximum: 100 },
+      },
+    },
+  },
 ];

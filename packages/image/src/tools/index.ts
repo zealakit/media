@@ -1,7 +1,9 @@
 import {
+  analyzeImage,
   compositeImageGrid,
   optimizeImageForAi,
   probeImage,
+  rasterizeVector,
   redactImageRegions,
   transformImage,
 } from "../api.js";
@@ -378,6 +380,62 @@ export function createMediaToolExecutor(
           };
         }
 
+        if (name === "media_image_analyze") {
+          const bytes = await readInput(fileRef);
+          const analysis = await analyzeImage(bytes, {
+            paletteMaxColors: sanitized["paletteMaxColors"] as
+              | number
+              | undefined,
+            placeholderKind: sanitized["placeholderKind"] as
+              | "thumbhash"
+              | "lqip"
+              | "both"
+              | undefined,
+            fingerprints: sanitized["fingerprints"] as boolean | undefined,
+            signal: options?.signal,
+            limits: policy?.limits,
+          });
+          return {
+            ok: true,
+            data: {
+              width: analysis.width,
+              height: analysis.height,
+              aspectRatio: analysis.aspectRatio,
+              palette: analysis.palette,
+              thumbhashBase64: analysis.placeholder.thumbhashBase64,
+              fingerprints: analysis.fingerprints,
+            },
+          };
+        }
+
+        if (name === "media_image_rasterize_svg") {
+          const bytes = await readInput(fileRef);
+          const res = await rasterizeVector(bytes, {
+            width: sanitized["width"] as number | undefined,
+            height: sanitized["height"] as number | undefined,
+            scale: sanitized["scale"] as number | undefined,
+            format: sanitized["format"] as "webp" | "png" | "jpeg" | undefined,
+            quality: sanitized["quality"] as number | undefined,
+            signal: options?.signal,
+          });
+          const outputRef = await host.putBytes(res.data, {
+            mimeType: res.mimeType,
+            byteLength: res.byteLength,
+          });
+          return {
+            ok: true,
+            data: {
+              outputRef,
+              format: res.format,
+              mimeType: res.mimeType,
+              width: res.width,
+              height: res.height,
+              byteLength: res.byteLength,
+              verification: res.verification,
+            },
+          };
+        }
+
         throw new MediaError(
           "MD1006_INVALID_TOOL_ARGS",
           "runtime",
@@ -450,7 +508,8 @@ export function toMcpTools(
   tools: readonly MediaToolDefinition[],
 ): readonly Readonly<Record<string, unknown>>[] {
   return tools.map((t) => {
-    const readOnlyHint = t.name === "media_image_inspect";
+    const readOnlyHint =
+      t.name === "media_image_inspect" || t.name === "media_image_analyze";
     return {
       name: t.name,
       description: t.description,

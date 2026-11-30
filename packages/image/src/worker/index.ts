@@ -1,16 +1,20 @@
 import { MediaError } from "../types.js";
 import type {
   CompositeGridOptions,
+  ImageAnalysisOptions,
   ImageRedactionRegion,
   ImageTransformOptions,
   MediaSafetyLimits,
   RedactImageOptions,
+  SvgRasterizeOptions,
 } from "../types.js";
 import {
   initImageWasm,
+  runAnalyzeWasm,
   runCompositeGridWasm,
   runDecodeRgbaWasm,
   runProbeWasm,
+  runRasterizeSvgWasm,
   runRedactImageWasm,
   runTransformWasm,
 } from "../wasm-bridge.js";
@@ -53,6 +57,18 @@ export type ImageWorkerRequest =
       readonly jobId: number;
       readonly images: readonly Uint8Array[];
       readonly options?: CompositeGridOptions | undefined;
+    }
+  | {
+      readonly type: "analyze";
+      readonly jobId: number;
+      readonly bytes: Uint8Array;
+      readonly options?: ImageAnalysisOptions | undefined;
+    }
+  | {
+      readonly type: "rasterizeVector";
+      readonly jobId: number;
+      readonly bytes: Uint8Array;
+      readonly options?: SvgRasterizeOptions | undefined;
     }
   | {
       readonly type: "init";
@@ -140,6 +156,14 @@ export async function handleImageWorkerRequest(
     }
     if (req.type === "compositeGrid") {
       const result = await runCompositeGridWasm(req.images, req.options);
+      return { type: "result", jobId: req.jobId, data: result, transfer: [] };
+    }
+    if (req.type === "analyze") {
+      const result = await runAnalyzeWasm(req.bytes, req.options);
+      return { type: "result", jobId: req.jobId, data: result, transfer: [] };
+    }
+    if (req.type === "rasterizeVector") {
+      const result = await runRasterizeSvgWasm(req.bytes, req.options);
       return { type: "result", jobId: req.jobId, data: result, transfer: [] };
     }
     const rgbaRes = await runDecodeRgbaWasm(req.bytes, req.options);

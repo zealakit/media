@@ -71,9 +71,9 @@ describe("@zealakit/media-image Phase 6 adjustments, redaction, grid, and Readab
     assert.equal(grid.tileCount, 2);
     assert.equal(grid.tiles.length, 2);
 
-    assert.equal(MEDIA_IMAGE_TOOL_DEFINITIONS.length, 5);
+    assert.equal(MEDIA_IMAGE_TOOL_DEFINITIONS.length, 7);
     const mcp = toMcpTools(MEDIA_IMAGE_TOOL_DEFINITIONS);
-    assert.equal(mcp.length, 5);
+    assert.equal(mcp.length, 7);
 
     const store = new Map<string, Uint8Array>([["img-1", TINY_PNG]]);
     const exec = createMediaToolExecutor({

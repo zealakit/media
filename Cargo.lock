@@ -1081,6 +1081,7 @@ dependencies = [
  "zealakit-media-common",
  "zealakit-media-image",
  "zealakit-media-image-avif",
+ "zealakit-media-image-svg",
  "zealakit-media-video",
 ]
 
@@ -1123,6 +1124,18 @@ version = "1.0.0-beta.1"
 dependencies = [
  "ravif",
  "rgb",
+ "serde_json",
+ "zealakit-media-common",
+]
+
+[[package]]
+name = "zealakit-media-image-svg"
+version = "1.0.0-beta.1"
+dependencies = [
+ "image-webp",
+ "jpeg-encoder",
+ "png",
+ "serde",
  "serde_json",
  "zealakit-media-common",
 ]

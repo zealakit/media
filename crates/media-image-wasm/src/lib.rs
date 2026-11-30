@@ -3,17 +3,24 @@
 #![cfg_attr(feature = "wasm-abi", deny(unsafe_code))]
 
 pub mod adjust;
+pub mod analyze;
 pub mod codec;
 pub mod grid;
+pub mod metadata;
 pub mod probe;
 pub mod redact;
 pub mod transform;
 
 pub use adjust::{apply_adjustments, ImageAdjustments};
+pub use analyze::{
+    analyze_image, ImageAnalysisOpts, ImageAnalysisResult, ImageFingerprints, ImagePlaceholder,
+    PaletteColor,
+};
 pub use codec::{decode_image_rgba, encode_image_rgba, DecodedRgba};
 pub use grid::{composite_image_grid, CompositeGridOpts, GridTilePlacement};
+pub use metadata::{evaluate_metadata_policy, ImageMetadataReport, MetadataPolicyOpts};
 pub use probe::{probe_header, LimitsOpts, ProbeMeta};
-pub use redact::{apply_redactions, ImageRedactionRegion};
+pub use redact::{apply_redactions, ImagePolygonPoint, ImageRedactionMask, ImageRedactionRegion};
 pub use transform::{
     apply_crop, apply_flip, apply_orientation, apply_resize, apply_rotate, apply_watermark,
     CropOpts, ResizeOpts, WatermarkOpts,
@@ -47,6 +54,7 @@ pub struct TransformOpts {
     pub lossless: Option<bool>,
     pub strip_all: Option<bool>,
     pub preserve_icc: Option<bool>,
+    pub metadata: Option<MetadataPolicyOpts>,
     pub limits: Option<LimitsOpts>,
 }
 
@@ -76,6 +84,8 @@ pub struct TransformedImage {
     pub width: u32,
     pub height: u32,
     pub metadata_stripped: bool,
+    pub metadata_report: ImageMetadataReport,
+    pub redacted_region_count: usize,
     pub needs_avif_encode: bool,
 }
 
@@ -137,6 +147,26 @@ pub fn transform_image(
         }
     }
 
+    let has_redactions = opts
+        .redactions
+        .as_ref()
+        .is_some_and(|r| !r.is_empty());
+    let redacted_count = opts.redactions.as_ref().map_or(0, Vec::len);
+    let legacy_policy = MetadataPolicyOpts {
+        strip_all: opts.strip_all,
+        preserve_icc: opts.preserve_icc,
+        strip_sensitive: None,
+        retain_fields: None,
+    };
+    let effective_policy = opts.metadata.as_ref().unwrap_or(&legacy_policy);
+    let metadata_report = evaluate_metadata_policy(
+        probe.has_exif,
+        probe.has_gps,
+        probe.has_icc,
+        Some(effective_policy),
+        has_redactions,
+    );
+
     let out_fmt = opts.format.as_deref().unwrap_or(probe.format);
     if out_fmt == "avif" {
         return Ok(TransformedImage {
@@ -145,7 +175,9 @@ pub fn transform_image(
             mime_type: "image/avif".to_string(),
             width: w,
             height: h,
-            metadata_stripped: opts.strip_all.unwrap_or(true),
+            metadata_stripped: metadata_report.metadata_stripped,
+            metadata_report,
+            redacted_region_count: redacted_count,
             needs_avif_encode: true,
         });
     }
@@ -159,7 +191,9 @@ pub fn transform_image(
         mime_type: mime.to_string(),
         width: w,
         height: h,
-        metadata_stripped: opts.strip_all.unwrap_or(true),
+        metadata_stripped: metadata_report.metadata_stripped,
+        metadata_report,
+        redacted_region_count: redacted_count,
         needs_avif_encode: false,
     })
 }
@@ -202,6 +236,13 @@ pub fn redact_image(bytes: &[u8], opts: &RedactOpts) -> Result<TransformedImage,
         (decoded.width, decoded.height, decoded.rgba)
     };
     apply_redactions(&mut rgba, w, h, &opts.regions)?;
+    let metadata_report = evaluate_metadata_policy(
+        probe.has_exif,
+        probe.has_gps,
+        probe.has_icc,
+        None,
+        true,
+    );
     let out_fmt = opts.format.as_deref().unwrap_or(probe.format);
     let quality = opts.quality.unwrap_or(85);
     let (out_bytes, mime) = encode_image_rgba(&rgba, w, h, out_fmt, quality, [255, 255, 255, 255])?;
@@ -212,6 +253,8 @@ pub fn redact_image(bytes: &[u8], opts: &RedactOpts) -> Result<TransformedImage,
         width: w,
         height: h,
         metadata_stripped: true,
+        metadata_report,
+        redacted_region_count: opts.regions.len(),
         needs_avif_encode: false,
     })
 }
@@ -256,6 +299,8 @@ pub fn run_transform(
             "height": res.height,
             "byteLength": res.data.len(),
             "metadataStripped": res.metadata_stripped,
+            "metadataReport": res.metadata_report,
+            "redactedRegionCount": res.redacted_region_count,
         }))
     }
     .unwrap_or_default();
@@ -376,6 +421,29 @@ pub fn run_composite_grid(packed: &[u8], opts_bytes: &[u8]) -> Result<(Vec<u8>, 
             .map_err(|_| MediaWasmError::invalid_grid_spec("invalid grid opts"))?
     };
     composite_image_grid(&slices, &opts)
+}
+
+pub fn run_analyze(bytes: &[u8], opts_bytes: &[u8]) -> Result<Vec<u8>, MediaWasmError> {
+    let opts: ImageAnalysisOpts = if opts_bytes.is_empty() {
+        ImageAnalysisOpts::default()
+    } else {
+        serde_json::from_slice(opts_bytes)
+            .map_err(|_| MediaWasmError::corrupt_image("invalid analyze opts"))?
+    };
+    let result = analyze_image(bytes, &opts)?;
+    serde_json::to_vec(&result).map_err(|_| MediaWasmError::corrupt_image("analyze serialize"))
+}
+
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
+#[no_mangle]
+pub extern "C" fn img_analyze(ptr: u32, len: u32, opts_ptr: u32, opts_len: u32) -> u32 {
+    with_input_bytes(ptr, len, |bytes| {
+        with_input_bytes(opts_ptr, opts_len, |opts| match run_analyze(bytes, opts) {
+            Ok(meta) => write_ok(Vec::new(), meta),
+            Err(err) => write_err(&err),
+        })
+    })
 }
 
 #[cfg(feature = "wasm-abi")]

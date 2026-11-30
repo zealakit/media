@@ -19,9 +19,10 @@ categories = [
 
 [features]
 default = ["image", "video", "audio"]
-full = ["image", "avif", "video", "audio"]
+full = ["image", "avif", "svg", "video", "audio"]
 image = ["dep:zealakit-media-image"]
 avif = ["dep:zealakit-media-image-avif"]
+svg = ["dep:zealakit-media-image-svg"]
 video = ["dep:zealakit-media-video"]
 audio = ["dep:zealakit-media-audio"]
 
@@ -29,5 +30,6 @@ audio = ["dep:zealakit-media-audio"]
 zealakit-media-common = { version = "1.0.0-beta.1", path = "../media-common" }
 zealakit-media-image = { version = "1.0.0-beta.1", path = "../media-image-wasm", optional = true }
 zealakit-media-image-avif = { version = "1.0.0-beta.1", path = "../media-image-avif-wasm", optional = true }
+zealakit-media-image-svg = { version = "1.0.0-beta.1", path = "../media-image-svg-wasm", optional = true }
 zealakit-media-video = { version = "1.0.0-beta.1", path = "../media-video-wasm", optional = true }
 zealakit-media-audio = { version = "1.0.0-beta.1", path = "../media-audio-wasm", optional = true }
