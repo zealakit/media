@@ -164,7 +164,7 @@ import {
   toOpenAiTools,
 } from "@zealakit/media-image/tools";
 
-const execute = createMediaToolExecutor({
+const executor = createMediaToolExecutor({
   getBytes: async (ref) => loadFromStorage(ref),
   putBytes: async (bytes, meta) => saveToStorage(bytes, meta.mimeType),
 });
@@ -176,7 +176,7 @@ const anthropic = toAnthropicTools(MEDIA_IMAGE_TOOL_DEFINITIONS);
 const mcp = toMcpTools(MEDIA_IMAGE_TOOL_DEFINITIONS);
 
 // Execute a tool call:
-const res = await execute("media_image_analyze", { fileRef: "img_1", fingerprints: true });
+const res = await executor.execute("media_image_analyze", { fileRef: "img_1", fingerprints: true });
 ```
 
 ---

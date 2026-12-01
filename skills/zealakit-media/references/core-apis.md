@@ -142,7 +142,7 @@ Every failure throws/returns `MediaError` with `{ code, domain, recoverable, mes
 | `MD3008_ANIMATION_BUDGET_EXCEEDED` | Animated GIF/WebP exceeds `maxBytes` |
 | `MD3009_AUDIO_ASSIGN_INVALID` | Incompatible audio track/offset options |
 
-### Audio Errors (`MD4xxx`) & UI Errors (`MD5xxx`)
+### Audio Errors (`MD4xxx`)
 
 | Code | Cause & Recovery |
 | --- | --- |
@@ -151,5 +151,3 @@ Every failure throws/returns `MediaError` with `{ code, domain, recoverable, mes
 | `MD4003_ENCODER_UNAVAILABLE` | Output format (`mp3`) needs `registerAudioEncoderAdapter()` |
 | `MD4004_CHUNK_LIMIT_IMPOSSIBLE` | `maxChunkBytes` smaller than minimum frame |
 | `MD4005_INVALID_LOUDNESS_TARGET` | `targetLufs` outside `[-40, -5]` LUFS |
-| `MD5001_MISSING_CONTEXT` | UI sub-component rendered outside its `*Root` provider |
-| `MD5002_INVALID_AS_CHILD` | `asChild` used without a single valid element child |

@@ -163,7 +163,7 @@ import {
 
 const store = new Map<string, Uint8Array>();
 
-const executeTool = createMediaToolExecutor({
+const executor = createMediaToolExecutor({
   getBytes: async (ref) => {
     const bytes = store.get(ref);
     if (!bytes) throw new Error(`未知 fileRef: ${ref}`);
@@ -177,7 +177,7 @@ const executeTool = createMediaToolExecutor({
 });
 
 const openAiTools = toOpenAiTools(MEDIA_IMAGE_TOOL_DEFINITIONS);
-const result = await executeTool("media_image_optimize_for_ai", {
+const result = await executor.execute("media_image_optimize_for_ai", {
   fileRef: "mem_1",
   preset: "vision-high",
 });
@@ -207,7 +207,7 @@ zealakit-media = "1.0.0-beta.1"
 - **自定义 `.wasm` 加载地址：**
   在严格 CSP 环境下，可在启动时调用一次 `initImageWasm(url)` / `initVideoWasm(url)` / `initAudioWasm(url)`（使用 `rasterizeVector` 时另加 `initImageSvgWasm(url)`）。
 - **结构化错误处理：**
-  捕获 `err instanceof MediaError`，依据 `err.code`（`MD1001`..`MD5002`）和 `err.recoverable` 进行处理。
+  捕获 `err instanceof MediaError`，依据 `err.code`（`MD1001`..`MD4005`）和 `err.recoverable` 进行处理。
 
 ---
 

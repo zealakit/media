@@ -165,7 +165,7 @@ import {
 
 const store = new Map<string, Uint8Array>();
 
-const executeTool = createMediaToolExecutor({
+const executor = createMediaToolExecutor({
   getBytes: async (ref) => {
     const bytes = store.get(ref);
     if (!bytes) throw new Error(`Unknown fileRef: ${ref}`);
@@ -182,7 +182,7 @@ const executeTool = createMediaToolExecutor({
 const openAiTools = toOpenAiTools(MEDIA_IMAGE_TOOL_DEFINITIONS);
 
 // 2. When the model returns a tool call:
-const result = await executeTool("media_image_optimize_for_ai", {
+const result = await executor.execute("media_image_optimize_for_ai", {
   fileRef: "mem_1",
   preset: "vision-high",
 });
@@ -241,7 +241,7 @@ Need smaller compile times? Install only what you need (`zealakit-media-image`, 
 - **Custom CDN or strict CSP for `.wasm` files?**
   Call `initImageWasm(urlOrModule)` / `initVideoWasm(urlOrModule)` / `initAudioWasm(urlOrModule)` once at startup (and `initImageSvgWasm(...)` if you use `rasterizeVector`).
 - **Handling failures predictably:**
-  Check `err instanceof MediaError` and switch on `err.code` (`MD1001`..`MD5002`) and `err.recoverable`.
+  Check `err instanceof MediaError` and switch on `err.code` (`MD1001`..`MD4005`) and `err.recoverable`.
 
 ---
 

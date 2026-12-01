@@ -163,7 +163,7 @@ import {
 
 const store = new Map<string, Uint8Array>();
 
-const executeTool = createMediaToolExecutor({
+const executor = createMediaToolExecutor({
   getBytes: async (ref) => {
     const bytes = store.get(ref);
     if (!bytes) throw new Error(`Không tìm thấy fileRef: ${ref}`);
@@ -177,7 +177,7 @@ const executeTool = createMediaToolExecutor({
 });
 
 const openAiTools = toOpenAiTools(MEDIA_IMAGE_TOOL_DEFINITIONS);
-const result = await executeTool("media_image_optimize_for_ai", {
+const result = await executor.execute("media_image_optimize_for_ai", {
   fileRef: "mem_1",
   preset: "vision-high",
 });
@@ -207,7 +207,7 @@ Xem chi tiết các feature flag và crate thành phần tại [crates/zealakit-
 - **Tải file `.wasm` từ CDN riêng hoặc môi trường CSP chặt:**
   Gọi `initImageWasm(url)` / `initVideoWasm(url)` / `initAudioWasm(url)` (và `initImageSvgWasm(url)` nếu dùng `rasterizeVector`) một lần khi khởi động ứng dụng.
 - **Xử lý lỗi chuẩn hóa:**
-  Kiểm tra `err instanceof MediaError`, phân loại theo `err.code` (`MD1001`..`MD5002`) và `err.recoverable`.
+  Kiểm tra `err instanceof MediaError`, phân loại theo `err.code` (`MD1001`..`MD4005`) và `err.recoverable`.
 
 ---
 
