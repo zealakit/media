@@ -174,4 +174,4 @@ const result = await execute("media_video_inspect", { fileRef: "clip_1" });
 | `MD3008_ANIMATION_BUDGET_EXCEEDED` | Animated GIF/WebP could not fit under `maxBytes` |
 | `MD3009_AUDIO_ASSIGN_INVALID` | Audio track mismatch or invalid audio assignment options |
 
-See UI editors: [`@zealakit/media-video-react`](../video-react/README.md) · [`@zealakit/media-video-vue`](../video-vue/README.md) · [`@zealakit/media-video-svelte`](../video-svelte/README.md) · [`@zealakit/media-video-vanilla`](../video-vanilla/README.md).
+See UI editor: [`@zealakit/media-video-vanilla`](../video-vanilla/README.md).

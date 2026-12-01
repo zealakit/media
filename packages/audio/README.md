@@ -150,4 +150,4 @@ const result = await execute("media_audio_enhance_speech", {
 | `MD4004_CHUNK_LIMIT_IMPOSSIBLE` | `maxChunkBytes` is smaller than the minimum valid audio frame size |
 | `MD4005_INVALID_LOUDNESS_TARGET` | `targetLufs` outside `[-40, -5]` LUFS |
 
-See UI editors: [`@zealakit/media-audio-react`](../audio-react/README.md) · [`@zealakit/media-audio-vue`](../audio-vue/README.md) · [`@zealakit/media-audio-svelte`](../audio-svelte/README.md) · [`@zealakit/media-audio-vanilla`](../audio-vanilla/README.md).
+See UI editor: [`@zealakit/media-audio-vanilla`](../audio-vanilla/README.md).

@@ -29,7 +29,7 @@ function rewrite(dir, vendorPath) {
       rewrite(full, vendorPath);
       continue;
     }
-    if (!/\.(?:js|d\.ts|svelte)$/.test(entry)) {
+    if (!/\.(?:js|d\.ts)$/.test(entry)) {
       continue;
     }
     const source = readFileSync(full, "utf8");
@@ -72,7 +72,7 @@ if (arg) {
   }
 } else {
   const domains = ["image", "video", "audio"];
-  const fws = ["vanilla", "react", "vue", "svelte"];
+  const fws = ["vanilla"];
   for (const d of domains) {
     for (const fw of fws) {
       vendorInto(path.join("packages", `${d}-${fw}`));

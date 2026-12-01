@@ -23,9 +23,9 @@ Pick **only** the domain you need. Every core package is standalone with zero ru
 | Process images (resize, crop, AI optimization, PII redaction, color palette, SVG) | `npm install @zealakit/media-image` | JPEG, PNG, WebP, AVIF, SVG sidecar, `runImagePipeline`, `/tools` | [Image Docs](./packages/image/README.md) |
 | Edit/inspect video (trim, splice, frame extraction, contact sheets, subtitles, GIF/WebP) | `npm install @zealakit/media-video` | MP4/MOV/WebM probe, zero-reencode cut, frame extract, SRT/VTT, `/tools` | [Video Docs](./packages/video/README.md) |
 | Process audio & prepare speech for STT/Whisper (normalize, enhance, split chunks) | `npm install @zealakit/media-audio` | WAV/MP3/OGG/FLAC/M4A, EBU R128 loudness, speech enhance, STT split, `/tools` | [Audio Docs](./packages/audio/README.md) |
-| Build accessible Image crop / compare / mask UI | `@zealakit/media-image-{react,vue,svelte,vanilla}` | Zero-style `data-slot` primitives (`asChild` supported) | [React](./packages/image-react/README.md) · [Vue](./packages/image-vue/README.md) · [Svelte](./packages/image-svelte/README.md) · [Vanilla](./packages/image-vanilla/README.md) |
-| Build accessible Video timeline / trimmer UI | `@zealakit/media-video-{react,vue,svelte,vanilla}` | Scrubber, chapters, segment tracks, dual trim handles | [React](./packages/video-react/README.md) · [Vue](./packages/video-vue/README.md) · [Svelte](./packages/video-svelte/README.md) · [Vanilla](./packages/video-vanilla/README.md) |
-| Build accessible Audio waveform / trimmer UI | `@zealakit/media-audio-{react,vue,svelte,vanilla}` | Waveform canvas, time ruler, playhead, speaker-turn nav | [React](./packages/audio-react/README.md) · [Vue](./packages/audio-vue/README.md) · [Svelte](./packages/audio-svelte/README.md) · [Vanilla](./packages/audio-vanilla/README.md) |
+| Build accessible Image crop / compare / mask UI | `npm install @zealakit/media-image @zealakit/media-image-vanilla @zealakit/ui-engine` | Zero-style `data-slot` DOM studio (`createImageStudio`) | [Vanilla UI Docs](./packages/image-vanilla/README.md) |
+| Build accessible Video timeline / trimmer UI | `npm install @zealakit/media-video @zealakit/media-video-vanilla @zealakit/ui-engine` | Scrubber, segment track, dual trim handles (`createVideoTrimmer`) | [Vanilla UI Docs](./packages/video-vanilla/README.md) |
+| Build accessible Audio waveform / trimmer UI | `npm install @zealakit/media-audio @zealakit/media-audio-vanilla @zealakit/ui-engine` | Waveform canvas, playhead, speaker-turn nav (`createAudioTrimmer`) | [Vanilla UI Docs](./packages/audio-vanilla/README.md) |
 | Native Rust CLI / backend | `cargo add zealakit-media` | Single Rust facade crate (`image`, `video`, `audio`, `avif`, `svg`) | [Rust Crate Docs](./crates/zealakit-media/README.md) |
 
 ---
@@ -155,37 +155,28 @@ for (const chunk of stt.chunks) {
 const analysis = await analyzeAudioSegments(wav);
 ```
 
-### 2D. Headless UI Primitives (React Example)
+### 2D. Headless UI Controllers (Vanilla DOM)
 
-UI packages provide behavior, keyboard navigation, pointer dragging, ARIA attributes, and `data-slot` / CSS variables — you keep 100% control of the styling.
+UI packages provide pointer dragging, keyboard navigation, ARIA attributes, and `data-slot` / CSS variables — you keep 100% control of the styling, and you can wrap any controller in React/Vue/Svelte lifecycle hooks if needed.
 
 ```bash
-npm install @zealakit/media-image @zealakit/media-image-react @zealakit/ui-engine
+npm install @zealakit/media-image @zealakit/media-image-vanilla @zealakit/ui-engine
 ```
 
-```tsx
-import {
-  ImageCropBox,
-  ImageCropHandle,
-  ImageRoot,
-} from "@zealakit/media-image-react";
+```ts
+import { createImageStudio } from "@zealakit/media-image-vanilla";
 
-export function AvatarCropper({ src }: { src: string }) {
-  return (
-    <ImageRoot aspectRatio={1} className="relative overflow-hidden select-none">
-      <img src={src} alt="Upload preview" className="block w-full" />
-      <ImageCropBox className="absolute border-2 border-white">
-        <ImageCropHandle handle="nw" />
-        <ImageCropHandle handle="ne" />
-        <ImageCropHandle handle="sw" />
-        <ImageCropHandle handle="se" />
-      </ImageCropBox>
-    </ImageRoot>
-  );
-}
+const root = document.getElementById("studio")!;
+const studio = createImageStudio(root, { aspectRatio: 1 });
+
+await studio.setSource(fileBlob);
+const result = await studio.exportImage({ format: "webp", quality: 85 });
+
+// Clean up listeners when unmounting:
+studio.destroy();
 ```
 
-See the UI adapter docs for [Vue 3](./packages/image-vue/README.md), [Svelte 5](./packages/image-svelte/README.md), and [Vanilla JS](./packages/image-vanilla/README.md), plus Video and Audio editors.
+See the Vanilla UI docs for [Image](./packages/image-vanilla/README.md), [Video](./packages/video-vanilla/README.md), and [Audio](./packages/audio-vanilla/README.md).
 
 ### 2E. AI Agent `/tools` (Gemini, OpenAI, Anthropic, MCP)
 
@@ -285,10 +276,6 @@ Need smaller compile times? Install only what you need (`zealakit-media-image`, 
 Ready-to-run projects live in [`examples/`](./examples):
 
 - [`examples/vanilla`](./examples/vanilla) — Plain HTML/TypeScript DOM studio
-- [`examples/react`](./examples/react) — Vite + React 19 headless media editors
-- [`examples/vue`](./examples/vue) — Vite + Vue 3 pure-TS adapters
-- [`examples/svelte`](./examples/svelte) — Vite + Svelte 5 runes + snippets
-- [`examples/nextjs`](./examples/nextjs) — Next.js App Router (`"use client"` leaves)
 - [`examples/node-ai`](./examples/node-ai) — Node.js AI pipeline & `/tools` demos
 
 ---
@@ -297,9 +284,9 @@ Ready-to-run projects live in [`examples/`](./examples):
 
 ```bash
 pnpm install                  # Install JS workspace dependencies
-pnpm build                    # Build all TypeScript & Svelte packages (and bundle Wasm assets)
+pnpm build                    # Build all TypeScript packages (and bundle Wasm assets)
 pnpm test                     # Run node:test suite across all packages
-pnpm typecheck                # TypeScript & svelte-check verification
+pnpm typecheck                # TypeScript verification
 pnpm cargo:test               # Run native Rust unit & integration tests
 pnpm format:check && pnpm lint
 ```

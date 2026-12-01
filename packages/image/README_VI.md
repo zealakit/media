@@ -140,4 +140,4 @@ const res = await execute("media_image_analyze", { fileRef: "img_1", fingerprint
 | `MD2006_TARGET_SIZE_UNREACHABLE` | Không thể nén nhỏ hơn `maxBytes` với `minQuality` hiện tại |
 | `MD2008_SVG_RASTERIZE_UNSAFE` | SVG chứa thẻ/script bị cấm hoặc XML lỗi |
 
-Xem gói UI: [React](../image-react/README_VI.md) · [Vue](../image-vue/README_VI.md) · [Svelte](../image-svelte/README_VI.md) · [Vanilla](../image-vanilla/README_VI.md).
+Xem gói UI: [`@zealakit/media-image-vanilla`](../image-vanilla/README_VI.md).

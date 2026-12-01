@@ -94,4 +94,4 @@ await writeFile("contact-sheet.webp", sheet.data);
 | `MD3006_INVALID_SUBTITLE_FORMAT` / `MD3007_SUBTITLE_CUES_INVALID` | SRT/VTT 语法或时间轴非法 |
 | `MD3008_ANIMATION_BUDGET_EXCEEDED` | 导出的 GIF/WebP 超出 `maxBytes` 预算 |
 
-相关 UI 适配器：[React](../video-react/README_CN.md) · [Vue](../video-vue/README_CN.md) · [Svelte](../video-svelte/README_CN.md) · [Vanilla](../video-vanilla/README_CN.md)。
+相关 UI 适配器：[`@zealakit/media-video-vanilla`](../video-vanilla/README_CN.md)。

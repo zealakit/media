@@ -23,9 +23,9 @@ Chỉ cài đúng miền bạn cần. Mỗi gói core hoàn toàn độc lập v
 | Xử lý ảnh (resize, crop, tối ưu AI, che mờ PII, bảng màu, SVG) | `npm install @zealakit/media-image` | JPEG, PNG, WebP, AVIF, SVG sidecar, `runImagePipeline`, `/tools` | [Image Docs](./packages/image/README_VI.md) |
 | Cắt/kiểm tra video (trim, splice, trích xuất khung hình, phụ đề, GIF/WebP) | `npm install @zealakit/media-video` | Đọc MP4/MOV/WebM, cắt keyframe nhanh, trích khung hình, SRT/VTT, `/tools` | [Video Docs](./packages/video/README_VI.md) |
 | Xử lý âm thanh & chuẩn hóa giọng nói cho STT/Whisper | `npm install @zealakit/media-audio` | WAV/MP3/OGG/FLAC/M4A, chuẩn hóa EBU R128, lọc thoại, chia đoạn STT, `/tools` | [Audio Docs](./packages/audio/README_VI.md) |
-| Giao diện cắt/so sánh/che vùng ảnh | `@zealakit/media-image-{react,vue,svelte,vanilla}` | Headless primitives dùng `data-slot` & `asChild` | [React](./packages/image-react/README_VI.md) · [Vue](./packages/image-vue/README_VI.md) · [Svelte](./packages/image-svelte/README_VI.md) · [Vanilla](./packages/image-vanilla/README_VI.md) |
-| Giao diện timeline / cắt video | `@zealakit/media-video-{react,vue,svelte,vanilla}` | Scrubber, chapter markers, segment track, tay kéo cắt | [React](./packages/video-react/README_VI.md) · [Vue](./packages/video-vue/README_VI.md) · [Svelte](./packages/video-svelte/README_VI.md) · [Vanilla](./packages/video-vanilla/README_VI.md) |
-| Giao diện sóng âm / cắt audio | `@zealakit/media-audio-{react,vue,svelte,vanilla}` | Sóng âm canvas, thước thời gian, kim chạy, điều hướng người nói | [React](./packages/audio-react/README_VI.md) · [Vue](./packages/audio-vue/README_VI.md) · [Svelte](./packages/audio-svelte/README_VI.md) · [Vanilla](./packages/audio-vanilla/README_VI.md) |
+| Giao diện cắt/so sánh/che vùng ảnh | `npm install @zealakit/media-image @zealakit/media-image-vanilla @zealakit/ui-engine` | Headless DOM studio (`createImageStudio`) dùng `data-slot` | [Vanilla UI](./packages/image-vanilla/README_VI.md) |
+| Giao diện timeline / cắt video | `npm install @zealakit/media-video @zealakit/media-video-vanilla @zealakit/ui-engine` | Scrubber, segment track, tay kéo cắt (`createVideoTrimmer`) | [Vanilla UI](./packages/video-vanilla/README_VI.md) |
+| Giao diện sóng âm / cắt audio | `npm install @zealakit/media-audio @zealakit/media-audio-vanilla @zealakit/ui-engine` | Sóng âm canvas, kim chạy, điều hướng người nói (`createAudioTrimmer`) | [Vanilla UI](./packages/audio-vanilla/README_VI.md) |
 | Ứng dụng Rust native / CLI | `cargo add zealakit-media` | Crate tổng hợp (`image`, `video`, `audio`, `avif`, `svg`) | [Rust Crate Docs](./crates/zealakit-media/README.md) |
 
 ---
@@ -153,37 +153,27 @@ for (const chunk of stt.chunks) {
 const analysis = await analyzeAudioSegments(wav);
 ```
 
-### 2D. UI Headless (Ví dụ React)
+### 2D. UI Headless (Vanilla DOM)
 
-Các gói UI chỉ lo trạng thái, kéo thả, điều hướng bàn phím, ARIA và `data-slot` / biến CSS — bạn tự do tạo kiểu theo design system riêng.
+Các gói UI chỉ lo trạng thái, kéo thả, điều hướng bàn phím, ARIA và `data-slot` / biến CSS — bạn tự do tạo kiểu theo design system riêng hoặc bọc lại bằng lifecycle hook trong bất kỳ framework nào.
 
 ```bash
-npm install @zealakit/media-image @zealakit/media-image-react @zealakit/ui-engine
+npm install @zealakit/media-image @zealakit/media-image-vanilla @zealakit/ui-engine
 ```
 
-```tsx
-import {
-  ImageCropBox,
-  ImageCropHandle,
-  ImageRoot,
-} from "@zealakit/media-image-react";
+```ts
+import { createImageStudio } from "@zealakit/media-image-vanilla";
 
-export function AvatarCropper({ src }: { src: string }) {
-  return (
-    <ImageRoot aspectRatio={1} className="relative overflow-hidden select-none">
-      <img src={src} alt="Xem trước" className="block w-full" />
-      <ImageCropBox className="absolute border-2 border-white">
-        <ImageCropHandle handle="nw" />
-        <ImageCropHandle handle="ne" />
-        <ImageCropHandle handle="sw" />
-        <ImageCropHandle handle="se" />
-      </ImageCropBox>
-    </ImageRoot>
-  );
-}
+const root = document.getElementById("studio")!;
+const studio = createImageStudio(root, { aspectRatio: 1 });
+
+await studio.setSource(fileBlob);
+const result = await studio.exportImage({ format: "webp", quality: 85 });
+
+studio.destroy();
 ```
 
-Xem thêm hướng dẫn cho [Vue 3](./packages/image-vue/README_VI.md), [Svelte 5](./packages/image-svelte/README_VI.md), và [Vanilla JS](./packages/image-vanilla/README_VI.md).
+Xem thêm hướng dẫn Vanilla UI cho [Image](./packages/image-vanilla/README_VI.md), [Video](./packages/video-vanilla/README_VI.md), và [Audio](./packages/audio-vanilla/README_VI.md).
 
 ### 2E. Công cụ AI `/tools` (Gemini, OpenAI, Anthropic, MCP)
 
@@ -249,10 +239,6 @@ Xem chi tiết các feature flag và crate thành phần tại [crates/zealakit-
 ## 4. Ví dụ chạy thử (`examples/`)
 
 - [`examples/vanilla`](./examples/vanilla) — HTML/TypeScript thuần
-- [`examples/react`](./examples/react) — Vite + React 19
-- [`examples/vue`](./examples/vue) — Vite + Vue 3
-- [`examples/svelte`](./examples/svelte) — Vite + Svelte 5
-- [`examples/nextjs`](./examples/nextjs) — Next.js App Router
 - [`examples/node-ai`](./examples/node-ai) — Node.js AI pipeline & `/tools`
 
 ---

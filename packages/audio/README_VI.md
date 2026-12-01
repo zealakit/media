@@ -86,4 +86,4 @@ Xuất khẩu **8 công cụ**: `media_audio_inspect`, `media_audio_convert`, `m
 | `MD4004_CHUNK_LIMIT_IMPOSSIBLE` | `maxChunkBytes` nhỏ hơn kích thước một frame hợp lệ tối thiểu |
 | `MD4005_INVALID_LOUDNESS_TARGET` | `targetLufs` ngoài khoảng `[-40, -5]` LUFS |
 
-Xem gói UI: [React](../audio-react/README_VI.md) · [Vue](../audio-vue/README_VI.md) · [Svelte](../audio-svelte/README_VI.md) · [Vanilla](../audio-vanilla/README_VI.md).
+Xem gói UI: [`@zealakit/media-audio-vanilla`](../audio-vanilla/README_VI.md).

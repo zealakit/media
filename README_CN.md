@@ -23,9 +23,9 @@
 | 图像处理（缩放、裁剪、AI 压缩、PII 脱敏、配色/哈希、SVG） | `npm install @zealakit/media-image` | JPEG/PNG/WebP/AVIF、SVG sidecar、`runImagePipeline`、`/tools` | [Image 文档](./packages/image/README_CN.md) |
 | 视频处理（探测、无重编码剪辑、拼接、抽帧、缩略图网格、字幕、GIF/WebP） | `npm install @zealakit/media-video` | MP4/MOV/WebM 解析、关键帧裁剪、SRT/VTT 校验与重映射、`/tools` | [Video 文档](./packages/video/README_CN.md) |
 | 音频处理与 STT/Whisper 语音预处理 | `npm install @zealakit/media-audio` | WAV/MP3/OGG/FLAC/M4A、EBU R128 响度、人声增强、静音切片、`/tools` | [Audio 文档](./packages/audio/README_CN.md) |
-| 无样式图像裁剪 / 对比 / 遮罩 UI | `@zealakit/media-image-{react,vue,svelte,vanilla}` | 基于 `data-slot` 与 `asChild` 的无障碍组件原语 | [React](./packages/image-react/README_CN.md) · [Vue](./packages/image-vue/README_CN.md) · [Svelte](./packages/image-svelte/README_CN.md) · [Vanilla](./packages/image-vanilla/README_CN.md) |
-| 无样式视频时间轴 / 裁剪 UI | `@zealakit/media-video-{react,vue,svelte,vanilla}` | 进度条拖动、章节标记、片段轨道、起止裁剪手柄 | [React](./packages/video-react/README_CN.md) · [Vue](./packages/video-vue/README_CN.md) · [Svelte](./packages/video-svelte/README_CN.md) · [Vanilla](./packages/video-vanilla/README_CN.md) |
-| 无样式音频波形 / 裁剪 UI | `@zealakit/media-audio-{react,vue,svelte,vanilla}` | Canvas 波形、时间标尺、播放头、说话人片段导航 | [React](./packages/audio-react/README_CN.md) · [Vue](./packages/audio-vue/README_CN.md) · [Svelte](./packages/audio-svelte/README_CN.md) · [Vanilla](./packages/audio-vanilla/README_CN.md) |
+| 无样式图像裁剪 / 对比 / 遮罩 UI | `npm install @zealakit/media-image @zealakit/media-image-vanilla @zealakit/ui-engine` | 基于 `data-slot` 的原生 DOM 控制器（`createImageStudio`） | [Vanilla UI](./packages/image-vanilla/README_CN.md) |
+| 无样式视频时间轴 / 裁剪 UI | `npm install @zealakit/media-video @zealakit/media-video-vanilla @zealakit/ui-engine` | 进度条拖动、片段轨道、起止裁剪手柄（`createVideoTrimmer`） | [Vanilla UI](./packages/video-vanilla/README_CN.md) |
+| 无样式音频波形 / 裁剪 UI | `npm install @zealakit/media-audio @zealakit/media-audio-vanilla @zealakit/ui-engine` | Canvas 波形、播放头、说话人导航（`createAudioTrimmer`） | [Vanilla UI](./packages/audio-vanilla/README_CN.md) |
 | 原生 Rust 应用 / CLI | `cargo add zealakit-media` | 统一 Rust 门面 crate（`image`, `video`, `audio`, `avif`, `svg`） | [Rust Crate 文档](./crates/zealakit-media/README.md) |
 
 ---
@@ -153,37 +153,27 @@ for (const chunk of stt.chunks) {
 const analysis = await analyzeAudioSegments(wav);
 ```
 
-### 2D. 无样式 UI 原语（React 示例）
+### 2D. 无样式 UI 控制器（Vanilla DOM）
 
-UI 适配器包负责指针拖拽、键盘操作、ARIA 无障碍与 `data-slot` / CSS 变量输出，视觉样式完全由你决定。
+UI 适配器包负责指针拖拽、键盘操作、ARIA 无障碍与 `data-slot` / CSS 变量输出，视觉样式完全由你决定，也可在任意框架的生命周期钩子中直接封装使用。
 
 ```bash
-npm install @zealakit/media-image @zealakit/media-image-react @zealakit/ui-engine
+npm install @zealakit/media-image @zealakit/media-image-vanilla @zealakit/ui-engine
 ```
 
-```tsx
-import {
-  ImageCropBox,
-  ImageCropHandle,
-  ImageRoot,
-} from "@zealakit/media-image-react";
+```ts
+import { createImageStudio } from "@zealakit/media-image-vanilla";
 
-export function AvatarCropper({ src }: { src: string }) {
-  return (
-    <ImageRoot aspectRatio={1} className="relative overflow-hidden select-none">
-      <img src={src} alt="预览" className="block w-full" />
-      <ImageCropBox className="absolute border-2 border-white">
-        <ImageCropHandle handle="nw" />
-        <ImageCropHandle handle="ne" />
-        <ImageCropHandle handle="sw" />
-        <ImageCropHandle handle="se" />
-      </ImageCropBox>
-    </ImageRoot>
-  );
-}
+const root = document.getElementById("studio")!;
+const studio = createImageStudio(root, { aspectRatio: 1 });
+
+await studio.setSource(fileBlob);
+const result = await studio.exportImage({ format: "webp", quality: 85 });
+
+studio.destroy();
 ```
 
-其他框架请查看 [Vue 3](./packages/image-vue/README_CN.md)、[Svelte 5](./packages/image-svelte/README_CN.md) 与 [Vanilla JS](./packages/image-vanilla/README_CN.md)。
+查看 [Image](./packages/image-vanilla/README_CN.md)、[Video](./packages/video-vanilla/README_CN.md) 与 [Audio](./packages/audio-vanilla/README_CN.md) 的 Vanilla UI 文档。
 
 ### 2E. AI Agent `/tools`（Gemini、OpenAI、Anthropic、MCP）
 
@@ -249,10 +239,6 @@ zealakit-media = "1.0.0-beta.1"
 ## 4. 可运行示例（`examples/`）
 
 - [`examples/vanilla`](./examples/vanilla) — 原生 HTML/TypeScript 示例
-- [`examples/react`](./examples/react) — Vite + React 19 示例
-- [`examples/vue`](./examples/vue) — Vite + Vue 3 示例
-- [`examples/svelte`](./examples/svelte) — Vite + Svelte 5 示例
-- [`examples/nextjs`](./examples/nextjs) — Next.js App Router 示例
 - [`examples/node-ai`](./examples/node-ai) — Node.js AI 流水线与 `/tools` 示例
 
 ---

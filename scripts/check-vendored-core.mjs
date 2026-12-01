@@ -13,7 +13,7 @@ function walk(dir, out = []) {
     const full = path.join(dir, entry);
     if (statSync(full).isDirectory()) {
       walk(full, out);
-    } else if (/\.(js|d\.ts|svelte)$/.test(entry)) {
+    } else if (/\.(js|d\.ts)$/.test(entry)) {
       out.push(full);
     }
   }
@@ -23,7 +23,7 @@ function walk(dir, out = []) {
 const failures = [];
 if (existsSync(packagesDir)) {
   for (const name of readdirSync(packagesDir)) {
-    if (!/(vanilla|react|vue|svelte)$/.test(name)) continue;
+    if (!/vanilla$/.test(name)) continue;
     const distDir = path.join(packagesDir, name, "dist");
     for (const file of walk(distDir)) {
       const text = readFileSync(file, "utf8");

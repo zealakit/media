@@ -86,4 +86,4 @@ const peaks = await computeWaveformPeaks(audio, { buckets: 200 });
 | `MD4004_CHUNK_LIMIT_IMPOSSIBLE` | `maxChunkBytes` 小于最小合法音频帧体积 |
 | `MD4005_INVALID_LOUDNESS_TARGET` | `targetLufs` 超出 `[-40, -5]` LUFS 范围 |
 
-相关 UI 适配器：[React](../audio-react/README_CN.md) · [Vue](../audio-vue/README_CN.md) · [Svelte](../audio-svelte/README_CN.md) · [Vanilla](../audio-vanilla/README_CN.md)。
+相关 UI 适配器：[`@zealakit/media-audio-vanilla`](../audio-vanilla/README_CN.md)。

@@ -198,4 +198,4 @@ const res = await execute("media_image_analyze", { fileRef: "img_1", fingerprint
 | `MD2008_SVG_RASTERIZE_UNSAFE` | SVG contains forbidden scripts, external `<image>` links, or invalid XML |
 | `MD2009_INVALID_MASK_POLYGON` | Redaction polygon has fewer than 3 valid vertices |
 
-See UI editors: [`@zealakit/media-image-react`](../image-react/README.md) · [`@zealakit/media-image-vue`](../image-vue/README.md) · [`@zealakit/media-image-svelte`](../image-svelte/README.md) · [`@zealakit/media-image-vanilla`](../image-vanilla/README.md).
+See UI editor: [`@zealakit/media-image-vanilla`](../image-vanilla/README.md).

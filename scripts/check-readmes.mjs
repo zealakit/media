@@ -10,17 +10,8 @@ const PUBLIC_UNITS = [
   "packages/video",
   "packages/audio",
   "packages/image-vanilla",
-  "packages/image-react",
-  "packages/image-vue",
-  "packages/image-svelte",
   "packages/video-vanilla",
-  "packages/video-react",
-  "packages/video-vue",
-  "packages/video-svelte",
   "packages/audio-vanilla",
-  "packages/audio-react",
-  "packages/audio-vue",
-  "packages/audio-svelte",
 ];
 
 if (!existsSync(path.join(root, "README.md"))) {

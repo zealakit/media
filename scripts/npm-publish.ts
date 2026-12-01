@@ -55,24 +55,6 @@ const PUBLIC_PACKAGES: readonly PublicPackage[] = [
     isCore: false,
   },
   {
-    domain: "image",
-    dirName: "image-react",
-    expectedName: "@zealakit/media-image-react",
-    isCore: false,
-  },
-  {
-    domain: "image",
-    dirName: "image-vue",
-    expectedName: "@zealakit/media-image-vue",
-    isCore: false,
-  },
-  {
-    domain: "image",
-    dirName: "image-svelte",
-    expectedName: "@zealakit/media-image-svelte",
-    isCore: false,
-  },
-  {
     domain: "video",
     dirName: "video",
     expectedName: "@zealakit/media-video",
@@ -85,24 +67,6 @@ const PUBLIC_PACKAGES: readonly PublicPackage[] = [
     isCore: false,
   },
   {
-    domain: "video",
-    dirName: "video-react",
-    expectedName: "@zealakit/media-video-react",
-    isCore: false,
-  },
-  {
-    domain: "video",
-    dirName: "video-vue",
-    expectedName: "@zealakit/media-video-vue",
-    isCore: false,
-  },
-  {
-    domain: "video",
-    dirName: "video-svelte",
-    expectedName: "@zealakit/media-video-svelte",
-    isCore: false,
-  },
-  {
     domain: "audio",
     dirName: "audio",
     expectedName: "@zealakit/media-audio",
@@ -112,24 +76,6 @@ const PUBLIC_PACKAGES: readonly PublicPackage[] = [
     domain: "audio",
     dirName: "audio-vanilla",
     expectedName: "@zealakit/media-audio-vanilla",
-    isCore: false,
-  },
-  {
-    domain: "audio",
-    dirName: "audio-react",
-    expectedName: "@zealakit/media-audio-react",
-    isCore: false,
-  },
-  {
-    domain: "audio",
-    dirName: "audio-vue",
-    expectedName: "@zealakit/media-audio-vue",
-    isCore: false,
-  },
-  {
-    domain: "audio",
-    dirName: "audio-svelte",
-    expectedName: "@zealakit/media-audio-svelte",
     isCore: false,
   },
 ];

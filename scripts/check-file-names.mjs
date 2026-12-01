@@ -15,9 +15,6 @@ const EXEMPT_FILES = new Set([
   "CLAUDE.md",
   "SKILL.md",
   "vite.config.ts",
-  "next.config.ts",
-  "svelte.config.js",
-  "next-env.d.ts",
 ]);
 const SKIP_DIRS = new Set([
   "node_modules",
@@ -57,9 +54,6 @@ function walk(dir, failures) {
     if (statSync(full).isDirectory()) {
       walk(full, failures);
     } else {
-      if (/-vue\/src\//.test(rel) && entry.endsWith(".vue")) {
-        failures.push(`${rel}: .vue SFC files are forbidden in *-vue adapters`);
-      }
       checkSegment(rel, failures);
     }
   }

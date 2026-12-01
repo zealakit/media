@@ -4,7 +4,7 @@ export type MountedAdapter = {
 };
 
 export type MediaAdapterDriver = {
-  readonly name: "vanilla" | "react" | "vue" | "svelte";
+  readonly name: "vanilla";
   readonly mountImage: (opts?: {
     readonly dir?: "ltr" | "rtl" | undefined;
     readonly aspectRatio?: number | null | undefined;

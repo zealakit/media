@@ -9,16 +9,7 @@
     "packages/audio/dist/index.js": 18432,
     "packages/audio/wasm/media_audio_wasm.wasm": 491520,
     "packages/image-vanilla/dist/index.js": 20480,
-    "packages/image-react/dist/index.js": 20480,
-    "packages/image-vue/dist/index.js": 20480,
-    "packages/image-svelte/dist/index.js": 20480,
     "packages/video-vanilla/dist/index.js": 20480,
-    "packages/video-react/dist/index.js": 20480,
-    "packages/video-vue/dist/index.js": 20480,
-    "packages/video-svelte/dist/index.js": 20480,
-    "packages/audio-vanilla/dist/index.js": 20480,
-    "packages/audio-react/dist/index.js": 20480,
-    "packages/audio-vue/dist/index.js": 20480,
-    "packages/audio-svelte/dist/index.js": 20480
+    "packages/audio-vanilla/dist/index.js": 20480
   }
 }
