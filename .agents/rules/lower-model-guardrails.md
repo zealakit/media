@@ -6,7 +6,7 @@ description: Mandatory anti-hallucination, version-lock, Oxc/node:test, skill, b
 # Mandatory `@zealakit/media` Guardrails
 
 1. Read `../_plan/00-lower-model-rules-1.md`, `../_plan/00-lower-model-rules-2.md`, and the active plan part before editing.
-2. Keep `"version": "1.0.0-beta.1"` on every `package.json` and `Cargo.toml` (`D23`). Work only on `feat/media-mvp`; never commit on `main` or include co-author trailers.
+2. Keep `"version": "1.0.0-beta.2"` on every `package.json` and `Cargo.toml` (`D23`). Work only on `feat/media-mvp`; never commit on `main` or include co-author trailers.
 3. Universal Cores (`@zealakit/media-{image,video,audio}`) keep `"dependencies": {}`, `"peerDependencies": {}`, zero DOM globals, and zero cross-core imports (`[MD-TOP-01]`), with strict `X36` isolation.
 4. Use `oxlint@1.94.0`, `oxfmt@0.79.0`, and `node:test` against built `dist/`. Never use `eslint`, `prettier`, or `vitest`.
 5. Enforce `type` aliases only (zero `interface`, zero `any`, zero `!` in `src/**`), strict `kebab-case` filenames (`X30`), raw `+simd128` Wasm ABI, and all 16 `NS3` sink bans.

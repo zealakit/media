@@ -6,7 +6,7 @@
 
 > **为什么选择 `@zealakit/media`？** 无需安装 `ffmpeg` 命令行工具，无需本地 C++ 编译（`node-gyp`），无需上传文件到后端，同一套确定性的 Rust 内核跨端通用。
 
-- **版本：** `1.0.0-beta.1`
+- **版本：** `1.0.0-beta.2`
 - **运行环境：** Node `>=20`、现代浏览器、Web Workers、原生 Rust
 - **协议：** MIT (`nqhed - Huy Ed. Nguyen`)
 
@@ -189,7 +189,7 @@ const result = await executor.execute("media_image_optimize_for_ai", {
 
 ```toml
 [dependencies]
-zealakit-media = "1.0.0-beta.1"
+zealakit-media = "1.0.0-beta.2"
 ```
 
 查看各独立 crate 与 feature 开关说明：[crates/zealakit-media/README.md](./crates/zealakit-media/README.md)。

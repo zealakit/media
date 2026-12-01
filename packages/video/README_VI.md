@@ -2,7 +2,7 @@
 
 Gói Rust + WebAssembly xử lý video không phụ thuộc thư viện ngoài (`"dependencies": {}`): đọc thông số MP4/MOV/WebM, cắt keyframe/frame-accurate, ghép nối đoạn (`splice`), trích xuất khung hình, tạo lưới ảnh contact sheet, phụ đề `.srt`/`.vtt` và xuất GIF/Animated WebP.
 
-- **Phiên bản:** `1.0.0-beta.1`
+- **Phiên bản:** `1.0.0-beta.2`
 - **Node runtime:** `>=20`
 - **Giấy phép:** MIT (`nqhed - Huy Ed. Nguyen`)
 

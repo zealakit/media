@@ -1,6 +1,6 @@
 # Native Rust Crates Reference
 
-All Rust crates stay pinned at `1.0.0-beta.1` (`MIT`, `nqhed - Huy Ed. Nguyen`), enforce `#![deny(clippy::unwrap_used, clippy::expect_used)]`, and use `#![forbid(unsafe_code)]` on native builds (`wasm-abi` is strictly opt-in for `wasm32-unknown-unknown`).
+All Rust crates stay pinned at `1.0.0-beta.2` (`MIT`, `nqhed - Huy Ed. Nguyen`), enforce `#![deny(clippy::unwrap_used, clippy::expect_used)]`, and use `#![forbid(unsafe_code)]` on native builds (`wasm-abi` is strictly opt-in for `wasm32-unknown-unknown`).
 
 ---
 
@@ -32,21 +32,21 @@ Default (`image` + `video` + `audio` + `common`):
 
 ```toml
 [dependencies]
-zealakit-media = "1.0.0-beta.1"
+zealakit-media = "1.0.0-beta.2"
 ```
 
 Everything enabled (including AVIF & SVG rasterizer):
 
 ```toml
 [dependencies]
-zealakit-media = { version = "1.0.0-beta.1", features = ["full"] }
+zealakit-media = { version = "1.0.0-beta.2", features = ["full"] }
 ```
 
 Image + SVG only:
 
 ```toml
 [dependencies]
-zealakit-media = { version = "1.0.0-beta.1", default-features = false, features = ["image", "svg"] }
+zealakit-media = { version = "1.0.0-beta.2", default-features = false, features = ["image", "svg"] }
 ```
 
 ---

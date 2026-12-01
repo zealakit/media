@@ -6,7 +6,7 @@ Bộ công cụ **Rust + WebAssembly** tốc độ cao, không phụ thuộc th�
 
 > **Tại sao chọn `@zealakit/media`?** Không cần cài `ffmpeg`, không cần biên dịch C++ (`node-gyp`), không cần tải tệp lên server, và cùng một lõi Rust ổn định chạy trên mọi môi trường.
 
-- **Phiên bản:** `1.0.0-beta.1`
+- **Phiên bản:** `1.0.0-beta.2`
 - **Môi trường:** Node `>=20`, trình duyệt hiện đại, Web Workers, Rust native
 - **Giấy phép:** MIT (`nqhed - Huy Ed. Nguyen`)
 
@@ -189,7 +189,7 @@ Tổng cộng có **24 AI tools**: **7 Ảnh** + **9 Video** + **8 Âm thanh**.
 
 ```toml
 [dependencies]
-zealakit-media = "1.0.0-beta.1"
+zealakit-media = "1.0.0-beta.2"
 ```
 
 Xem chi tiết các feature flag và crate thành phần tại [crates/zealakit-media/README.md](./crates/zealakit-media/README.md).

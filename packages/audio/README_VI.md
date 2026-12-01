@@ -2,7 +2,7 @@
 
 Gói Rust + WebAssembly xử lý âm thanh không phụ thuộc thư viện ngoài (`"dependencies": {}`): đọc thông số WAV/MP3/OGG/FLAC/M4A, đổi tần số lấy mẫu, chuẩn hóa âm lượng EBU R128, làm rõ giọng nói (`enhanceSpeech`), cắt khoảng lặng, gợi ý đổi người nói và cắt đoạn chuẩn STT/Whisper.
 
-- **Phiên bản:** `1.0.0-beta.1`
+- **Phiên bản:** `1.0.0-beta.2`
 - **Node runtime:** `>=20`
 - **Giấy phép:** MIT (`nqhed - Huy Ed. Nguyen`)
 

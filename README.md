@@ -6,7 +6,7 @@ Fast, zero-dependency **Rust + WebAssembly** toolkit for processing **images, vi
 
 > **Why `@zealakit/media`?** No `ffmpeg` binary to install, no native C++ compilation (`node-gyp`), no network uploads required, and the same deterministic Rust core runs in browsers, servers, and native binaries.
 
-- **Version:** `1.0.0-beta.1`
+- **Version:** `1.0.0-beta.2`
 - **Runtime:** Node `>=20`, modern browsers, Web Workers, native Rust
 - **License:** MIT (`nqhed - Huy Ed. Nguyen`)
 
@@ -195,7 +195,7 @@ There are **24 built-in AI tools** across the suite: **7 Image** + **9 Video** +
 
 ```toml
 [dependencies]
-zealakit-media = "1.0.0-beta.1"
+zealakit-media = "1.0.0-beta.2"
 ```
 
 ```rust

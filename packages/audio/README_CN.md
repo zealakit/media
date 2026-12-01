@@ -2,7 +2,7 @@
 
 零依赖（`"dependencies": {}`）的 Rust + WebAssembly 音频处理核心包，支持探测、重采样、EBU R128 响度归一化、人声增强、静音裁剪、说话人切换提示以及面向 Whisper/STT 的长音频智能切分。
 
-- **版本：** `1.0.0-beta.1`
+- **版本：** `1.0.0-beta.2`
 - **Node 环境：** `>=20`
 - **协议：** MIT (`nqhed - Huy Ed. Nguyen`)
 

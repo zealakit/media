@@ -1075,7 +1075,7 @@ dependencies = [
 
 [[package]]
 name = "zealakit-media"
-version = "1.0.0-beta.1"
+version = "1.0.0-beta.2"
 dependencies = [
  "zealakit-media-audio",
  "zealakit-media-common",
@@ -1087,7 +1087,7 @@ dependencies = [
 
 [[package]]
 name = "zealakit-media-audio"
-version = "1.0.0-beta.1"
+version = "1.0.0-beta.2"
 dependencies = [
  "hound",
  "serde",
@@ -1098,7 +1098,7 @@ dependencies = [
 
 [[package]]
 name = "zealakit-media-common"
-version = "1.0.0-beta.1"
+version = "1.0.0-beta.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -1106,7 +1106,7 @@ dependencies = [
 
 [[package]]
 name = "zealakit-media-image"
-version = "1.0.0-beta.1"
+version = "1.0.0-beta.2"
 dependencies = [
  "fast_image_resize",
  "image-webp",
@@ -1120,7 +1120,7 @@ dependencies = [
 
 [[package]]
 name = "zealakit-media-image-avif"
-version = "1.0.0-beta.1"
+version = "1.0.0-beta.2"
 dependencies = [
  "ravif",
  "rgb",
@@ -1130,7 +1130,7 @@ dependencies = [
 
 [[package]]
 name = "zealakit-media-image-svg"
-version = "1.0.0-beta.1"
+version = "1.0.0-beta.2"
 dependencies = [
  "image-webp",
  "jpeg-encoder",
@@ -1142,7 +1142,7 @@ dependencies = [
 
 [[package]]
 name = "zealakit-media-video"
-version = "1.0.0-beta.1"
+version = "1.0.0-beta.2"
 dependencies = [
  "image-webp",
  "serde",

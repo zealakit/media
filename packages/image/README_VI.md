@@ -2,7 +2,7 @@
 
 Lõi xử lý ảnh Rust + WebAssembly không phụ thuộc thư viện ngoài (`"dependencies": {}`), chạy trên trình duyệt, Node.js, Workers và AI agents.
 
-- **Phiên bản:** `1.0.0-beta.1`
+- **Phiên bản:** `1.0.0-beta.2`
 - **Định dạng:** JPEG, PNG, WebP (đọc/ghi), AVIF (mã hóa qua sidecar tải lười), SVG (chuyển sang ảnh bitmap an toàn qua sidecar), hỗ trợ mở rộng codec qua `registerImageCodecAdapter`
 - **Node runtime:** `>=20`
 - **Giấy phép:** MIT (`nqhed - Huy Ed. Nguyen`)

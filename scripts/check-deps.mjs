@@ -15,9 +15,9 @@ const failures = [];
 const rootPkg = JSON.parse(
   readFileSync(path.join(root, "package.json"), "utf8"),
 );
-if (rootPkg.version !== "1.0.0-beta.1") {
+if (rootPkg.version !== "1.0.0-beta.2") {
   failures.push(
-    `root package.json version must be 1.0.0-beta.1, got ${rootPkg.version}`,
+    `root package.json version must be 1.0.0-beta.2, got ${rootPkg.version}`,
   );
 }
 
@@ -26,8 +26,8 @@ if (existsSync(packagesDir)) {
     const pkgPath = path.join(packagesDir, dirName, "package.json");
     if (!existsSync(pkgPath)) continue;
     const pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
-    if (pkg.version !== "1.0.0-beta.1") {
-      failures.push(`${dirName}: version must be 1.0.0-beta.1`);
+    if (pkg.version !== "1.0.0-beta.2") {
+      failures.push(`${dirName}: version must be 1.0.0-beta.2`);
     }
     if (CORE_NAMES.has(pkg.name)) {
       if (Object.keys(pkg.dependencies ?? {}).length !== 0) {

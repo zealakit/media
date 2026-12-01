@@ -5,7 +5,7 @@ description: Process images, video, and audio locally with zero external runtime
 
 # `@zealakit/media` Usage Guide
 
-Standalone, deterministic **Rust + WebAssembly** media toolkit running in browsers, Node.js (`>=20`), Web Workers, AI agent toolchains, and native Rust binaries (`1.0.0-beta.1`, MIT). No `ffmpeg` CLI and no native C++ compilation required.
+Standalone, deterministic **Rust + WebAssembly** media toolkit running in browsers, Node.js (`>=20`), Web Workers, AI agent toolchains, and native Rust binaries (`1.0.0-beta.2`, MIT). No `ffmpeg` CLI and no native C++ compilation required.
 
 ---
 
@@ -19,7 +19,7 @@ Standalone, deterministic **Rust + WebAssembly** media toolkit running in browse
 | MP4/MOV/WebM/MKV probe (HDR/FPS/chapters), zero-reencode trim & splice, frame extract, contact sheets, SRT/VTT subtitles, GIF/Animated WebP | `@zealakit/media-video` (+ `/tools`) | Pure-Rust ISO-BMFF container edits, optional WebCodecs/adapter pixel decode, `runVideoPipeline`, `runVideoBatch`, 9 AI tools |
 | WAV/MP3/OGG/FLAC/M4A probe, resample, EBU R128 loudness, speech enhancement, silence trim, speaker-turn hints, STT/Whisper chunks | `@zealakit/media-audio` (+ `/tools`) | WAV/OGG encode (+ adapter for MP3), `enhanceSpeech`, `analyzeAudioSegments`, `splitAudioForStt`, 8 AI tools |
 
-### Native Rust Crates (`crates.io`, `1.0.0-beta.1`)
+### Native Rust Crates (`crates.io`, `1.0.0-beta.2`)
 
 - **Umbrella crate:** `zealakit-media` (`default = ["image", "video", "audio"]`, `full = ["image", "avif", "svg", "video", "audio"]`)
 - **Single-purpose sub-crates:** `zealakit-media-common`, `zealakit-media-image`, `zealakit-media-image-avif`, `zealakit-media-image-svg`, `zealakit-media-video`, `zealakit-media-audio`

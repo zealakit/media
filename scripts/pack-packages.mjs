@@ -51,7 +51,7 @@ for (const file of readdirSync(output).filter((n) => n.endsWith(".tgz"))) {
     }
     const manifestPath = path.join(staging, "package", "package.json");
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-    if (manifest.version !== "1.0.0-beta.1") {
+    if (manifest.version !== "1.0.0-beta.2") {
       throw new Error(`Version drift in ${file}: ${manifest.version}`);
     }
     delete manifest.devDependencies;

@@ -2,7 +2,7 @@
 
 Zero-dependency Rust + WebAssembly image processing core for browsers, Node.js, Workers, and AI agents.
 
-- **Version:** `1.0.0-beta.1`
+- **Version:** `1.0.0-beta.2`
 - **Formats:** JPEG, PNG, WebP (read/write), AVIF (encode via lazy sidecar), SVG (safe static 1.1 rasterization via lazy sidecar), plus custom codecs via `registerImageCodecAdapter`
 - **Node runtime:** `>=20` (`"dependencies": {}`)
 - **License:** MIT (`nqhed - Huy Ed. Nguyen`)

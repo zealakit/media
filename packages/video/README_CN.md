@@ -2,7 +2,7 @@
 
 零依赖（`"dependencies": {}`）的 Rust + WebAssembly 视频处理核心包，支持容器探测、关键帧与逐帧精确裁剪、多段拼接、抽帧、时间轴缩略图网格、字幕处理与 GIF/动态 WebP 导出。
 
-- **版本：** `1.0.0-beta.1`
+- **版本：** `1.0.0-beta.2`
 - **Node 环境：** `>=20`
 - **协议：** MIT (`nqhed - Huy Ed. Nguyen`)
 
