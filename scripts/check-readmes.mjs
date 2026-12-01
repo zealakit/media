@@ -4,24 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const PUBLIC_UNITS = [
-  "",
-  "packages/image",
-  "packages/video",
-  "packages/audio",
-  "packages/image-vanilla",
-  "packages/image-react",
-  "packages/image-vue",
-  "packages/image-svelte",
-  "packages/video-vanilla",
-  "packages/video-react",
-  "packages/video-vue",
-  "packages/video-svelte",
-  "packages/audio-vanilla",
-  "packages/audio-react",
-  "packages/audio-vue",
-  "packages/audio-svelte",
-];
+const PUBLIC_UNITS = ["", "packages/image", "packages/video", "packages/audio"];
 
 if (!existsSync(path.join(root, "README.md"))) {
   console.log("check-readmes: READMEs not yet authored (scheduled in 10-1).");

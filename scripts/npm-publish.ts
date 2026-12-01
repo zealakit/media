@@ -49,88 +49,16 @@ const PUBLIC_PACKAGES: readonly PublicPackage[] = [
     isCore: true,
   },
   {
-    domain: "image",
-    dirName: "image-vanilla",
-    expectedName: "@zealakit/media-image-vanilla",
-    isCore: false,
-  },
-  {
-    domain: "image",
-    dirName: "image-react",
-    expectedName: "@zealakit/media-image-react",
-    isCore: false,
-  },
-  {
-    domain: "image",
-    dirName: "image-vue",
-    expectedName: "@zealakit/media-image-vue",
-    isCore: false,
-  },
-  {
-    domain: "image",
-    dirName: "image-svelte",
-    expectedName: "@zealakit/media-image-svelte",
-    isCore: false,
-  },
-  {
     domain: "video",
     dirName: "video",
     expectedName: "@zealakit/media-video",
     isCore: true,
   },
   {
-    domain: "video",
-    dirName: "video-vanilla",
-    expectedName: "@zealakit/media-video-vanilla",
-    isCore: false,
-  },
-  {
-    domain: "video",
-    dirName: "video-react",
-    expectedName: "@zealakit/media-video-react",
-    isCore: false,
-  },
-  {
-    domain: "video",
-    dirName: "video-vue",
-    expectedName: "@zealakit/media-video-vue",
-    isCore: false,
-  },
-  {
-    domain: "video",
-    dirName: "video-svelte",
-    expectedName: "@zealakit/media-video-svelte",
-    isCore: false,
-  },
-  {
     domain: "audio",
     dirName: "audio",
     expectedName: "@zealakit/media-audio",
     isCore: true,
-  },
-  {
-    domain: "audio",
-    dirName: "audio-vanilla",
-    expectedName: "@zealakit/media-audio-vanilla",
-    isCore: false,
-  },
-  {
-    domain: "audio",
-    dirName: "audio-react",
-    expectedName: "@zealakit/media-audio-react",
-    isCore: false,
-  },
-  {
-    domain: "audio",
-    dirName: "audio-vue",
-    expectedName: "@zealakit/media-audio-vue",
-    isCore: false,
-  },
-  {
-    domain: "audio",
-    dirName: "audio-svelte",
-    expectedName: "@zealakit/media-audio-svelte",
-    isCore: false,
   },
 ];
 
@@ -269,12 +197,6 @@ function validateTargets(targets: readonly PublicPackage[]): void {
           `packages/${target.dirName}: core dependencies/peerDependencies must be {}.`,
         );
       }
-    } else if (
-      m.peerDependencies?.["@zealakit/ui-engine"] !== "^1.0.0-beta.1"
-    ) {
-      fail(
-        `packages/${target.dirName}: missing @zealakit/ui-engine ^1.0.0-beta.1 peerDependency.`,
-      );
     }
   }
 }

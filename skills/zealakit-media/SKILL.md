@@ -1,6 +1,6 @@
 ---
 name: zealakit-media
-description: Process images, video, and audio locally with zero external runtime dependencies via @zealakit/media-* Rust/Wasm cores, multi-step pipelines & bounded batches, AI /tools (OpenAI, Gemini, Anthropic, MCP), zero-style headless React/Vue/Svelte/Vanilla UI primitives, and native Rust crates.
+description: Process images, video, and audio locally with zero external runtime dependencies via @zealakit/media-* Rust/Wasm cores, multi-step pipelines & bounded batches, AI /tools (OpenAI, Gemini, Anthropic, MCP), and native Rust crates.
 ---
 
 # `@zealakit/media` Usage Guide
@@ -18,15 +18,6 @@ Standalone, deterministic **Rust + WebAssembly** media toolkit running in browse
 | Resize, crop, EXIF orient, selective metadata retention, PII redaction, palettes/ThumbHash/hashes, SVG -> PNG/WebP, Vision-AI compression | `@zealakit/media-image` (+ `/tools`) | JPEG, PNG, WebP R/W, lazy AVIF encode, lazy SVG 1.1 rasterizer, `runImagePipeline`, `runImageBatch`, 7 AI tools |
 | MP4/MOV/WebM/MKV probe (HDR/FPS/chapters), zero-reencode trim & splice, frame extract, contact sheets, SRT/VTT subtitles, GIF/Animated WebP | `@zealakit/media-video` (+ `/tools`) | Pure-Rust ISO-BMFF container edits, optional WebCodecs/adapter pixel decode, `runVideoPipeline`, `runVideoBatch`, 9 AI tools |
 | WAV/MP3/OGG/FLAC/M4A probe, resample, EBU R128 loudness, speech enhancement, silence trim, speaker-turn hints, STT/Whisper chunks | `@zealakit/media-audio` (+ `/tools`) | WAV/OGG encode (+ adapter for MP3), `enhanceSpeech`, `analyzeAudioSegments`, `splitAudioForStt`, 8 AI tools |
-
-### Headless UI Adapters (Zero CSS, `asChild` Polymorphic)
-
-Requires `@zealakit/media-{domain}`, `@zealakit/ui-engine`, and your framework peer dep:
-
-- **React (`"use client"`):** `@zealakit/media-image-react`, `@zealakit/media-video-react`, `@zealakit/media-audio-react`
-- **Vue 3 (pure `.ts` `h()`):** `@zealakit/media-image-vue`, `@zealakit/media-video-vue`, `@zealakit/media-audio-vue`
-- **Svelte 5 (`$props()`, `child` snippets):** `@zealakit/media-image-svelte`, `@zealakit/media-video-svelte`, `@zealakit/media-audio-svelte`
-- **Vanilla DOM (`create*` + `destroy()`):** `@zealakit/media-image-vanilla`, `@zealakit/media-video-vanilla`, `@zealakit/media-audio-vanilla`
 
 ### Native Rust Crates (`crates.io`, `1.0.0-beta.1`)
 
@@ -225,10 +216,8 @@ const result = await imageExecutor.execute("media_image_optimize_for_ai", {
 5. **`image/tools` vs `video/tools` & `audio/tools` API Difference:**
    - `image/tools`: `createMediaToolExecutor(...)` returns `{ tools, execute }` (call `executor.execute(name, args)`), `putBytes` receives `(bytes, meta)`, and `toOpenAiTools(MEDIA_IMAGE_TOOL_DEFINITIONS)` requires passing the tools array.
    - `video/tools` & `audio/tools`: `createMediaToolExecutor(...)` returns an `execute(name, args)` function directly, `putBytes` receives `(bytes, mimeType: string)`, and `toOpenAiTools()` / `toGeminiTools()` / `toAnthropicTools()` / `toMcpTools()` default to `VIDEO_TOOL_DEFINITIONS` / `AUDIO_TOOL_DEFINITIONS`.
-6. **UI Adapter Hygiene:**
-   - Always import `@zealakit/ui-engine` only via its public entrypoints when extending adapters. Use `asChild` (`+ child` snippet in Svelte 5), pure `.ts` `defineComponent` + `h()` in Vue (no `.vue` library source files), and call `.destroy()` on Vanilla controllers. Style via `[data-slot="..."]` and `--media-*` CSS vars; never inject raw HTML strings.
-7. **Structured Error Handling:**
-   - Catch `err instanceof MediaError` and branch on `err.code` (`MD1001`–`MD5002`) and `err.recoverable`. Never guess or swallow unrecovered errors.
+6. **Structured Error Handling:**
+   - Catch `err instanceof MediaError` and branch on `err.code` (`MD1001`–`MD4005`) and `err.recoverable`. Never guess or swallow unrecovered errors.
 
 ---
 
@@ -238,5 +227,4 @@ Load only the reference file needed for your task:
 
 - **Core TS APIs, Pipelines, Runtime Config, Wasm Init & Error Codes:** [references/core-apis.md](./references/core-apis.md)
 - **24 AI `/tools` Catalog & LLM Provider Adapters (OpenAI/Gemini/Anthropic/MCP):** [references/ai-tools.md](./references/ai-tools.md)
-- **Headless UI Primitives, Framework Patterns, `data-slot` & `--media-*` Styling:** [references/ui-adapters.md](./references/ui-adapters.md)
 - **Native Rust Umbrella & Domain Crates + Feature Flags:** [references/rust-crates.md](./references/rust-crates.md)

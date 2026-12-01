@@ -1,31 +1,58 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { NextResponse } from "next/server";
 
-export const runtime = "nodejs";
+const WASM_MAP = new Map<string, string>([
+  [
+    "image",
+    path.resolve(
+      process.cwd(),
+      "../../packages/image/wasm/media_image_wasm.wasm",
+    ),
+  ],
+  [
+    "image-svg",
+    path.resolve(
+      process.cwd(),
+      "../../packages/image/wasm/media_image_svg_wasm.wasm",
+    ),
+  ],
+  [
+    "video",
+    path.resolve(
+      process.cwd(),
+      "../../packages/video/wasm/media_video_wasm.wasm",
+    ),
+  ],
+  [
+    "audio",
+    path.resolve(
+      process.cwd(),
+      "../../packages/audio/wasm/media_audio_wasm.wasm",
+    ),
+  ],
+]);
 
-const WASM_FILES: Readonly<Record<string, string>> = {
-  image: "../../packages/image/wasm/media_image_wasm.wasm",
-  avif: "../../packages/image/wasm/media_image_avif_wasm.wasm",
-  video: "../../packages/video/wasm/media_video_wasm.wasm",
-  audio: "../../packages/audio/wasm/media_audio_wasm.wasm",
-};
+const wasmCache = new Map<string, Uint8Array<ArrayBuffer>>();
 
-export async function GET(request: Request): Promise<Response> {
-  const key = new URL(request.url).searchParams.get("name") ?? "image";
-  const rel = WASM_FILES[key];
-  if (!rel) {
-    return new Response("Unknown wasm", { status: 404 });
+export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url);
+  const name = searchParams.get("name") ?? "";
+  const filePath = WASM_MAP.get(name);
+  if (!filePath) {
+    return NextResponse.json({ error: "Unknown wasm target" }, { status: 404 });
   }
-  const filePath = path.resolve(process.cwd(), rel);
-  if (!existsSync(filePath)) {
-    return new Response("Wasm not found", { status: 404 });
+  let bytes = wasmCache.get(name);
+  if (!bytes) {
+    bytes = await readFile(filePath);
+    wasmCache.set(name, bytes);
   }
-  const bytes = readFileSync(filePath);
-  return new Response(bytes, {
+  return new NextResponse(bytes, {
     status: 200,
     headers: {
       "Content-Type": "application/wasm",
-      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "public, max-age=3600",
     },
   });
 }

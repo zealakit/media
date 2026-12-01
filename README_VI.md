@@ -23,9 +23,6 @@ Chỉ cài đúng miền bạn cần. Mỗi gói core hoàn toàn độc lập v
 | Xử lý ảnh (resize, crop, tối ưu AI, che mờ PII, bảng màu, SVG) | `npm install @zealakit/media-image` | JPEG, PNG, WebP, AVIF, SVG sidecar, `runImagePipeline`, `/tools` | [Image Docs](./packages/image/README_VI.md) |
 | Cắt/kiểm tra video (trim, splice, trích xuất khung hình, phụ đề, GIF/WebP) | `npm install @zealakit/media-video` | Đọc MP4/MOV/WebM, cắt keyframe nhanh, trích khung hình, SRT/VTT, `/tools` | [Video Docs](./packages/video/README_VI.md) |
 | Xử lý âm thanh & chuẩn hóa giọng nói cho STT/Whisper | `npm install @zealakit/media-audio` | WAV/MP3/OGG/FLAC/M4A, chuẩn hóa EBU R128, lọc thoại, chia đoạn STT, `/tools` | [Audio Docs](./packages/audio/README_VI.md) |
-| Giao diện cắt/so sánh/che vùng ảnh | `@zealakit/media-image-{react,vue,svelte,vanilla}` | Headless primitives dùng `data-slot` & `asChild` | [React](./packages/image-react/README_VI.md) · [Vue](./packages/image-vue/README_VI.md) · [Svelte](./packages/image-svelte/README_VI.md) · [Vanilla](./packages/image-vanilla/README_VI.md) |
-| Giao diện timeline / cắt video | `@zealakit/media-video-{react,vue,svelte,vanilla}` | Scrubber, chapter markers, segment track, tay kéo cắt | [React](./packages/video-react/README_VI.md) · [Vue](./packages/video-vue/README_VI.md) · [Svelte](./packages/video-svelte/README_VI.md) · [Vanilla](./packages/video-vanilla/README_VI.md) |
-| Giao diện sóng âm / cắt audio | `@zealakit/media-audio-{react,vue,svelte,vanilla}` | Sóng âm canvas, thước thời gian, kim chạy, điều hướng người nói | [React](./packages/audio-react/README_VI.md) · [Vue](./packages/audio-vue/README_VI.md) · [Svelte](./packages/audio-svelte/README_VI.md) · [Vanilla](./packages/audio-vanilla/README_VI.md) |
 | Ứng dụng Rust native / CLI | `cargo add zealakit-media` | Crate tổng hợp (`image`, `video`, `audio`, `avif`, `svg`) | [Rust Crate Docs](./crates/zealakit-media/README.md) |
 
 ---
@@ -153,39 +150,7 @@ for (const chunk of stt.chunks) {
 const analysis = await analyzeAudioSegments(wav);
 ```
 
-### 2D. UI Headless (Ví dụ React)
-
-Các gói UI chỉ lo trạng thái, kéo thả, điều hướng bàn phím, ARIA và `data-slot` / biến CSS — bạn tự do tạo kiểu theo design system riêng.
-
-```bash
-npm install @zealakit/media-image @zealakit/media-image-react @zealakit/ui-engine
-```
-
-```tsx
-import {
-  ImageCropBox,
-  ImageCropHandle,
-  ImageRoot,
-} from "@zealakit/media-image-react";
-
-export function AvatarCropper({ src }: { src: string }) {
-  return (
-    <ImageRoot aspectRatio={1} className="relative overflow-hidden select-none">
-      <img src={src} alt="Xem trước" className="block w-full" />
-      <ImageCropBox className="absolute border-2 border-white">
-        <ImageCropHandle handle="nw" />
-        <ImageCropHandle handle="ne" />
-        <ImageCropHandle handle="sw" />
-        <ImageCropHandle handle="se" />
-      </ImageCropBox>
-    </ImageRoot>
-  );
-}
-```
-
-Xem thêm hướng dẫn cho [Vue 3](./packages/image-vue/README_VI.md), [Svelte 5](./packages/image-svelte/README_VI.md), và [Vanilla JS](./packages/image-vanilla/README_VI.md).
-
-### 2E. Công cụ AI `/tools` (Gemini, OpenAI, Anthropic, MCP)
+### 2D. Công cụ AI `/tools` (Gemini, OpenAI, Anthropic, MCP)
 
 Mỗi gói core xuất khẩu sub-path `/tools` bảo mật qua cơ chế `fileRef`: AI chỉ thao tác qua ID tham chiếu tệp, không tiếp xúc trực tiếp buffer nhị phân.
 
@@ -198,7 +163,7 @@ import {
 
 const store = new Map<string, Uint8Array>();
 
-const executeTool = createMediaToolExecutor({
+const executor = createMediaToolExecutor({
   getBytes: async (ref) => {
     const bytes = store.get(ref);
     if (!bytes) throw new Error(`Không tìm thấy fileRef: ${ref}`);
@@ -212,7 +177,7 @@ const executeTool = createMediaToolExecutor({
 });
 
 const openAiTools = toOpenAiTools(MEDIA_IMAGE_TOOL_DEFINITIONS);
-const result = await executeTool("media_image_optimize_for_ai", {
+const result = await executor.execute("media_image_optimize_for_ai", {
   fileRef: "mem_1",
   preset: "vision-high",
 });
@@ -220,7 +185,7 @@ const result = await executeTool("media_image_optimize_for_ai", {
 
 Tổng cộng có **24 AI tools**: **7 Ảnh** + **9 Video** + **8 Âm thanh**.
 
-### 2F. Rust Native (`zealakit-media`)
+### 2E. Rust Native (`zealakit-media`)
 
 ```toml
 [dependencies]
@@ -242,17 +207,13 @@ Xem chi tiết các feature flag và crate thành phần tại [crates/zealakit-
 - **Tải file `.wasm` từ CDN riêng hoặc môi trường CSP chặt:**
   Gọi `initImageWasm(url)` / `initVideoWasm(url)` / `initAudioWasm(url)` (và `initImageSvgWasm(url)` nếu dùng `rasterizeVector`) một lần khi khởi động ứng dụng.
 - **Xử lý lỗi chuẩn hóa:**
-  Kiểm tra `err instanceof MediaError`, phân loại theo `err.code` (`MD1001`..`MD5002`) và `err.recoverable`.
+  Kiểm tra `err instanceof MediaError`, phân loại theo `err.code` (`MD1001`..`MD4005`) và `err.recoverable`.
 
 ---
 
 ## 4. Ví dụ chạy thử (`examples/`)
 
-- [`examples/vanilla`](./examples/vanilla) — HTML/TypeScript thuần
-- [`examples/react`](./examples/react) — Vite + React 19
-- [`examples/vue`](./examples/vue) — Vite + Vue 3
-- [`examples/svelte`](./examples/svelte) — Vite + Svelte 5
-- [`examples/nextjs`](./examples/nextjs) — Next.js App Router
+- [`examples/nextjs`](./examples/nextjs) — Next.js App Router kiểm thử cả SSR + CSR (`pnpm dev:nextjs`)
 - [`examples/node-ai`](./examples/node-ai) — Node.js AI pipeline & `/tools`
 
 ---

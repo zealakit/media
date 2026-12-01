@@ -164,7 +164,7 @@ import {
   toOpenAiTools,
 } from "@zealakit/media-image/tools";
 
-const execute = createMediaToolExecutor({
+const executor = createMediaToolExecutor({
   getBytes: async (ref) => loadFromStorage(ref),
   putBytes: async (bytes, meta) => saveToStorage(bytes, meta.mimeType),
 });
@@ -176,7 +176,7 @@ const anthropic = toAnthropicTools(MEDIA_IMAGE_TOOL_DEFINITIONS);
 const mcp = toMcpTools(MEDIA_IMAGE_TOOL_DEFINITIONS);
 
 // Execute a tool call:
-const res = await execute("media_image_analyze", { fileRef: "img_1", fingerprints: true });
+const res = await executor.execute("media_image_analyze", { fileRef: "img_1", fingerprints: true });
 ```
 
 ---
@@ -197,5 +197,3 @@ const res = await execute("media_image_analyze", { fileRef: "img_1", fingerprint
 | `MD2006_TARGET_SIZE_UNREACHABLE` | `optimizeImageForAi` could not fit under `maxBytes` at `minQuality` |
 | `MD2008_SVG_RASTERIZE_UNSAFE` | SVG contains forbidden scripts, external `<image>` links, or invalid XML |
 | `MD2009_INVALID_MASK_POLYGON` | Redaction polygon has fewer than 3 valid vertices |
-
-See UI editors: [`@zealakit/media-image-react`](../image-react/README.md) · [`@zealakit/media-image-vue`](../image-vue/README.md) · [`@zealakit/media-image-svelte`](../image-svelte/README.md) · [`@zealakit/media-image-vanilla`](../image-vanilla/README.md).

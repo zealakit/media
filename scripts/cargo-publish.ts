@@ -4,7 +4,7 @@
  *
  *   pnpm cargo:publish:check
  *   pnpm cargo:publish:all [--allow-dirty] [--dry-run]
- *   node --strip-types scripts/cargo-publish.ts <check|common|image|avif|video|audio|umbrella|all>
+ *   node --strip-types scripts/cargo-publish.ts <check|common|image|avif|svg|video|audio|umbrella|all>
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -125,6 +125,7 @@ function parseArgs(argv: readonly string[]): {
       arg === "common" ||
       arg === "image" ||
       arg === "avif" ||
+      arg === "svg" ||
       arg === "video" ||
       arg === "audio" ||
       arg === "umbrella" ||
@@ -139,7 +140,7 @@ function parseArgs(argv: readonly string[]): {
       console.log(`Usage:
   pnpm cargo:publish:check
   pnpm cargo:publish:all [--allow-dirty] [--dry-run]
-  node --strip-types scripts/cargo-publish.ts <check|common|image|avif|video|audio|umbrella|all>`);
+  node --strip-types scripts/cargo-publish.ts <check|common|image|avif|svg|video|audio|umbrella|all>`);
       process.exit(0);
     } else {
       fail(`unknown argument "${arg}".`);
@@ -148,7 +149,7 @@ function parseArgs(argv: readonly string[]): {
 
   if (!command) {
     fail(
-      "missing command. Pass check, common, image, avif, video, audio, umbrella, or all.",
+      "missing command. Pass check, common, image, avif, svg, video, audio, umbrella, or all.",
     );
   }
   return { command, allowDirty, dryRun };
@@ -196,11 +197,30 @@ function runCargoPreflight(): void {
   runInherited("node", ["scripts/check-cargo-publish.mjs"]);
 }
 
+function parseRateLimitWaitMs(output: string): number | null {
+  if (!/status 429|Too Many Requests/i.test(output)) {
+    return null;
+  }
+  const match = output.match(
+    /try again after\s+([A-Za-z]{3},\s+\d{1,2}\s+[A-Za-z]{3}\s+\d{4}\s+\d{2}:\d{2}:\d{2}\s+GMT)/i,
+  );
+  if (match?.[1]) {
+    const targetMs = Date.parse(match[1]);
+    if (!Number.isNaN(targetMs)) {
+      return Math.min(
+        20 * 60_000,
+        Math.max(15_000, targetMs - Date.now() + 2_000),
+      );
+    }
+  }
+  return 60_000;
+}
+
 function publishCrateWithRetry(
   crate: CrateMeta,
   allowDirty: boolean,
   dryRun: boolean,
-): void {
+): "published" | "skipped" {
   const baseArgs = [
     "publish",
     "-p",
@@ -209,26 +229,47 @@ function publishCrateWithRetry(
     ...(dryRun ? ["--dry-run"] : []),
   ];
 
-  const maxAttempts = crate.id === "common" ? 1 : 3;
+  const maxAttempts = crate.id === "common" ? 2 : 4;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     const res = spawnSync("cargo", baseArgs, {
       cwd: PROJECT_ROOT,
-      stdio: "inherit",
+      encoding: "utf8",
+      stdio: ["inherit", "pipe", "pipe"],
     });
+    if (res.stdout) process.stdout.write(res.stdout);
+    if (res.stderr) process.stderr.write(res.stderr);
+
     if (res.status === 0) {
-      return;
+      return "published";
     }
-    if (attempt < maxAttempts) {
-      console.warn(
-        `cargo-publish: ${crate.name} attempt ${attempt}/${maxAttempts} failed; waiting 15s for crates.io index propagation...`,
+
+    const combined = `${res.stdout ?? ""}\n${res.stderr ?? ""}`;
+    if (
+      !dryRun &&
+      /already exists on crates\.io index|already uploaded/i.test(combined)
+    ) {
+      console.log(
+        `cargo-publish: ${crate.name} is already published on crates.io; skipping.`,
       );
-      sleepMs(15_000);
+      return "skipped";
+    }
+
+    if (attempt < maxAttempts) {
+      const rateLimitWaitMs = !dryRun ? parseRateLimitWaitMs(combined) : null;
+      const waitMs = rateLimitWaitMs ?? 15_000;
+      console.warn(
+        rateLimitWaitMs !== null
+          ? `cargo-publish: ${crate.name} hit crates.io rate limit (attempt ${attempt}/${maxAttempts}); waiting ${Math.ceil(waitMs / 1000)}s...`
+          : `cargo-publish: ${crate.name} attempt ${attempt}/${maxAttempts} failed; waiting 15s for crates.io index propagation...`,
+      );
+      sleepMs(waitMs);
     } else {
-      fail(
+      throw new Error(
         `cargo publish failed for ${crate.name} after ${maxAttempts} attempt(s).`,
       );
     }
   }
+  return "published";
 }
 
 function main(): void {
@@ -264,22 +305,36 @@ function main(): void {
     command === "all" ? CRATES : CRATES.filter((c) => c.id === command);
 
   const published: string[] = [];
+  const skipped: string[] = [];
   for (let i = 0; i < targets.length; i += 1) {
     const crate = targets[i];
     if (!crate) continue;
     console.log(
       `\n=== ${dryRun ? "Dry-run" : "Publishing"} crate ${crate.name} (${crate.dir}) ===`,
     );
+    let outcome: "published" | "skipped";
     try {
-      publishCrateWithRetry(crate, allowDirty, dryRun);
-      published.push(crate.name);
+      outcome = publishCrateWithRetry(crate, allowDirty, dryRun);
+      if (outcome === "skipped") {
+        skipped.push(crate.name);
+      } else {
+        published.push(crate.name);
+      }
     } catch (err) {
       console.error("\n=== crates.io publish summary (partial failure) ===");
       console.error(`Published: ${published.join(", ") || "(none)"}`);
+      console.error(
+        `Skipped (already published): ${skipped.join(", ") || "(none)"}`,
+      );
       console.error(`Failed: ${crate.name}`);
-      throw err;
+      fail(err instanceof Error ? err.message : String(err));
     }
-    if (!dryRun && i < targets.length - 1 && crate.waitAfterPublishMs > 0) {
+    if (
+      !dryRun &&
+      outcome === "published" &&
+      i < targets.length - 1 &&
+      crate.waitAfterPublishMs > 0
+    ) {
       console.log(
         `cargo-publish: waiting ${crate.waitAfterPublishMs / 1000}s for crates.io index propagation...`,
       );
@@ -289,8 +344,11 @@ function main(): void {
 
   console.log("\n=== crates.io publish summary ===");
   console.log(
-    `${dryRun ? "Dry-run verified" : "Published"} (${published.length}): ${published.join(", ")}`,
+    `${dryRun ? "Dry-run verified" : "Published"} (${published.length}): ${published.join(", ") || "(none)"}`,
   );
+  if (skipped.length > 0) {
+    console.log(`Skipped (${skipped.length}): ${skipped.join(", ")}`);
+  }
 }
 
 main();

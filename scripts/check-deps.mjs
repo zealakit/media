@@ -37,14 +37,9 @@ if (existsSync(packagesDir)) {
         failures.push(`${dirName}: core peerDependencies must be {}`);
       }
     } else if (pkg.private === false) {
-      if (Object.keys(pkg.dependencies ?? {}).length !== 0) {
-        failures.push(`${dirName}: public UI adapter dependencies must be {}`);
-      }
-      if (pkg.peerDependencies?.["@zealakit/ui-engine"] !== "^1.0.0-beta.1") {
-        failures.push(
-          `${dirName}: missing @zealakit/ui-engine ^1.0.0-beta.1 peerDependency`,
-        );
-      }
+      failures.push(
+        `${dirName}: unexpected public non-core package ${pkg.name}`,
+      );
     }
   }
 }

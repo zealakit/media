@@ -14,9 +14,7 @@ const EXEMPT_FILES = new Set([
   "AGENTS.md",
   "CLAUDE.md",
   "SKILL.md",
-  "vite.config.ts",
   "next.config.ts",
-  "svelte.config.js",
   "next-env.d.ts",
 ]);
 const SKIP_DIRS = new Set([
@@ -57,23 +55,13 @@ function walk(dir, failures) {
     if (statSync(full).isDirectory()) {
       walk(full, failures);
     } else {
-      if (/-vue\/src\//.test(rel) && entry.endsWith(".vue")) {
-        failures.push(`${rel}: .vue SFC files are forbidden in *-vue adapters`);
-      }
       checkSegment(rel, failures);
     }
   }
 }
 
 const failures = [];
-for (const dir of [
-  "scripts",
-  "tests",
-  "e2e",
-  "tests-e2e",
-  "examples",
-  "skills",
-]) {
+for (const dir of ["scripts", "tests", "examples", "skills"]) {
   walk(path.join(root, dir), failures);
 }
 const packagesDir = path.join(root, "packages");

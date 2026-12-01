@@ -146,6 +146,50 @@ export async function normalizeAudioInput(
   return bytes;
 }
 
+async function readLocalWasmFile(url: URL): Promise<Uint8Array<ArrayBuffer>> {
+  const getBuiltin = (
+    globalThis as {
+      readonly process?: {
+        readonly getBuiltinModule?: (id: string) => unknown;
+      };
+    }
+  ).process?.getBuiltinModule;
+  const fs =
+    typeof getBuiltin === "function"
+      ? (getBuiltin("node:fs/promises") as {
+          readonly readFile: (p: URL) => Promise<Uint8Array<ArrayBuffer>>;
+        })
+      : ((await import(
+          /* webpackIgnore: true */ /* @vite-ignore */ "node:fs/promises"
+        )) as {
+          readonly readFile: (p: URL) => Promise<Uint8Array<ArrayBuffer>>;
+        });
+  return fs.readFile(url);
+}
+
+async function instantiateFromFetch(
+  target: string | URL,
+): Promise<WebAssembly.Instance> {
+  const resp = await fetch(target);
+  if (!resp.ok) {
+    throw new MediaError(
+      "MD1004_WASM_TRAP",
+      "runtime",
+      `Wasm fetch failed (${resp.status}).`,
+    );
+  }
+  if (typeof WebAssembly.instantiateStreaming === "function") {
+    try {
+      const streamed = await WebAssembly.instantiateStreaming(resp.clone(), {});
+      return streamed.instance;
+    } catch {
+      // Fall back to buffered instantiation when Content-Type is not application/wasm.
+    }
+  }
+  const res = await WebAssembly.instantiate(await resp.arrayBuffer(), {});
+  return res.instance;
+}
+
 async function loadWasmModule(
   source?: WasmSource,
 ): Promise<WebAssembly.Instance> {
@@ -161,49 +205,22 @@ async function loadWasmModule(
   }
   if (typeof source === "string") {
     if (source.startsWith("file://")) {
-      const fsSpec = "node:fs/promises";
-      const { readFile } = (await import(/* @vite-ignore */ fsSpec)) as {
-        readonly readFile: (p: URL) => Promise<Uint8Array<ArrayBuffer>>;
-      };
-      const bytes = await readFile(new URL(source));
+      const bytes = await readLocalWasmFile(new URL(source));
       const res = await WebAssembly.instantiate(bytes, {});
       return res.instance;
     }
-    const resp = await fetch(source);
-    if (!resp.ok) {
-      throw new MediaError(
-        "MD1004_WASM_TRAP",
-        "runtime",
-        `Wasm fetch failed (${resp.status}).`,
-      );
-    }
-    const res = await WebAssembly.instantiate(await resp.arrayBuffer(), {});
-    return res.instance;
+    return instantiateFromFetch(source);
   }
+  const defaultRelPath = "../wasm/media_audio_wasm.wasm";
   const url =
-    source instanceof URL
-      ? source
-      : new URL("../wasm/media_audio_wasm.wasm", import.meta.url);
+    source instanceof URL ? source : new URL(defaultRelPath, import.meta.url);
 
   if (url.protocol === "file:") {
-    const fsSpec = "node:fs/promises";
-    const { readFile } = (await import(/* @vite-ignore */ fsSpec)) as {
-      readonly readFile: (p: URL) => Promise<Uint8Array<ArrayBuffer>>;
-    };
-    const bytes = await readFile(url);
+    const bytes = await readLocalWasmFile(url);
     const res = await WebAssembly.instantiate(bytes, {});
     return res.instance;
   }
-  const resp = await fetch(url);
-  if (!resp.ok) {
-    throw new MediaError(
-      "MD1004_WASM_TRAP",
-      "runtime",
-      `Wasm fetch failed (${resp.status}).`,
-    );
-  }
-  const res = await WebAssembly.instantiate(await resp.arrayBuffer(), {});
-  return res.instance;
+  return instantiateFromFetch(url);
 }
 
 export async function ensureAudioWasm(): Promise<WasmExports> {
@@ -213,10 +230,15 @@ export async function ensureAudioWasm(): Promise<WasmExports> {
   if (wasmInitPromise !== null) {
     return wasmInitPromise;
   }
-  wasmInitPromise = loadWasmModule(configuredSource).then((inst) => {
-    wasmExports = inst.exports as unknown as WasmExports;
-    return wasmExports;
-  });
+  wasmInitPromise = loadWasmModule(configuredSource)
+    .then((inst) => {
+      wasmExports = inst.exports as unknown as WasmExports;
+      return wasmExports;
+    })
+    .catch((err) => {
+      wasmInitPromise = null;
+      throw err;
+    });
   return wasmInitPromise;
 }
 
