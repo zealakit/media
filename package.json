@@ -50,6 +50,7 @@
     "check": "pnpm build && pnpm typecheck && pnpm test && pnpm test:step-1b && pnpm lint && pnpm format:check && pnpm check:deps && pnpm check:domains && pnpm check:dom-private && pnpm check:html-sinks && pnpm check:file-names && pnpm check:isolation && pnpm check:spec && pnpm check:size-regression && pnpm test:scripts",
     "clean": "pnpm -r exec rm -rf dist && rm -rf artifacts",
     "dev:node-ai": "pnpm --filter @zealakit/media-node-ai-example run start",
+    "dev:nextjs": "pnpm --filter @zealakit/media-nextjs-example run dev",
     "pack:packages": "node scripts/pack-packages.mjs",
     "cargo:check": "node scripts/check-cargo-publish.mjs",
     "npm:publish:check": "pnpm check:local-engine && node --strip-types scripts/npm-publish.ts check",

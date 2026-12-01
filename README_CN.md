@@ -213,6 +213,7 @@ zealakit-media = "1.0.0-beta.1"
 
 ## 4. 可运行示例（`examples/`）
 
+- [`examples/nextjs`](./examples/nextjs) — Next.js App Router SSR + CSR 实时测试示例（`pnpm dev:nextjs`）
 - [`examples/node-ai`](./examples/node-ai) — Node.js AI 流水线与 `/tools` 示例
 
 ---

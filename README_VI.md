@@ -213,6 +213,7 @@ Xem chi tiết các feature flag và crate thành phần tại [crates/zealakit-
 
 ## 4. Ví dụ chạy thử (`examples/`)
 
+- [`examples/nextjs`](./examples/nextjs) — Next.js App Router kiểm thử cả SSR + CSR (`pnpm dev:nextjs`)
 - [`examples/node-ai`](./examples/node-ai) — Node.js AI pipeline & `/tools`
 
 ---

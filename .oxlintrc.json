@@ -16,7 +16,8 @@
     "**/*.tsbuildinfo",
     "**/coverage/**",
     "artifacts/**",
-    "monitor/reports/**"
+    "monitor/reports/**",
+    "examples/nextjs/next-env.d.ts"
   ],
   "rules": {
     "eslint/array-callback-return": "warn",

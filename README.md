@@ -249,6 +249,7 @@ Need smaller compile times? Install only what you need (`zealakit-media-image`, 
 
 Ready-to-run projects live in [`examples/`](./examples):
 
+- [`examples/nextjs`](./examples/nextjs) — Next.js App Router SSR + CSR tester (`pnpm dev:nextjs`)
 - [`examples/node-ai`](./examples/node-ai) — Node.js AI pipeline & `/tools` demos
 
 ---
