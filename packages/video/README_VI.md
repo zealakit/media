@@ -94,5 +94,3 @@ Xuất khẩu **9 công cụ**: `media_video_inspect`, `media_video_trim`, `medi
 | `MD3005_INVALID_TRIM_RANGE` | Khoảng cắt `startMs..endMs` không hợp lệ |
 | `MD3006_INVALID_SUBTITLE_FORMAT` / `MD3007_SUBTITLE_CUES_INVALID` | Sai định dạng SRT/VTT hoặc mốc thời gian cue bị lỗi |
 | `MD3008_ANIMATION_BUDGET_EXCEEDED` | Không thể xuất GIF/WebP nhỏ hơn giới hạn `maxBytes` |
-
-Xem gói UI: [`@zealakit/media-video-vanilla`](../video-vanilla/README_VI.md).

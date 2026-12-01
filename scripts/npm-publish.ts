@@ -49,34 +49,16 @@ const PUBLIC_PACKAGES: readonly PublicPackage[] = [
     isCore: true,
   },
   {
-    domain: "image",
-    dirName: "image-vanilla",
-    expectedName: "@zealakit/media-image-vanilla",
-    isCore: false,
-  },
-  {
     domain: "video",
     dirName: "video",
     expectedName: "@zealakit/media-video",
     isCore: true,
   },
   {
-    domain: "video",
-    dirName: "video-vanilla",
-    expectedName: "@zealakit/media-video-vanilla",
-    isCore: false,
-  },
-  {
     domain: "audio",
     dirName: "audio",
     expectedName: "@zealakit/media-audio",
     isCore: true,
-  },
-  {
-    domain: "audio",
-    dirName: "audio-vanilla",
-    expectedName: "@zealakit/media-audio-vanilla",
-    isCore: false,
   },
 ];
 
@@ -215,12 +197,6 @@ function validateTargets(targets: readonly PublicPackage[]): void {
           `packages/${target.dirName}: core dependencies/peerDependencies must be {}.`,
         );
       }
-    } else if (
-      m.peerDependencies?.["@zealakit/ui-engine"] !== "^1.0.0-beta.1"
-    ) {
-      fail(
-        `packages/${target.dirName}: missing @zealakit/ui-engine ^1.0.0-beta.1 peerDependency.`,
-      );
     }
   }
 }

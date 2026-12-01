@@ -85,5 +85,3 @@ Xuất khẩu **8 công cụ**: `media_audio_inspect`, `media_audio_convert`, `m
 | `MD4003_ENCODER_UNAVAILABLE` | Định dạng xuất (vd: `mp3`) cần gọi `registerAudioEncoderAdapter()` |
 | `MD4004_CHUNK_LIMIT_IMPOSSIBLE` | `maxChunkBytes` nhỏ hơn kích thước một frame hợp lệ tối thiểu |
 | `MD4005_INVALID_LOUDNESS_TARGET` | `targetLufs` ngoài khoảng `[-40, -5]` LUFS |
-
-Xem gói UI: [`@zealakit/media-audio-vanilla`](../audio-vanilla/README_VI.md).

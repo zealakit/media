@@ -7,9 +7,6 @@
     "packages/video/dist/index.js": 20480,
     "packages/video/wasm/media_video_wasm.wasm": 327680,
     "packages/audio/dist/index.js": 18432,
-    "packages/audio/wasm/media_audio_wasm.wasm": 491520,
-    "packages/image-vanilla/dist/index.js": 20480,
-    "packages/video-vanilla/dist/index.js": 20480,
-    "packages/audio-vanilla/dist/index.js": 20480
+    "packages/audio/wasm/media_audio_wasm.wasm": 491520
   }
 }

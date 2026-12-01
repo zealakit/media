@@ -85,5 +85,3 @@ const peaks = await computeWaveformPeaks(audio, { buckets: 200 });
 | `MD4003_ENCODER_UNAVAILABLE` | 请求的输出编码（如 `mp3`）未通过 `registerAudioEncoderAdapter()` 注册 |
 | `MD4004_CHUNK_LIMIT_IMPOSSIBLE` | `maxChunkBytes` 小于最小合法音频帧体积 |
 | `MD4005_INVALID_LOUDNESS_TARGET` | `targetLufs` 超出 `[-40, -5]` LUFS 范围 |
-
-相关 UI 适配器：[`@zealakit/media-audio-vanilla`](../audio-vanilla/README_CN.md)。

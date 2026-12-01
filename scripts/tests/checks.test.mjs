@@ -12,11 +12,8 @@ describe("media check scripts", () => {
   for (const script of [
     "check-deps.mjs",
     "check-domains.mjs",
-    "check-vendored-core.mjs",
-    "check-engine-usage.mjs",
     "check-dom-private.mjs",
     "check-html-sinks.mjs",
-    "check-internal-leak.mjs",
     "check-file-names.mjs",
     "check-isolation.mjs",
     "check-spec.mjs",

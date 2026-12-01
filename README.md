@@ -23,9 +23,6 @@ Pick **only** the domain you need. Every core package is standalone with zero ru
 | Process images (resize, crop, AI optimization, PII redaction, color palette, SVG) | `npm install @zealakit/media-image` | JPEG, PNG, WebP, AVIF, SVG sidecar, `runImagePipeline`, `/tools` | [Image Docs](./packages/image/README.md) |
 | Edit/inspect video (trim, splice, frame extraction, contact sheets, subtitles, GIF/WebP) | `npm install @zealakit/media-video` | MP4/MOV/WebM probe, zero-reencode cut, frame extract, SRT/VTT, `/tools` | [Video Docs](./packages/video/README.md) |
 | Process audio & prepare speech for STT/Whisper (normalize, enhance, split chunks) | `npm install @zealakit/media-audio` | WAV/MP3/OGG/FLAC/M4A, EBU R128 loudness, speech enhance, STT split, `/tools` | [Audio Docs](./packages/audio/README.md) |
-| Build accessible Image crop / compare / mask UI | `npm install @zealakit/media-image @zealakit/media-image-vanilla @zealakit/ui-engine` | Zero-style `data-slot` DOM studio (`createImageStudio`) | [Vanilla UI Docs](./packages/image-vanilla/README.md) |
-| Build accessible Video timeline / trimmer UI | `npm install @zealakit/media-video @zealakit/media-video-vanilla @zealakit/ui-engine` | Scrubber, segment track, dual trim handles (`createVideoTrimmer`) | [Vanilla UI Docs](./packages/video-vanilla/README.md) |
-| Build accessible Audio waveform / trimmer UI | `npm install @zealakit/media-audio @zealakit/media-audio-vanilla @zealakit/ui-engine` | Waveform canvas, playhead, speaker-turn nav (`createAudioTrimmer`) | [Vanilla UI Docs](./packages/audio-vanilla/README.md) |
 | Native Rust CLI / backend | `cargo add zealakit-media` | Single Rust facade crate (`image`, `video`, `audio`, `avif`, `svg`) | [Rust Crate Docs](./crates/zealakit-media/README.md) |
 
 ---
@@ -155,30 +152,7 @@ for (const chunk of stt.chunks) {
 const analysis = await analyzeAudioSegments(wav);
 ```
 
-### 2D. Headless UI Controllers (Vanilla DOM)
-
-UI packages provide pointer dragging, keyboard navigation, ARIA attributes, and `data-slot` / CSS variables — you keep 100% control of the styling, and you can wrap any controller in React/Vue/Svelte lifecycle hooks if needed.
-
-```bash
-npm install @zealakit/media-image @zealakit/media-image-vanilla @zealakit/ui-engine
-```
-
-```ts
-import { createImageStudio } from "@zealakit/media-image-vanilla";
-
-const root = document.getElementById("studio")!;
-const studio = createImageStudio(root, { aspectRatio: 1 });
-
-await studio.setSource(fileBlob);
-const result = await studio.exportImage({ format: "webp", quality: 85 });
-
-// Clean up listeners when unmounting:
-studio.destroy();
-```
-
-See the Vanilla UI docs for [Image](./packages/image-vanilla/README.md), [Video](./packages/video-vanilla/README.md), and [Audio](./packages/audio-vanilla/README.md).
-
-### 2E. AI Agent `/tools` (Gemini, OpenAI, Anthropic, MCP)
+### 2D. AI Agent `/tools` (Gemini, OpenAI, Anthropic, MCP)
 
 Each core package exports a sandboxed `/tools` subpath (`@zealakit/media-image/tools`, `@zealakit/media-video/tools`, `@zealakit/media-audio/tools`) with schema definitions and adapters for every major LLM SDK. Files stay on your storage host via `fileRef` — the model never handles raw binary buffers directly.
 
@@ -217,7 +191,7 @@ console.log(result);
 
 There are **24 built-in AI tools** across the suite: **7 Image** + **9 Video** + **8 Audio**. See each core README for the full list.
 
-### 2F. Native Rust (`zealakit-media`)
+### 2E. Native Rust (`zealakit-media`)
 
 ```toml
 [dependencies]
@@ -275,7 +249,6 @@ Need smaller compile times? Install only what you need (`zealakit-media-image`, 
 
 Ready-to-run projects live in [`examples/`](./examples):
 
-- [`examples/vanilla`](./examples/vanilla) — Plain HTML/TypeScript DOM studio
 - [`examples/node-ai`](./examples/node-ai) — Node.js AI pipeline & `/tools` demos
 
 ---

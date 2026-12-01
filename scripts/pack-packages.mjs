@@ -56,8 +56,8 @@ for (const file of readdirSync(output).filter((n) => n.endsWith(".tgz"))) {
     }
     delete manifest.devDependencies;
     const raw = JSON.stringify(manifest);
-    if (raw.includes("link:") || raw.includes("-ui-core")) {
-      throw new Error(`Internal link or ui-core leaked in ${file}`);
+    if (raw.includes("link:")) {
+      throw new Error(`Internal link dependency leaked in ${file}`);
     }
     await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
     await rm(tarball);

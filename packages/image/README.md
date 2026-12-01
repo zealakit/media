@@ -197,5 +197,3 @@ const res = await execute("media_image_analyze", { fileRef: "img_1", fingerprint
 | `MD2006_TARGET_SIZE_UNREACHABLE` | `optimizeImageForAi` could not fit under `maxBytes` at `minQuality` |
 | `MD2008_SVG_RASTERIZE_UNSAFE` | SVG contains forbidden scripts, external `<image>` links, or invalid XML |
 | `MD2009_INVALID_MASK_POLYGON` | Redaction polygon has fewer than 3 valid vertices |
-
-See UI editor: [`@zealakit/media-image-vanilla`](../image-vanilla/README.md).

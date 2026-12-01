@@ -23,9 +23,6 @@ Chỉ cài đúng miền bạn cần. Mỗi gói core hoàn toàn độc lập v
 | Xử lý ảnh (resize, crop, tối ưu AI, che mờ PII, bảng màu, SVG) | `npm install @zealakit/media-image` | JPEG, PNG, WebP, AVIF, SVG sidecar, `runImagePipeline`, `/tools` | [Image Docs](./packages/image/README_VI.md) |
 | Cắt/kiểm tra video (trim, splice, trích xuất khung hình, phụ đề, GIF/WebP) | `npm install @zealakit/media-video` | Đọc MP4/MOV/WebM, cắt keyframe nhanh, trích khung hình, SRT/VTT, `/tools` | [Video Docs](./packages/video/README_VI.md) |
 | Xử lý âm thanh & chuẩn hóa giọng nói cho STT/Whisper | `npm install @zealakit/media-audio` | WAV/MP3/OGG/FLAC/M4A, chuẩn hóa EBU R128, lọc thoại, chia đoạn STT, `/tools` | [Audio Docs](./packages/audio/README_VI.md) |
-| Giao diện cắt/so sánh/che vùng ảnh | `npm install @zealakit/media-image @zealakit/media-image-vanilla @zealakit/ui-engine` | Headless DOM studio (`createImageStudio`) dùng `data-slot` | [Vanilla UI](./packages/image-vanilla/README_VI.md) |
-| Giao diện timeline / cắt video | `npm install @zealakit/media-video @zealakit/media-video-vanilla @zealakit/ui-engine` | Scrubber, segment track, tay kéo cắt (`createVideoTrimmer`) | [Vanilla UI](./packages/video-vanilla/README_VI.md) |
-| Giao diện sóng âm / cắt audio | `npm install @zealakit/media-audio @zealakit/media-audio-vanilla @zealakit/ui-engine` | Sóng âm canvas, kim chạy, điều hướng người nói (`createAudioTrimmer`) | [Vanilla UI](./packages/audio-vanilla/README_VI.md) |
 | Ứng dụng Rust native / CLI | `cargo add zealakit-media` | Crate tổng hợp (`image`, `video`, `audio`, `avif`, `svg`) | [Rust Crate Docs](./crates/zealakit-media/README.md) |
 
 ---
@@ -153,29 +150,7 @@ for (const chunk of stt.chunks) {
 const analysis = await analyzeAudioSegments(wav);
 ```
 
-### 2D. UI Headless (Vanilla DOM)
-
-Các gói UI chỉ lo trạng thái, kéo thả, điều hướng bàn phím, ARIA và `data-slot` / biến CSS — bạn tự do tạo kiểu theo design system riêng hoặc bọc lại bằng lifecycle hook trong bất kỳ framework nào.
-
-```bash
-npm install @zealakit/media-image @zealakit/media-image-vanilla @zealakit/ui-engine
-```
-
-```ts
-import { createImageStudio } from "@zealakit/media-image-vanilla";
-
-const root = document.getElementById("studio")!;
-const studio = createImageStudio(root, { aspectRatio: 1 });
-
-await studio.setSource(fileBlob);
-const result = await studio.exportImage({ format: "webp", quality: 85 });
-
-studio.destroy();
-```
-
-Xem thêm hướng dẫn Vanilla UI cho [Image](./packages/image-vanilla/README_VI.md), [Video](./packages/video-vanilla/README_VI.md), và [Audio](./packages/audio-vanilla/README_VI.md).
-
-### 2E. Công cụ AI `/tools` (Gemini, OpenAI, Anthropic, MCP)
+### 2D. Công cụ AI `/tools` (Gemini, OpenAI, Anthropic, MCP)
 
 Mỗi gói core xuất khẩu sub-path `/tools` bảo mật qua cơ chế `fileRef`: AI chỉ thao tác qua ID tham chiếu tệp, không tiếp xúc trực tiếp buffer nhị phân.
 
@@ -210,7 +185,7 @@ const result = await executeTool("media_image_optimize_for_ai", {
 
 Tổng cộng có **24 AI tools**: **7 Ảnh** + **9 Video** + **8 Âm thanh**.
 
-### 2F. Rust Native (`zealakit-media`)
+### 2E. Rust Native (`zealakit-media`)
 
 ```toml
 [dependencies]
@@ -238,7 +213,6 @@ Xem chi tiết các feature flag và crate thành phần tại [crates/zealakit-
 
 ## 4. Ví dụ chạy thử (`examples/`)
 
-- [`examples/vanilla`](./examples/vanilla) — HTML/TypeScript thuần
 - [`examples/node-ai`](./examples/node-ai) — Node.js AI pipeline & `/tools`
 
 ---

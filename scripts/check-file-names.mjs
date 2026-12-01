@@ -14,7 +14,6 @@ const EXEMPT_FILES = new Set([
   "AGENTS.md",
   "CLAUDE.md",
   "SKILL.md",
-  "vite.config.ts",
 ]);
 const SKIP_DIRS = new Set([
   "node_modules",
@@ -60,14 +59,7 @@ function walk(dir, failures) {
 }
 
 const failures = [];
-for (const dir of [
-  "scripts",
-  "tests",
-  "e2e",
-  "tests-e2e",
-  "examples",
-  "skills",
-]) {
+for (const dir of ["scripts", "tests", "examples", "skills"]) {
   walk(path.join(root, dir), failures);
 }
 const packagesDir = path.join(root, "packages");

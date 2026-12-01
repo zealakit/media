@@ -138,5 +138,3 @@ const res = await execute("media_image_analyze", { fileRef: "img_1", fingerprint
 | `MD2002_VECTOR_SVG_NOT_ALLOWED` | SVG 文件不可直接光栅处理，请改用 `rasterizeVector()` |
 | `MD2006_TARGET_SIZE_UNREACHABLE` | 在最低质量约束下仍无法压到 `maxBytes` 以内 |
 | `MD2008_SVG_RASTERIZE_UNSAFE` | SVG 含不安全标签/外链或 XML 无效 |
-
-相关 UI 适配器：[`@zealakit/media-image-vanilla`](../image-vanilla/README_CN.md)。
