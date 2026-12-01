@@ -252,10 +252,9 @@ async function loadWasmModule(
     const res = await WebAssembly.instantiate(await resp.arrayBuffer(), {});
     return res.instance;
   }
+  const defaultRelPath = "../wasm/media_video_wasm.wasm";
   const url =
-    source instanceof URL
-      ? source
-      : new URL("../wasm/media_video_wasm.wasm", import.meta.url);
+    source instanceof URL ? source : new URL(defaultRelPath, import.meta.url);
 
   if (url.protocol === "file:") {
     const bytes = await readLocalWasmFile(url);
