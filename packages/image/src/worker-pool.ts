@@ -164,7 +164,9 @@ async function spawnWorker(): Promise<PooledWorker> {
     return attachWorkerEvents(handle);
   }
 
-  const wt = await import("node:worker_threads");
+  const wt = await import(
+    /* webpackIgnore: true */ /* @vite-ignore */ "node:worker_threads"
+  );
   const url =
     runtimeConfig.workerUrl instanceof URL
       ? runtimeConfig.workerUrl

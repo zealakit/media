@@ -103,13 +103,30 @@ let coreInstancePromise: Promise<WasmImageExports> | null = null;
 let avifInstancePromise: Promise<WasmAvifExports> | null = null;
 let svgInstancePromise: Promise<WasmSvgExports> | null = null;
 
+async function readLocalWasmFile(url: URL): Promise<Uint8Array<ArrayBuffer>> {
+  const getBuiltin = (
+    globalThis as {
+      readonly process?: {
+        readonly getBuiltinModule?: (id: string) => unknown;
+      };
+    }
+  ).process?.getBuiltinModule;
+  const fs =
+    typeof getBuiltin === "function"
+      ? (getBuiltin("node:fs/promises") as {
+          readonly readFile: (p: URL) => Promise<Uint8Array<ArrayBuffer>>;
+        })
+      : ((await import(
+          /* webpackIgnore: true */ /* @vite-ignore */ "node:fs/promises"
+        )) as {
+          readonly readFile: (p: URL) => Promise<Uint8Array<ArrayBuffer>>;
+        });
+  return fs.readFile(url);
+}
+
 async function loadWasmBytes(url: URL): Promise<Uint8Array> {
   if (url.protocol === "file:") {
-    const fsSpec = "node:fs/promises";
-    const fs = (await import(/* @vite-ignore */ fsSpec)) as {
-      readonly readFile: (p: URL) => Promise<Uint8Array<ArrayBuffer>>;
-    };
-    const buf = await fs.readFile(url);
+    const buf = await readLocalWasmFile(url);
     return buf.subarray(0, buf.byteLength);
   }
   const resp = await fetch(url);

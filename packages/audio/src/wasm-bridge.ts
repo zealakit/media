@@ -146,6 +146,27 @@ export async function normalizeAudioInput(
   return bytes;
 }
 
+async function readLocalWasmFile(url: URL): Promise<Uint8Array<ArrayBuffer>> {
+  const getBuiltin = (
+    globalThis as {
+      readonly process?: {
+        readonly getBuiltinModule?: (id: string) => unknown;
+      };
+    }
+  ).process?.getBuiltinModule;
+  const fs =
+    typeof getBuiltin === "function"
+      ? (getBuiltin("node:fs/promises") as {
+          readonly readFile: (p: URL) => Promise<Uint8Array<ArrayBuffer>>;
+        })
+      : ((await import(
+          /* webpackIgnore: true */ /* @vite-ignore */ "node:fs/promises"
+        )) as {
+          readonly readFile: (p: URL) => Promise<Uint8Array<ArrayBuffer>>;
+        });
+  return fs.readFile(url);
+}
+
 async function loadWasmModule(
   source?: WasmSource,
 ): Promise<WebAssembly.Instance> {
@@ -161,11 +182,7 @@ async function loadWasmModule(
   }
   if (typeof source === "string") {
     if (source.startsWith("file://")) {
-      const fsSpec = "node:fs/promises";
-      const { readFile } = (await import(/* @vite-ignore */ fsSpec)) as {
-        readonly readFile: (p: URL) => Promise<Uint8Array<ArrayBuffer>>;
-      };
-      const bytes = await readFile(new URL(source));
+      const bytes = await readLocalWasmFile(new URL(source));
       const res = await WebAssembly.instantiate(bytes, {});
       return res.instance;
     }
@@ -186,11 +203,7 @@ async function loadWasmModule(
       : new URL("../wasm/media_audio_wasm.wasm", import.meta.url);
 
   if (url.protocol === "file:") {
-    const fsSpec = "node:fs/promises";
-    const { readFile } = (await import(/* @vite-ignore */ fsSpec)) as {
-      readonly readFile: (p: URL) => Promise<Uint8Array<ArrayBuffer>>;
-    };
-    const bytes = await readFile(url);
+    const bytes = await readLocalWasmFile(url);
     const res = await WebAssembly.instantiate(bytes, {});
     return res.instance;
   }
