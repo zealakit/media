@@ -167,6 +167,29 @@ async function readLocalWasmFile(url: URL): Promise<Uint8Array<ArrayBuffer>> {
   return fs.readFile(url);
 }
 
+async function instantiateFromFetch(
+  target: string | URL,
+): Promise<WebAssembly.Instance> {
+  const resp = await fetch(target);
+  if (!resp.ok) {
+    throw new MediaError(
+      "MD1004_WASM_TRAP",
+      "runtime",
+      `Wasm fetch failed (${resp.status}).`,
+    );
+  }
+  if (typeof WebAssembly.instantiateStreaming === "function") {
+    try {
+      const streamed = await WebAssembly.instantiateStreaming(resp.clone(), {});
+      return streamed.instance;
+    } catch {
+      // Fall back to buffered instantiation when Content-Type is not application/wasm.
+    }
+  }
+  const res = await WebAssembly.instantiate(await resp.arrayBuffer(), {});
+  return res.instance;
+}
+
 async function loadWasmModule(
   source?: WasmSource,
 ): Promise<WebAssembly.Instance> {
@@ -186,16 +209,7 @@ async function loadWasmModule(
       const res = await WebAssembly.instantiate(bytes, {});
       return res.instance;
     }
-    const resp = await fetch(source);
-    if (!resp.ok) {
-      throw new MediaError(
-        "MD1004_WASM_TRAP",
-        "runtime",
-        `Wasm fetch failed (${resp.status}).`,
-      );
-    }
-    const res = await WebAssembly.instantiate(await resp.arrayBuffer(), {});
-    return res.instance;
+    return instantiateFromFetch(source);
   }
   const defaultRelPath = "../wasm/media_audio_wasm.wasm";
   const url =
@@ -206,16 +220,7 @@ async function loadWasmModule(
     const res = await WebAssembly.instantiate(bytes, {});
     return res.instance;
   }
-  const resp = await fetch(url);
-  if (!resp.ok) {
-    throw new MediaError(
-      "MD1004_WASM_TRAP",
-      "runtime",
-      `Wasm fetch failed (${resp.status}).`,
-    );
-  }
-  const res = await WebAssembly.instantiate(await resp.arrayBuffer(), {});
-  return res.instance;
+  return instantiateFromFetch(url);
 }
 
 export async function ensureAudioWasm(): Promise<WasmExports> {
@@ -225,10 +230,15 @@ export async function ensureAudioWasm(): Promise<WasmExports> {
   if (wasmInitPromise !== null) {
     return wasmInitPromise;
   }
-  wasmInitPromise = loadWasmModule(configuredSource).then((inst) => {
-    wasmExports = inst.exports as unknown as WasmExports;
-    return wasmExports;
-  });
+  wasmInitPromise = loadWasmModule(configuredSource)
+    .then((inst) => {
+      wasmExports = inst.exports as unknown as WasmExports;
+      return wasmExports;
+    })
+    .catch((err) => {
+      wasmInitPromise = null;
+      throw err;
+    });
   return wasmInitPromise;
 }
 

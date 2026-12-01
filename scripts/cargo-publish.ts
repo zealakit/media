@@ -264,7 +264,7 @@ function publishCrateWithRetry(
       );
       sleepMs(waitMs);
     } else {
-      fail(
+      throw new Error(
         `cargo publish failed for ${crate.name} after ${maxAttempts} attempt(s).`,
       );
     }
@@ -327,7 +327,7 @@ function main(): void {
         `Skipped (already published): ${skipped.join(", ") || "(none)"}`,
       );
       console.error(`Failed: ${crate.name}`);
-      throw err;
+      fail(err instanceof Error ? err.message : String(err));
     }
     if (
       !dryRun &&

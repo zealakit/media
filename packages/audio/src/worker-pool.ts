@@ -145,30 +145,33 @@ export async function runAudioOp<T>(
   if (activeCount >= maxConcurrency) {
     emit("queued", 0, 0);
     await new Promise<void>((resolve, reject) => {
-      let onAbortRef: (() => void) | undefined;
+      const listenerAc = new AbortController();
       const entry: QueuedAudioJob = {
         run: () => {
-          if (onAbortRef) signal?.removeEventListener("abort", onAbortRef);
+          listenerAc.abort();
           resolve();
         },
         cancel: (err) => {
-          if (onAbortRef) signal?.removeEventListener("abort", onAbortRef);
+          listenerAc.abort();
           reject(err);
         },
       };
-      onAbortRef = () => {
-        const idx = waitQueue.indexOf(entry);
-        if (idx !== -1) waitQueue.splice(idx, 1);
-        reject(
-          new MediaError(
-            "MD1005_ABORTED",
-            "runtime",
-            "Audio operation aborted.",
-            true,
-          ),
-        );
-      };
-      signal?.addEventListener("abort", onAbortRef, { once: true });
+      signal?.addEventListener(
+        "abort",
+        () => {
+          const idx = waitQueue.indexOf(entry);
+          if (idx !== -1) waitQueue.splice(idx, 1);
+          reject(
+            new MediaError(
+              "MD1005_ABORTED",
+              "runtime",
+              "Audio operation aborted.",
+              true,
+            ),
+          );
+        },
+        { once: true, signal: listenerAc.signal },
+      );
       waitQueue.push(entry);
     }).catch((err) => {
       reservedMemoryBytes = Math.max(0, reservedMemoryBytes - payloadBytes);

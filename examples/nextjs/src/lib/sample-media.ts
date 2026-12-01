@@ -106,9 +106,10 @@ export function bytesToBase64(bytes: Uint8Array): string {
       bytes.byteLength,
     ).toString("base64");
   }
-  let bin = "";
-  for (let i = 0; i < bytes.byteLength; i += 1) {
-    bin += String.fromCharCode(bytes[i] ?? 0);
+  const CHUNK_SIZE = 0x8000;
+  const parts: string[] = [];
+  for (let i = 0; i < bytes.byteLength; i += CHUNK_SIZE) {
+    parts.push(String.fromCharCode(...bytes.subarray(i, i + CHUNK_SIZE)));
   }
-  return btoa(bin);
+  return btoa(parts.join(""));
 }

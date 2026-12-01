@@ -77,6 +77,8 @@ type CsrReport = {
   readonly peaks: readonly number[];
 };
 
+const MAX_CLIENT_FILE_BYTES = 50 * 1024 * 1024;
+
 export function MediaTesterClient({
   ssrReport,
 }: {
@@ -86,21 +88,27 @@ export function MediaTesterClient({
   const [uploadSummary, setUploadSummary] = useState<string>("");
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string>("");
-  const wasmReadyRef = useRef(false);
+  const wasmInitPromiseRef = useRef<Promise<void> | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const ensureClientWasm = useCallback(async () => {
-    if (wasmReadyRef.current) return;
-    configureImageRuntime({ worker: false });
-    configureVideoRuntime({ worker: false });
-    configureAudioRuntime({ worker: false });
-    await Promise.all([
-      initImageWasm("/api/wasm?name=image"),
-      initImageSvgWasm("/api/wasm?name=image-svg"),
-      initVideoWasm("/api/wasm?name=video"),
-      initAudioWasm("/api/wasm?name=audio"),
-    ]);
-    wasmReadyRef.current = true;
+    if (!wasmInitPromiseRef.current) {
+      configureImageRuntime({ worker: false });
+      configureVideoRuntime({ worker: false });
+      configureAudioRuntime({ worker: false });
+      wasmInitPromiseRef.current = Promise.all([
+        initImageWasm("/api/wasm?name=image"),
+        initImageSvgWasm("/api/wasm?name=image-svg"),
+        initVideoWasm("/api/wasm?name=video"),
+        initAudioWasm("/api/wasm?name=audio"),
+      ])
+        .then(() => undefined)
+        .catch((err) => {
+          wasmInitPromiseRef.current = null;
+          throw err;
+        });
+    }
+    await wasmInitPromiseRef.current;
   }, []);
 
   const runCsrSuite = useCallback(async () => {
@@ -196,6 +204,12 @@ export function MediaTesterClient({
     async (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
       if (!file) return;
+      if (file.size > MAX_CLIENT_FILE_BYTES) {
+        setErrorMsg(
+          `File too large (${file.size} bytes). Max allowed is ${MAX_CLIENT_FILE_BYTES} bytes.`,
+        );
+        return;
+      }
       setBusy(true);
       setErrorMsg("");
       try {
