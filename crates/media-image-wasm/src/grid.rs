@@ -16,6 +16,7 @@ pub struct CompositeGridOpts {
     pub background: Option<[u8; 4]>,
     pub format: Option<String>,
     pub quality: Option<u8>,
+    pub limits: Option<LimitsOpts>,
 }
 
 #[derive(Debug, Serialize)]
@@ -62,13 +63,25 @@ pub fn composite_image_grid(
     let canvas_h = rows
         .saturating_mul(tile_h)
         .saturating_add(gap.saturating_mul(rows.saturating_sub(1)));
+    let max_dim = opts
+        .limits
+        .as_ref()
+        .and_then(|l| l.max_dimension)
+        .unwrap_or(16_384)
+        .clamp(1, 16_384);
+    let max_pixels = opts
+        .limits
+        .as_ref()
+        .and_then(|l| l.max_pixels)
+        .unwrap_or(64_000_000)
+        .clamp(1, 64_000_000);
     let total_px = u64::from(canvas_w).saturating_mul(u64::from(canvas_h));
-    if total_px > 64_000_000 || canvas_w > 16_384 || canvas_h > 16_384 {
+    if total_px > max_pixels || canvas_w > max_dim || canvas_h > max_dim {
         return Err(MediaWasmError::dimensions_exceeded(
             canvas_w,
             canvas_h,
-            16_384,
-            64_000_000,
+            max_dim,
+            max_pixels,
         ));
     }
 
@@ -80,7 +93,7 @@ pub fn composite_image_grid(
 
     let mut tiles = Vec::with_capacity(images.len());
     for (idx, raw) in images.iter().enumerate() {
-        let probe = probe_header(raw, &LimitsOpts::default())?;
+        let probe = probe_header(raw, opts.limits.as_ref().unwrap_or(&LimitsOpts::default()))?;
         let decoded = decode_image_rgba(raw, probe.format)?;
         let (ow, oh, orient_rgba) =
             apply_orientation(&decoded.rgba, decoded.width, decoded.height, probe.orientation);

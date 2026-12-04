@@ -100,12 +100,23 @@ export async function transformImage(
     ? await normalizeMediaInput(options.watermark.overlay)
     : new Uint8Array(0);
 
+  const mayNeedFallback =
+    options.allowBrowserDecodeFallback === true ||
+    customCodecAdapter?.decode !== undefined;
+
   const runOnce = async (
     sourceBytes: Uint8Array,
+    allowTransfer: boolean,
   ): Promise<ImageTransformResult> => {
+    const adapterEncode =
+      options.format !== undefined &&
+      customCodecAdapter?.encode !== undefined &&
+      customCodecAdapter.formats.includes(options.format)
+        ? customCodecAdapter.encode
+        : undefined;
     const { bytes, transfer } = toTransferableBytes(
       sourceBytes,
-      options.transferInput ?? false,
+      (options.transferInput ?? false) && allowTransfer,
     );
     const { bytes: ovBytes, transfer: ovTransfer } = toTransferableBytes(
       overlayRaw,
@@ -133,13 +144,13 @@ export async function transformImage(
         : undefined,
       adjustments: options.adjustments,
       redactions: options.redactions,
-      format: options.format,
+      format: adapterEncode ? "png" : options.format,
       quality: options.quality,
       lossless: options.lossless,
       metadata: options.metadata,
       limits: options.limits,
     };
-    return dispatchImageJob<ImageTransformResult>(
+    const res = await dispatchImageJob<ImageTransformResult>(
       (jobId) => ({
         type: "transform",
         jobId,
@@ -155,18 +166,66 @@ export async function transformImage(
         timeoutMs: options.timeoutMs,
       },
     );
+    if (adapterEncode && options.format !== undefined) {
+      const rgbaRes = await decodeImageToRgba(res.data, {
+        autoOrient: false,
+        worker: options.worker,
+        signal: options.signal,
+        limits: options.limits,
+      });
+      const encoded = await adapterEncode(
+        rgbaRes.rgba,
+        rgbaRes.width,
+        rgbaRes.height,
+        options.format,
+        options.quality,
+      );
+      const origLen = res.originalByteLength;
+      const outLen = encoded.byteLength;
+      const savingsRatio =
+        origLen > 0 ? Number(((origLen - outLen) / origLen).toFixed(4)) : 0;
+      return {
+        ...res,
+        data: encoded,
+        format: options.format,
+        mimeType: `image/${options.format}`,
+        byteLength: outLen,
+        savingsRatio,
+      };
+    }
+    return res;
   };
 
   try {
-    return await runOnce(raw);
+    return await runOnce(raw, !mayNeedFallback);
   } catch (err) {
     if (
       err instanceof MediaError &&
       err.code === "MD2003_HEIC_UNSUPPORTED" &&
       options.allowBrowserDecodeFallback === true
     ) {
-      raw = await tryBrowserHeicToPng(raw);
-      return await runOnce(raw);
+      raw = await tryBrowserHeicToPng(raw, options.limits);
+      return await runOnce(raw, true);
+    }
+    if (
+      err instanceof MediaError &&
+      (err.code === "MD1002_UNSUPPORTED_FORMAT" ||
+        err.code === "MD2003_HEIC_UNSUPPORTED") &&
+      customCodecAdapter?.decode
+    ) {
+      const fmt =
+        sniffAdapterFormat(raw, customCodecAdapter.formats) ??
+        customCodecAdapter.formats[0] ??
+        null;
+      if (fmt !== null) {
+        const decoded = await customCodecAdapter.decode(raw, fmt);
+        raw = encodeRgbaToStoredPng(
+          decoded.rgba,
+          decoded.width,
+          decoded.height,
+        );
+        return await runOnce(raw, true);
+      }
     }
     throw err;
   }
@@ -431,29 +490,52 @@ export async function decodeImageToRgba(
   },
 ): Promise<RawRgbaResult> {
   const raw = await normalizeMediaInput(input);
+  if (customCodecAdapter?.decode) {
+    const fmt = sniffAdapterFormat(raw, customCodecAdapter.formats);
+    if (fmt !== null) {
+      return customCodecAdapter.decode(raw, fmt);
+    }
+  }
+  const mayNeedFallback =
+    customCodecAdapter?.decode !== undefined &&
+    customCodecAdapter.formats.length > 0;
   const { bytes, transfer } = toTransferableBytes(
     raw,
-    options?.transferInput ?? false,
+    (options?.transferInput ?? false) && !mayNeedFallback,
   );
-  return dispatchImageJob<RawRgbaResult>(
-    (jobId) => ({
-      type: "decodeRgba",
-      jobId,
-      bytes,
-      options: {
-        maxLongEdge: options?.maxLongEdge,
-        autoOrient: options?.autoOrient,
-        limits: options?.limits,
+  try {
+    return await dispatchImageJob<RawRgbaResult>(
+      (jobId) => ({
+        type: "decodeRgba",
+        jobId,
+        bytes,
+        options: {
+          maxLongEdge: options?.maxLongEdge,
+          autoOrient: options?.autoOrient,
+          limits: options?.limits,
+        },
+      }),
+      {
+        worker: options?.worker,
+        signal: options?.signal,
+        transfer,
+        onProgress: options?.onProgress,
+        timeoutMs: options?.timeoutMs,
       },
-    }),
-    {
-      worker: options?.worker,
-      signal: options?.signal,
-      transfer,
-      onProgress: options?.onProgress,
-      timeoutMs: options?.timeoutMs,
-    },
-  );
+    );
+  } catch (err) {
+    if (
+      err instanceof MediaError &&
+      (err.code === "MD1002_UNSUPPORTED_FORMAT" ||
+        err.code === "MD2003_HEIC_UNSUPPORTED") &&
+      customCodecAdapter?.decode &&
+      customCodecAdapter.formats.length > 0
+    ) {
+      const fmt = customCodecAdapter.formats[0] ?? "custom";
+      return customCodecAdapter.decode(raw, fmt);
+    }
+    throw err;
+  }
 }
 
 export async function probeImageStream(
@@ -555,6 +637,150 @@ export async function compositeImageGrid(
 }
 
 let customCodecAdapter: ImageCodecAdapter | null = null;
+
+function sniffAdapterFormat(
+  bytes: Uint8Array,
+  formats: readonly string[],
+): string | null {
+  if (
+    bytes.byteLength >= 12 &&
+    bytes[4] === 0x66 &&
+    bytes[5] === 0x74 &&
+    bytes[6] === 0x79 &&
+    bytes[7] === 0x70
+  ) {
+    const brand = String.fromCharCode(
+      bytes[8] ?? 0,
+      bytes[9] ?? 0,
+      bytes[10] ?? 0,
+      bytes[11] ?? 0,
+    );
+    if (brand === "avif" || brand === "avis") {
+      return formats.includes("avif") ? "avif" : null;
+    }
+    if (brand === "heic" || brand === "heix" || brand === "mif1") {
+      return formats.includes("heic") ? "heic" : null;
+    }
+  }
+  const isPng =
+    bytes.byteLength >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47;
+  if (isPng) return formats.includes("png") ? "png" : null;
+  const isJpeg =
+    bytes.byteLength >= 3 &&
+    bytes[0] === 0xff &&
+    bytes[1] === 0xd8 &&
+    bytes[2] === 0xff;
+  if (isJpeg) return formats.includes("jpeg") ? "jpeg" : null;
+  const isWebp =
+    bytes.byteLength >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50;
+  if (isWebp) return formats.includes("webp") ? "webp" : null;
+  return null;
+}
+
+function crc32(data: Uint8Array): number {
+  let c = 0xffffffff;
+  for (let i = 0; i < data.byteLength; i += 1) {
+    c ^= data[i] ?? 0;
+    for (let k = 0; k < 8; k += 1) {
+      c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function adler32(data: Uint8Array): number {
+  let a = 1;
+  let b = 0;
+  for (let i = 0; i < data.byteLength; i += 1) {
+    a = (a + (data[i] ?? 0)) % 65521;
+    b = (b + a) % 65521;
+  }
+  return ((b << 16) | a) >>> 0;
+}
+
+function makePngChunk(type: string, data: Uint8Array): Uint8Array {
+  const out = new Uint8Array(12 + data.byteLength);
+  const view = new DataView(out.buffer);
+  view.setUint32(0, data.byteLength, false);
+  for (let i = 0; i < 4; i += 1) {
+    out[4 + i] = type.charCodeAt(i);
+  }
+  out.set(data, 8);
+  const crc = crc32(out.subarray(4, 8 + data.byteLength));
+  view.setUint32(8 + data.byteLength, crc, false);
+  return out;
+}
+
+function encodeRgbaToStoredPng(
+  rgba: Uint8ClampedArray,
+  width: number,
+  height: number,
+): Uint8Array {
+  const rowBytes = width * 4 + 1;
+  const rawScanlines = new Uint8Array(rowBytes * height);
+  for (let y = 0; y < height; y += 1) {
+    const dstOff = y * rowBytes;
+    rawScanlines[dstOff] = 0;
+    rawScanlines.set(
+      rgba.subarray(y * width * 4, (y + 1) * width * 4),
+      dstOff + 1,
+    );
+  }
+  const maxBlock = 65_535;
+  const blockCount = Math.max(1, Math.ceil(rawScanlines.byteLength / maxBlock));
+  const zlib = new Uint8Array(2 + rawScanlines.byteLength + blockCount * 5 + 4);
+  zlib[0] = 0x78;
+  zlib[1] = 0x01;
+  let zPos = 2;
+  let srcPos = 0;
+  for (let i = 0; i < blockCount; i += 1) {
+    const len = Math.min(maxBlock, rawScanlines.byteLength - srcPos);
+    const isLast = i === blockCount - 1 ? 1 : 0;
+    zlib[zPos] = isLast;
+    zlib[zPos + 1] = len & 0xff;
+    zlib[zPos + 2] = (len >>> 8) & 0xff;
+    const nlen = ~len & 0xffff;
+    zlib[zPos + 3] = nlen & 0xff;
+    zlib[zPos + 4] = (nlen >>> 8) & 0xff;
+    zPos += 5;
+    zlib.set(rawScanlines.subarray(srcPos, srcPos + len), zPos);
+    zPos += len;
+    srcPos += len;
+  }
+  new DataView(zlib.buffer).setUint32(zPos, adler32(rawScanlines), false);
+
+  const ihdr = new Uint8Array(13);
+  const ihdrView = new DataView(ihdr.buffer);
+  ihdrView.setUint32(0, width, false);
+  ihdrView.setUint32(4, height, false);
+  ihdr[8] = 8;
+  ihdr[9] = 6;
+  const sig = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+  const cIhdr = makePngChunk("IHDR", ihdr);
+  const cIdat = makePngChunk("IDAT", zlib);
+  const cIend = makePngChunk("IEND", new Uint8Array(0));
+  const png = new Uint8Array(
+    sig.byteLength + cIhdr.byteLength + cIdat.byteLength + cIend.byteLength,
+  );
+  let off = 0;
+  for (const part of [sig, cIhdr, cIdat, cIend]) {
+    png.set(part, off);
+    off += part.byteLength;
+  }
+  return png;
+}
 
 export function registerImageCodecAdapter(
   adapter: ImageCodecAdapter | null,

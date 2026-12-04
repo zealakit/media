@@ -25,6 +25,7 @@ type WasmImageExports = {
   readonly alloc_bytes: (len: number) => number;
   readonly dealloc_bytes: (ptr: number, len: number) => void;
   readonly result_header_ptr: () => number;
+  readonly shrink_last_output?: () => void;
   readonly img_probe: (
     ptr: number,
     len: number,
@@ -70,6 +71,7 @@ type WasmSvgExports = {
   readonly alloc_bytes: (len: number) => number;
   readonly dealloc_bytes: (ptr: number, len: number) => void;
   readonly result_header_ptr: () => number;
+  readonly shrink_last_output?: () => void;
   readonly img_rasterize_svg: (
     ptr: number,
     len: number,
@@ -83,6 +85,7 @@ type WasmAvifExports = {
   readonly alloc_bytes: (len: number) => number;
   readonly dealloc_bytes: (ptr: number, len: number) => void;
   readonly result_header_ptr: () => number;
+  readonly shrink_last_output?: () => void;
   readonly avif_encode_rgba: (
     rgbaPtr: number,
     rgbaLen: number,
@@ -205,6 +208,14 @@ export async function initImageWasm(
     avifInstancePromise = null;
   }
   await getCoreInstance();
+  if (avifEncoder !== undefined) {
+    await getAvifInstance();
+  }
+}
+
+export function setImageSvgWasmSource(source: WasmSource): void {
+  svgSourceOverride = source;
+  svgInstancePromise = null;
 }
 
 export async function initImageSvgWasm(source?: WasmSource): Promise<void> {
@@ -213,6 +224,26 @@ export async function initImageSvgWasm(source?: WasmSource): Promise<void> {
     svgInstancePromise = null;
   }
   await getSvgInstance();
+}
+
+export function serializeWasmSource(
+  source: WasmSource | undefined,
+): WasmSource | undefined {
+  if (source === undefined) return undefined;
+  if (source instanceof URL) return source.href;
+  return source;
+}
+
+export function getImageWasmSources(): {
+  readonly core?: WasmSource | undefined;
+  readonly avif?: WasmSource | undefined;
+  readonly svg?: WasmSource | undefined;
+} {
+  return {
+    core: serializeWasmSource(coreSourceOverride),
+    avif: serializeWasmSource(avifSourceOverride),
+    svg: serializeWasmSource(svgSourceOverride),
+  };
 }
 
 async function getCoreInstance(): Promise<WasmImageExports> {
@@ -270,9 +301,12 @@ function writeToWasm(
   return ptr;
 }
 
+const LAST_OUTPUT_SHRINK_THRESHOLD = 4 * 1024 * 1024;
+
 function readResult(exports: {
   readonly memory: WebAssembly.Memory;
   readonly result_header_ptr: () => number;
+  readonly shrink_last_output?: () => void;
 }): {
   readonly status: number;
   readonly outBytes: Uint8Array;
@@ -295,6 +329,9 @@ function readResult(exports: {
           new Uint8Array(exports.memory.buffer, metaPtr, metaLen),
         )
       : "{}";
+  if (outLen > LAST_OUTPUT_SHRINK_THRESHOLD) {
+    exports.shrink_last_output?.();
+  }
   return { status, outBytes, metaText };
 }
 
@@ -540,6 +577,7 @@ export async function runRedactImageWasm(
       format: options?.format,
       quality: options?.quality,
       autoOrient: options?.autoOrient,
+      limits: options?.limits,
     }),
   );
   const inPtr = writeToWasm(core, bytes);
@@ -624,6 +662,7 @@ export async function runCompositeGridWasm(
       background: options?.background,
       format: options?.format,
       quality: options?.quality,
+      limits: options?.limits,
     }),
   );
   const inPtr = writeToWasm(core, packed);
@@ -741,6 +780,7 @@ export async function runRasterizeSvgWasm(
       background: options?.background,
       format: options?.format,
       quality: options?.quality,
+      limits: options?.limits,
     }),
   );
   const inPtr = writeToWasm(svg, bytes);

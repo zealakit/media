@@ -1,8 +1,26 @@
-import { MediaError } from "./types.js";
+import { MediaError, type MediaSafetyLimits } from "./types.js";
+
+const DEFAULT_MAX_INPUT_BYTES = 104_857_600;
+const DEFAULT_MAX_DIM = 16_384;
+const DEFAULT_MAX_PIXELS = 100_000_000;
 
 export async function tryBrowserHeicToPng(
   bytes: Uint8Array,
+  limits?: MediaSafetyLimits,
 ): Promise<Uint8Array> {
+  const maxInputBytes = limits?.maxInputBytes ?? DEFAULT_MAX_INPUT_BYTES;
+  if (bytes.byteLength > maxInputBytes) {
+    throw new MediaError(
+      "MD1003_INPUT_TOO_LARGE",
+      "runtime",
+      `Input byteLength ${bytes.byteLength} exceeds limit ${maxInputBytes}.`,
+      false,
+      { byteLength: bytes.byteLength, maxBytes: maxInputBytes },
+    );
+  }
+  const maxDim = limits?.maxDimension ?? DEFAULT_MAX_DIM;
+  const maxPixels = limits?.maxPixels ?? DEFAULT_MAX_PIXELS;
+
   const g = globalThis as {
     readonly createImageBitmap?: (blob: Blob) => Promise<{
       readonly width: number;
@@ -38,6 +56,26 @@ export async function tryBrowserHeicToPng(
     new Blob([owned.buffer], { type: "image/heic" }),
   );
   try {
+    if (
+      bitmap.width <= 0 ||
+      bitmap.height <= 0 ||
+      bitmap.width > maxDim ||
+      bitmap.height > maxDim ||
+      bitmap.width * bitmap.height > maxPixels
+    ) {
+      throw new MediaError(
+        "MD2001_DIMENSIONS_EXCEEDED",
+        "image",
+        `HEIC dimensions ${bitmap.width}x${bitmap.height} exceed safety caps.`,
+        false,
+        {
+          width: bitmap.width,
+          height: bitmap.height,
+          maxDimension: maxDim,
+          maxPixels,
+        },
+      );
+    }
     const canvas = new g.OffscreenCanvas(bitmap.width, bitmap.height);
     const ctx = canvas.getContext("2d");
     if (!ctx) {

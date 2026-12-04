@@ -8,6 +8,17 @@ use crate::sanitize::validate_svg_safety;
 
 const MAX_DIM: u32 = 8192;
 const MAX_PIXELS: u64 = 33_554_432;
+pub const SVG_MAX_BYTES: usize = 8 * 1024 * 1024;
+const MAX_STROKE_WIDTH: f64 = 1024.0;
+const MIN_VIEWBOX_DIM: f64 = 1e-6;
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SvgLimitsOpts {
+    pub max_input_bytes: Option<usize>,
+    pub max_pixels: Option<u64>,
+    pub max_dimension: Option<u32>,
+}
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -18,6 +29,7 @@ pub struct SvgRasterizeOpts {
     pub background: Option<[u8; 4]>,
     pub format: Option<String>,
     pub quality: Option<u8>,
+    pub limits: Option<SvgLimitsOpts>,
 }
 
 #[derive(Debug, Clone)]
@@ -118,6 +130,9 @@ fn fill_polygon(rgba: &mut [u8], w: u32, h: u32, pts: &[(f64, f64)], color: [u8;
     let mut max_x = f64::NEG_INFINITY;
     let mut max_y = f64::NEG_INFINITY;
     for &(px, py) in pts {
+        if !px.is_finite() || !py.is_finite() {
+            return;
+        }
         min_x = min_x.min(px);
         min_y = min_y.min(py);
         max_x = max_x.max(px);
@@ -150,6 +165,56 @@ fn fill_polygon(rgba: &mut [u8], w: u32, h: u32, pts: &[(f64, f64)], color: [u8;
     }
 }
 
+fn clip_segment_to_rect(
+    p0: (f64, f64),
+    p1: (f64, f64),
+    min_x: f64,
+    min_y: f64,
+    max_x: f64,
+    max_y: f64,
+) -> Option<((f64, f64), (f64, f64))> {
+    let (x0, y0) = p0;
+    let (x1, y1) = p1;
+    if !x0.is_finite() || !y0.is_finite() || !x1.is_finite() || !y1.is_finite() {
+        return None;
+    }
+    let dx = x1 - x0;
+    let dy = y1 - y0;
+    let mut t0 = 0.0f64;
+    let mut t1 = 1.0f64;
+    let checks = [
+        (-dx, x0 - min_x),
+        (dx, max_x - x0),
+        (-dy, y0 - min_y),
+        (dy, max_y - y0),
+    ];
+    for (p, q) in checks {
+        if p == 0.0 {
+            if q < 0.0 {
+                return None;
+            }
+        } else {
+            let r = q / p;
+            if p < 0.0 {
+                if r > t1 {
+                    return None;
+                }
+                if r > t0 {
+                    t0 = r;
+                }
+            } else {
+                if r < t0 {
+                    return None;
+                }
+                if r < t1 {
+                    t1 = r;
+                }
+            }
+        }
+    }
+    Some(((x0 + t0 * dx, y0 + t0 * dy), (x0 + t1 * dx, y0 + t1 * dy)))
+}
+
 fn draw_line(
     rgba: &mut [u8],
     w: u32,
@@ -159,13 +224,28 @@ fn draw_line(
     stroke_w: f64,
     color: [u8; 4],
 ) {
-    let (x0, y0) = p0;
-    let (x1, y1) = p1;
+    if !stroke_w.is_finite() || stroke_w <= 0.0 {
+        return;
+    }
+    let clamped_stroke = stroke_w.min(MAX_STROKE_WIDTH);
+    let r = (clamped_stroke * 0.5).max(0.5);
+    let r_ceil = r.ceil() as i32;
+    let margin = f64::from(r_ceil) + 1.0;
+    let Some(((x0, y0), (x1, y1))) = clip_segment_to_rect(
+        p0,
+        p1,
+        -margin,
+        -margin,
+        f64::from(w) + margin,
+        f64::from(h) + margin,
+    ) else {
+        return;
+    };
     let dx = x1 - x0;
     let dy = y1 - y0;
-    let steps = dx.abs().max(dy.abs()).ceil().max(1.0) as i32;
-    let r = (stroke_w * 0.5).max(0.5);
-    let r_ceil = r.ceil() as i32;
+    let max_steps = f64::from(w.max(h)) * 4.0 + margin * 4.0;
+    let steps = dx.abs().max(dy.abs()).ceil().clamp(1.0, max_steps) as i32;
+    let r_sq_limit = r * r + 0.25;
     for s in 0..=steps {
         let t = f64::from(s) / f64::from(steps);
         let cx = x0 + dx * t;
@@ -173,9 +253,18 @@ fn draw_line(
         let ix = cx.round() as i32;
         let iy = cy.round() as i32;
         for oy in -r_ceil..=r_ceil {
+            let py = iy + oy;
+            if py < 0 || py >= h as i32 {
+                continue;
+            }
             for ox in -r_ceil..=r_ceil {
-                if f64::from(ox * ox + oy * oy) <= r * r + 0.25 {
-                    blend_pixel(rgba, w, h, ix + ox, iy + oy, color);
+                let px = ix + ox;
+                if px < 0 || px >= w as i32 {
+                    continue;
+                }
+                let dist_sq = f64::from(ox) * f64::from(ox) + f64::from(oy) * f64::from(oy);
+                if dist_sq <= r_sq_limit {
+                    blend_pixel(rgba, w, h, px, py, color);
                 }
             }
         }
@@ -293,6 +382,31 @@ fn parse_path_subpaths(d: &str) -> Vec<(Vec<(f64, f64)>, bool)> {
 }
 
 pub fn rasterize_svg(bytes: &[u8], opts: &SvgRasterizeOpts) -> Result<RasterizedSvg, MediaWasmError> {
+    let max_input_bytes = opts
+        .limits
+        .as_ref()
+        .and_then(|l| l.max_input_bytes)
+        .unwrap_or(SVG_MAX_BYTES)
+        .min(SVG_MAX_BYTES);
+    if bytes.len() > max_input_bytes {
+        return Err(MediaWasmError::input_too_large(
+            bytes.len() as u64,
+            max_input_bytes as u64,
+        ));
+    }
+    let max_dim = opts
+        .limits
+        .as_ref()
+        .and_then(|l| l.max_dimension)
+        .unwrap_or(MAX_DIM)
+        .clamp(1, MAX_DIM);
+    let max_pixels = opts
+        .limits
+        .as_ref()
+        .and_then(|l| l.max_pixels)
+        .unwrap_or(MAX_PIXELS)
+        .clamp(1, MAX_PIXELS);
+
     let text = validate_svg_safety(bytes)?;
 
     let mut intrinsic_w = 128.0f64;
@@ -311,7 +425,18 @@ pub fn rasterize_svg(bytes: &[u8], opts: &SvgRasterizeOpts) -> Result<Rasterized
                     .filter(|s| !s.is_empty())
                     .filter_map(|s| s.parse::<f64>().ok())
                     .collect();
-                if nums.len() == 4 && nums[2] > 0.0 && nums[3] > 0.0 {
+                if nums.len() == 4 {
+                    if !nums[0].is_finite()
+                        || !nums[1].is_finite()
+                        || !nums[2].is_finite()
+                        || !nums[3].is_finite()
+                        || nums[2] <= MIN_VIEWBOX_DIM
+                        || nums[3] <= MIN_VIEWBOX_DIM
+                    {
+                        return Err(MediaWasmError::svg_rasterize_unsafe(
+                            "SVG viewBox dimensions must be finite and greater than 1e-6",
+                        ));
+                    }
                     vb_x = nums[0];
                     vb_y = nums[1];
                     vb_w = nums[2];
@@ -333,34 +458,34 @@ pub fn rasterize_svg(bytes: &[u8], opts: &SvgRasterizeOpts) -> Result<Rasterized
         }
     }
 
-    if vb_w <= 0.0 || vb_h <= 0.0 {
-        vb_w = intrinsic_w;
-        vb_h = intrinsic_h;
+    if vb_w <= MIN_VIEWBOX_DIM || vb_h <= MIN_VIEWBOX_DIM || !vb_w.is_finite() || !vb_h.is_finite() {
+        vb_w = intrinsic_w.max(1.0);
+        vb_h = intrinsic_h.max(1.0);
     }
 
     let scale = opts.scale.unwrap_or(1.0).clamp(0.1, 16.0);
     let target_w = opts
         .width
-        .unwrap_or((intrinsic_w * scale).round().max(1.0) as u32);
+        .unwrap_or((intrinsic_w * scale).round().clamp(1.0, f64::from(max_dim)) as u32);
     let target_h = opts
         .height
-        .unwrap_or((intrinsic_h * scale).round().max(1.0) as u32);
+        .unwrap_or((intrinsic_h * scale).round().clamp(1.0, f64::from(max_dim)) as u32);
 
-    if target_w == 0 || target_h == 0 || target_w > MAX_DIM || target_h > MAX_DIM {
+    if target_w == 0 || target_h == 0 || target_w > max_dim || target_h > max_dim {
         return Err(MediaWasmError::dimensions_exceeded(
             target_w,
             target_h,
-            MAX_DIM,
-            MAX_PIXELS,
+            max_dim,
+            max_pixels,
         ));
     }
     let total_pixels = u64::from(target_w) * u64::from(target_h);
-    if total_pixels > MAX_PIXELS {
+    if total_pixels > max_pixels {
         return Err(MediaWasmError::dimensions_exceeded(
             target_w,
             target_h,
-            MAX_DIM,
-            MAX_PIXELS,
+            max_dim,
+            max_pixels,
         ));
     }
 
@@ -373,6 +498,11 @@ pub fn rasterize_svg(bytes: &[u8], opts: &SvgRasterizeOpts) -> Result<Rasterized
 
     let sx = f64::from(target_w) / vb_w;
     let sy = f64::from(target_h) / vb_h;
+    if !sx.is_finite() || !sy.is_finite() {
+        return Err(MediaWasmError::svg_rasterize_unsafe(
+            "SVG viewBox scale is non-finite",
+        ));
+    }
     let map_pt = |x: f64, y: f64| -> (f64, f64) { ((x - vb_x) * sx, (y - vb_y) * sy) };
 
     let mut pos = 0usize;
@@ -388,10 +518,14 @@ pub fn rasterize_svg(bytes: &[u8], opts: &SvgRasterizeOpts) -> Result<Rasterized
             .map(|s| parse_color(&s))
             .unwrap_or(Some([0, 0, 0, 255]));
         let stroke_color = parse_attr(tag, "stroke").and_then(|s| parse_color(&s));
-        let stroke_w = parse_attr(tag, "stroke-width")
+        let raw_stroke_w = parse_attr(tag, "stroke-width")
             .and_then(|s| parse_len(&s))
-            .unwrap_or(1.0)
-            * ((sx + sy) * 0.5);
+            .unwrap_or(1.0);
+        let stroke_w = if raw_stroke_w.is_finite() && raw_stroke_w > 0.0 {
+            (raw_stroke_w * ((sx + sy) * 0.5)).min(MAX_STROKE_WIDTH)
+        } else {
+            0.0
+        };
 
         if lower.starts_with("<rect") {
             let rx = parse_attr(tag, "x").and_then(|s| parse_len(&s)).unwrap_or(0.0);

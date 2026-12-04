@@ -63,7 +63,6 @@
     "publish:check": "pnpm npm:publish:check && pnpm cargo:publish:check",
     "readme:check": "node scripts/check-readmes.mjs",
     "release:check": "pnpm check:local-engine && pnpm check && pnpm pack:packages && pnpm cargo:check",
-    "bench": "node scripts/bench.mjs",
     "monitor": "node --strip-types monitor/server.ts"
   },
   "devDependencies": {

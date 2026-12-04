@@ -7,8 +7,10 @@ import type {
   MediaSafetyLimits,
   RedactImageOptions,
   SvgRasterizeOptions,
+  WasmSource,
 } from "../types.js";
 import {
+  initImageSvgWasm,
   initImageWasm,
   runAnalyzeWasm,
   runCompositeGridWasm,
@@ -17,6 +19,7 @@ import {
   runRasterizeSvgWasm,
   runRedactImageWasm,
   runTransformWasm,
+  setImageSvgWasmSource,
 } from "../wasm-bridge.js";
 
 export type ImageWorkerRequest =
@@ -73,6 +76,9 @@ export type ImageWorkerRequest =
   | {
       readonly type: "init";
       readonly jobId: number;
+      readonly core?: WasmSource | undefined;
+      readonly avif?: WasmSource | undefined;
+      readonly svg?: WasmSource | undefined;
       readonly coreBytes?: Uint8Array | undefined;
       readonly avifBytes?: Uint8Array | undefined;
     }
@@ -125,7 +131,17 @@ export async function handleImageWorkerRequest(
   }
   try {
     if (req.type === "init") {
-      await initImageWasm(req.coreBytes, req.avifBytes);
+      const coreSrc = req.core ?? req.coreBytes;
+      const avifSrc = req.avif ?? req.avifBytes;
+      if (req.svg !== undefined) {
+        setImageSvgWasmSource(req.svg);
+      }
+      if (coreSrc !== undefined || avifSrc !== undefined) {
+        await initImageWasm(coreSrc, avifSrc);
+      }
+      if (req.svg !== undefined) {
+        await initImageSvgWasm();
+      }
       return { type: "result", jobId: req.jobId, data: true, transfer: [] };
     }
     if (req.type === "probe") {

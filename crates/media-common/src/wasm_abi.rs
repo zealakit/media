@@ -80,13 +80,19 @@ pub fn write_ok(out: Vec<u8>, meta: Vec<u8>) -> u32 {
     0
 }
 
+pub const LAST_OUTPUT_SHRINK_THRESHOLD: usize = 4 * 1024 * 1024;
+
 pub fn write_err(err: &MediaWasmError) -> u32 {
     let meta = serde_json::to_vec(err).unwrap_or_else(|_| {
         b"{\"code\":\"MD1004_WASM_TRAP\",\"domain\":\"runtime\",\"recoverable\":false,\"message\":\"Serialization failed\",\"details\":{}}".to_vec()
     });
     LAST_OUTPUT.with(|cell| {
         let mut state = cell.borrow_mut();
-        state.out_buf.clear();
+        if state.out_buf.capacity() > LAST_OUTPUT_SHRINK_THRESHOLD {
+            state.out_buf = Vec::new();
+        } else {
+            state.out_buf.clear();
+        }
         state.meta_buf = meta;
         state.header = ResultHeader {
             status: 1,
@@ -100,9 +106,51 @@ pub fn write_err(err: &MediaWasmError) -> u32 {
 }
 
 #[no_mangle]
+pub extern "C" fn shrink_last_output() {
+    LAST_OUTPUT.with(|cell| {
+        let mut state = cell.borrow_mut();
+        if state.out_buf.capacity() > LAST_OUTPUT_SHRINK_THRESHOLD {
+            state.out_buf = Vec::new();
+        } else {
+            state.out_buf.clear();
+        }
+        if state.meta_buf.capacity() > LAST_OUTPUT_SHRINK_THRESHOLD {
+            state.meta_buf = Vec::new();
+        } else {
+            state.meta_buf.clear();
+        }
+        state.header = ResultHeader {
+            status: 0,
+            out_ptr: 0,
+            out_len: 0,
+            meta_ptr: 0,
+            meta_len: 0,
+        };
+    });
+}
+
+#[no_mangle]
 pub extern "C" fn result_header_ptr() -> *const u32 {
     LAST_OUTPUT.with(|cell| {
         let state = cell.borrow();
         core::ptr::addr_of!(state.header) as *const u32
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shrink_last_output_releases_large_capacity() {
+        let large = vec![1u8; LAST_OUTPUT_SHRINK_THRESHOLD + 1024];
+        write_ok(large, b"{}".to_vec());
+        LAST_OUTPUT.with(|cell| {
+            assert!(cell.borrow().out_buf.capacity() > LAST_OUTPUT_SHRINK_THRESHOLD);
+        });
+        shrink_last_output();
+        LAST_OUTPUT.with(|cell| {
+            assert_eq!(cell.borrow().out_buf.capacity(), 0);
+        });
+    }
 }

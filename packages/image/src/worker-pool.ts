@@ -2,6 +2,7 @@ import type { TransferListItem } from "node:worker_threads";
 import { MediaError } from "./types.js";
 import type { MediaProgressEvent, MediaRuntimeConfig } from "./types.js";
 import {
+  getImageWasmSources,
   runAnalyzeWasm,
   runCompositeGridWasm,
   runDecodeRgbaWasm,
@@ -194,6 +195,7 @@ function attachWorkerEvents(handle: WorkerHandle): PooledWorker {
     idleTimer: null,
   };
   handle.onMessage((resp) => {
+    if (resp.jobId === 0) return;
     const entry = activeJobs.get(resp.jobId);
     if (!entry) return;
     activeJobs.delete(resp.jobId);
@@ -244,6 +246,20 @@ function attachWorkerEvents(handle: WorkerHandle): PooledWorker {
     void pw.handle.terminate();
     pumpQueue();
   });
+  const sources = getImageWasmSources();
+  if (
+    sources.core !== undefined ||
+    sources.avif !== undefined ||
+    sources.svg !== undefined
+  ) {
+    handle.postMessage({
+      type: "init",
+      jobId: 0,
+      core: sources.core,
+      avif: sources.avif,
+      svg: sources.svg,
+    });
+  }
   pool.push(pw);
   return pw;
 }

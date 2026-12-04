@@ -17,6 +17,7 @@ type WasmExports = {
   readonly alloc_bytes: (len: number) => number;
   readonly dealloc_bytes: (ptr: number, len: number) => void;
   readonly result_header_ptr: () => number;
+  readonly shrink_last_output?: () => void;
   readonly aud_probe: (
     ptr: number,
     len: number,
@@ -281,6 +282,9 @@ function readResult(exp: WasmExports): {
     outLen > 0
       ? new Uint8Array(exp.memory.buffer, outPtr, outLen).slice()
       : new Uint8Array(0);
+  if (outLen > 4 * 1024 * 1024) {
+    exp.shrink_last_output?.();
+  }
   return { out, metaText };
 }
 

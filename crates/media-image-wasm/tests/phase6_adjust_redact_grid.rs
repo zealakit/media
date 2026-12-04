@@ -52,6 +52,7 @@ fn ec_med_27_vision_grid_composites_and_rejects_empty() {
             background: None,
             format: Some("png".to_string()),
             quality: None,
+            ..Default::default()
         },
     )
     .expect("composite grid");
