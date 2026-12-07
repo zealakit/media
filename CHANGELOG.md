@@ -4,8 +4,10 @@
 
 - Bumped all npm packages (`@zealakit/media-image`, `@zealakit/media-video`, `@zealakit/media-audio`) and root workspace manifest to `1.0.0-beta.3`.
 - Upgraded root workspace devDependencies to latest stable releases: `typescript` `^7.0.2`, `@types/node` `^26.6.11`, `esbuild` `^0.28.2`, `oxlint` `1.96.0`, and `oxfmt` `0.81.0`.
+- Upgraded Rust workspace dependencies to latest stable releases and rebuilt all 5 Wasm bundles: `serde_json` `1.0.157`, `symphonia` `0.6.1`, `ravif` `0.13.0`, `fast_image_resize` `6.2.0`, `zune-jpeg` `0.5.15`, `png` `0.18.1`, `jpeg-encoder` `0.7.1`, and `image-webp` `0.2.5`.
+- Migrated Rust codecs for breaking upstream changes (`symphonia` 0.6 probe/decoder/interleaved copy API in `media-audio-wasm`, `png` 0.18 `Option<usize>` output buffer size and `zune-jpeg` 0.5 `ZCursor` in `media-image-wasm`, and `fast_image_resize` 6.2 `std` feature for `wasm32-unknown-unknown`).
 - Updated `@zealakit/media-image` worker transfer typing for `@types/node` 26 (`Transferable`), fixed `no-use-before-define` ordering for `customCodecAdapter` under `oxlint` 1.96, and aligned `@zealakit/media-video` WebCodecs hardening test fixtures with `VideoProbeResult` / `VideoTrimResult`.
-- Upgraded the local Dependency Monitor (`monitor/`) to the full PicoCSS dashboard with npm registry inspection, lockfile parsing, safe/bulk updates, and dual AI Check / AI Auto-Upgrade prompt export.
+- Upgraded the local Dependency Monitor (`monitor/`) to a multi-ecosystem (Node + Rust/Cargo) PicoCSS dashboard with npm & crates.io registry inspection, `pnpm-lock.yaml` / `Cargo.lock` resolution, safe/bulk updates, and dual AI Check / AI Auto-Upgrade prompt export.
 
 ## 1.0.0-beta.2
 

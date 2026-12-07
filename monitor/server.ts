@@ -1,5 +1,6 @@
 /**
- * Local Dependency Monitor for Zealakit Media (root + packages/* only).
+ * Local Dependency Monitor for Zealakit Media
+ * (root + packages/* + Cargo.toml + crates/*; examples/ excluded).
  *
  *   pnpm monitor
  *   → http://127.0.0.1:4177
@@ -28,17 +29,30 @@ const PREFERRED_PORT =
     : 4177;
 const INDEX_HTML = path.join(__dirname, "index.html");
 const MAX_JSON_BODY_BYTES = 1024 * 1024;
+const CRATES_IO_USER_AGENT =
+  "zealakit-media-dependency-monitor (https://github.com/zealakit/media)";
 
-type DepType =
+type Ecosystem = "node" | "rust";
+
+type NodeDepType =
   | "dependencies"
   | "devDependencies"
   | "peerDependencies"
   | "optionalDependencies";
 
+type CargoDepType =
+  | "dependencies"
+  | "dev-dependencies"
+  | "build-dependencies"
+  | "workspace.dependencies";
+
+type DepType = NodeDepType | CargoDepType;
+
 type ManifestInfo = {
   id: string;
   name: string;
   label: string;
+  ecosystem: Ecosystem;
   relativePackageJson: string;
   absolutePackageJson: string;
 };
@@ -51,7 +65,7 @@ type DeclaredDependency = {
   depType: DepType;
   declared: string;
   resolved: string | null;
-  ecosystem: "node";
+  ecosystem: Ecosystem;
   local: boolean;
 };
 
@@ -95,12 +109,21 @@ type SemVer = {
   raw: string;
 };
 
-const DEP_TYPES: DepType[] = [
+const NODE_DEP_TYPES: NodeDepType[] = [
   "dependencies",
   "devDependencies",
   "peerDependencies",
   "optionalDependencies",
 ];
+
+const CARGO_DEP_TYPES: CargoDepType[] = [
+  "dependencies",
+  "dev-dependencies",
+  "build-dependencies",
+  "workspace.dependencies",
+];
+
+const ALL_DEP_TYPES: DepType[] = [...NODE_DEP_TYPES, ...CARGO_DEP_TYPES];
 
 const registryCache = new Map<
   string,
@@ -184,8 +207,29 @@ export function isAllowedMutationRequest(req: IncomingMessage): boolean {
   return mediaType === "application/json";
 }
 
+function readCargoPackageName(cargoTomlPath: string, fallback: string): string {
+  const content = fs.readFileSync(cargoTomlPath, "utf8");
+  let inPackage = false;
+  for (const rawLine of content.split("\n")) {
+    const line = rawLine.replace(/#.*$/, "").trim();
+    if (!line) continue;
+    const section = /^\[([^\]]+)\]$/.exec(line);
+    if (section) {
+      inPackage = section[1]?.trim() === "package";
+      continue;
+    }
+    if (!inPackage) continue;
+    const nameMatch = /^name\s*=\s*"([^"]+)"/.exec(line);
+    if (nameMatch?.[1]) {
+      return nameMatch[1];
+    }
+  }
+  return fallback;
+}
+
 function discoverManifests(): ManifestInfo[] {
   const manifests: ManifestInfo[] = [];
+
   const rootPkg = path.join(ROOT, "package.json");
   if (fs.existsSync(rootPkg)) {
     const json = JSON.parse(fs.readFileSync(rootPkg, "utf8")) as {
@@ -195,32 +239,71 @@ function discoverManifests(): ManifestInfo[] {
       id: ".",
       name: json.name ?? "@zealakit/media-monorepo",
       label: "Root",
+      ecosystem: "node",
       relativePackageJson: "package.json",
       absolutePackageJson: rootPkg,
     });
   }
 
   const packagesDir = path.join(ROOT, "packages");
-  if (!fs.existsSync(packagesDir)) return manifests;
+  if (fs.existsSync(packagesDir)) {
+    for (const dirName of fs
+      .readdirSync(packagesDir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort()) {
+      if (dirName === "examples") continue;
+      const absolutePackageJson = path.join(
+        packagesDir,
+        dirName,
+        "package.json",
+      );
+      if (!fs.existsSync(absolutePackageJson)) continue;
+      const json = JSON.parse(fs.readFileSync(absolutePackageJson, "utf8")) as {
+        name?: string;
+      };
+      manifests.push({
+        id: `packages/${dirName}`,
+        name: json.name ?? dirName,
+        label: json.name ?? dirName,
+        ecosystem: "node",
+        relativePackageJson: `packages/${dirName}/package.json`,
+        absolutePackageJson,
+      });
+    }
+  }
 
-  for (const dirName of fs
-    .readdirSync(packagesDir, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .sort()) {
-    if (dirName === "examples") continue;
-    const absolutePackageJson = path.join(packagesDir, dirName, "package.json");
-    if (!fs.existsSync(absolutePackageJson)) continue;
-    const json = JSON.parse(fs.readFileSync(absolutePackageJson, "utf8")) as {
-      name?: string;
-    };
+  const rootCargo = path.join(ROOT, "Cargo.toml");
+  if (fs.existsSync(rootCargo)) {
     manifests.push({
-      id: `packages/${dirName}`,
-      name: json.name ?? dirName,
-      label: json.name ?? dirName,
-      relativePackageJson: `packages/${dirName}/package.json`,
-      absolutePackageJson,
+      id: "cargo:.",
+      name: "zealakit-media-workspace",
+      label: "Cargo Workspace",
+      ecosystem: "rust",
+      relativePackageJson: "Cargo.toml",
+      absolutePackageJson: rootCargo,
     });
+  }
+
+  const cratesDir = path.join(ROOT, "crates");
+  if (fs.existsSync(cratesDir)) {
+    for (const dirName of fs
+      .readdirSync(cratesDir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort()) {
+      const absoluteCargo = path.join(cratesDir, dirName, "Cargo.toml");
+      if (!fs.existsSync(absoluteCargo)) continue;
+      const crateName = readCargoPackageName(absoluteCargo, dirName);
+      manifests.push({
+        id: `crates/${dirName}`,
+        name: crateName,
+        label: crateName,
+        ecosystem: "rust",
+        relativePackageJson: `crates/${dirName}/Cargo.toml`,
+        absolutePackageJson: absoluteCargo,
+      });
+    }
   }
 
   return manifests;
@@ -243,16 +326,20 @@ function assertApprovedManifest(manifestId: string): ManifestInfo {
 
 export function parseSemVer(input: string): SemVer | null {
   const match =
-    /^(?:\^|~|>=|<=|>|<|=|v)?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(
+    /^(?:\^|~|>=|<=|>|<|=|v)?(\d+)\.(\d+)(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(
       input.trim(),
     );
   if (!match) return null;
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  const patch = match[3] !== undefined ? Number(match[3]) : 0;
+  const prerelease = match[4] ?? null;
   return {
-    major: Number(match[1]),
-    minor: Number(match[2]),
-    patch: Number(match[3]),
-    prerelease: match[4] ?? null,
-    raw: `${match[1]}.${match[2]}.${match[3]}${match[4] ? `-${match[4]}` : ""}`,
+    major,
+    minor,
+    patch,
+    prerelease,
+    raw: `${major}.${minor}.${patch}${prerelease ? `-${prerelease}` : ""}`,
   };
 }
 
@@ -286,7 +373,7 @@ function maxStable(
 ): string | null {
   let best: SemVer | null = null;
   for (const version of versions) {
-    const parsed = parseSemVer(version);
+    const parsed = parseExactSemVer(version);
     if (!parsed || parsed.prerelease) continue;
     if (predicate && !predicate(parsed)) continue;
     if (!best || compareSemVer(parsed, best) > 0) best = parsed;
@@ -297,6 +384,7 @@ function maxStable(
 function isSkippableSpec(spec: string): boolean {
   return (
     spec.startsWith("workspace:") ||
+    spec.startsWith("path:") ||
     spec.startsWith("file:") ||
     spec.startsWith("link:") ||
     spec.startsWith("portal:") ||
@@ -312,24 +400,79 @@ function preserveRange(current: string, nextExact: string): string {
   return nextExact;
 }
 
-function classify(
+function effectiveBaseline(
   declared: string,
+  resolved: string | null,
+  ecosystem: Ecosystem,
+): string {
+  if (ecosystem === "rust" && resolved) {
+    const parsedResolved = parseExactSemVer(resolved);
+    const parsedDeclared = parseSemVer(declared);
+    if (
+      parsedResolved &&
+      parsedDeclared &&
+      compareSemVer(parsedResolved, parsedDeclared) >= 0
+    ) {
+      return parsedResolved.raw;
+    }
+  }
+  return declared;
+}
+
+function classify(
+  baselineSpec: string,
   info: Omit<RegistryInfo, "classification" | "error">,
+  ecosystem: Ecosystem,
 ): UpdateClass {
   if (info.deprecated) return "deprecated";
   if (!info.latest) return "registry-check-failed";
-  const current = parseSemVer(declared);
+  const current = parseSemVer(baselineSpec);
   const latest = parseSemVer(info.latest);
   if (!current || !latest) return "registry-check-failed";
   if (compareSemVer(latest, current) <= 0) return "up-to-date";
   if (latest.major > current.major) return "major-available";
+  if (
+    ecosystem === "rust" &&
+    current.major === 0 &&
+    latest.minor > current.minor
+  ) {
+    return "major-available";
+  }
   if (latest.minor > current.minor) return "minor-available";
   return "patch-available";
 }
 
-async function fetchRegistry(
+function computeRangeTargets(
+  versions: string[],
+  baselineSpec: string,
+  ecosystem: Ecosystem,
+): {
+  latestPatch: string | null;
+  latestMinor: string | null;
+  latestMajor: string | null;
+} {
+  const baseline = parseSemVer(baselineSpec);
+  const latestPatch = baseline
+    ? maxStable(
+        versions,
+        (v) => v.major === baseline.major && v.minor === baseline.minor,
+      )
+    : null;
+  const latestMinor = baseline
+    ? maxStable(versions, (v) =>
+        ecosystem === "rust" && baseline.major === 0
+          ? v.major === 0 && v.minor === baseline.minor
+          : v.major === baseline.major,
+      )
+    : null;
+  const latestMajor = maxStable(versions);
+  return { latestPatch, latestMinor, latestMajor };
+}
+
+async function fetchNpmRegistry(
   dependency: string,
   declared: string,
+  resolved: string | null,
 ): Promise<RegistryInfo> {
   if (isSkippableSpec(declared)) {
     return {
@@ -344,11 +487,19 @@ async function fetchRegistry(
     };
   }
 
-  const cached = registryCache.get(dependency);
+  const cacheKey = `node::${dependency}`;
+  const baselineSpec = effectiveBaseline(declared, resolved, "node");
+  const cached = registryCache.get(cacheKey);
   if (cached?.ok) {
+    const targets = computeRangeTargets(
+      cached.info.versions,
+      baselineSpec,
+      "node",
+    );
+    const merged = { ...cached.info, ...targets };
     return {
-      ...cached.info,
-      classification: classify(declared, cached.info),
+      ...merged,
+      classification: classify(baselineSpec, merged, "node"),
     };
   }
   if (cached && !cached.ok) {
@@ -375,7 +526,7 @@ async function fetchRegistry(
     });
     if (!response.ok) {
       const error = `Registry HTTP ${response.status} for ${dependency}`;
-      registryCache.set(dependency, { ok: false, error });
+      registryCache.set(cacheKey, { ok: false, error });
       return {
         latest: null,
         latestPatch: null,
@@ -394,51 +545,41 @@ async function fetchRegistry(
       deprecated?: string;
     };
 
-    const versions = Object.keys(doc.versions ?? {}).filter((version) => {
-      const parsed = parseSemVer(version);
-      return Boolean(parsed && !parsed.prerelease);
-    });
+    const versions = Object.keys(doc.versions ?? {})
+      .filter((version) => {
+        const parsed = parseExactSemVer(version);
+        return Boolean(parsed && !parsed.prerelease);
+      })
+      .sort((a, b) => {
+        const pa = parseExactSemVer(a);
+        const pb = parseExactSemVer(b);
+        if (!pa || !pb) return a.localeCompare(b);
+        return compareSemVer(pb, pa);
+      });
     const latest = doc["dist-tags"]?.latest ?? maxStable(versions);
-    const baseline = parseSemVer(declared);
-    const latestPatch = baseline
-      ? maxStable(
-          versions,
-          (v) => v.major === baseline.major && v.minor === baseline.minor,
-        )
-      : null;
-    const latestMinor = baseline
-      ? maxStable(versions, (v) => v.major === baseline.major)
-      : null;
-    const latestMajor = maxStable(versions);
+    const targets = computeRangeTargets(versions, baselineSpec, "node");
     const deprecated =
       (latest && doc.versions?.[latest]?.deprecated) || doc.deprecated || false;
 
     const base: Omit<RegistryInfo, "classification" | "error"> = {
       latest: latest ?? null,
-      latestPatch,
-      latestMinor,
-      latestMajor,
-      versions: versions.sort((a, b) => {
-        const pa = parseSemVer(a);
-        const pb = parseSemVer(b);
-        if (!pa || !pb) return a.localeCompare(b);
-        return compareSemVer(pb, pa);
-      }),
+      ...targets,
+      versions,
       deprecated: deprecated === false ? false : deprecated,
     };
 
-    registryCache.set(dependency, {
+    registryCache.set(cacheKey, {
       ok: true,
       info: { ...base, classification: "up-to-date" },
     });
 
     return {
       ...base,
-      classification: classify(declared, base),
+      classification: classify(baselineSpec, base, "node"),
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    registryCache.set(dependency, { ok: false, error: message });
+    registryCache.set(cacheKey, { ok: false, error: message });
     return {
       latest: null,
       latestPatch: null,
@@ -450,6 +591,147 @@ async function fetchRegistry(
       error: message,
     };
   }
+}
+
+async function fetchCratesRegistry(
+  crateName: string,
+  declared: string,
+  resolved: string | null,
+): Promise<RegistryInfo> {
+  if (isSkippableSpec(declared)) {
+    return {
+      latest: null,
+      latestPatch: null,
+      latestMinor: null,
+      latestMajor: null,
+      versions: [],
+      deprecated: null,
+      classification: "skipped",
+      error: "Workspace or local path crate dependency",
+    };
+  }
+
+  const cacheKey = `rust::${crateName}`;
+  const baselineSpec = effectiveBaseline(declared, resolved, "rust");
+  const cached = registryCache.get(cacheKey);
+  if (cached?.ok) {
+    const targets = computeRangeTargets(
+      cached.info.versions,
+      baselineSpec,
+      "rust",
+    );
+    const merged = { ...cached.info, ...targets };
+    return {
+      ...merged,
+      classification: classify(baselineSpec, merged, "rust"),
+    };
+  }
+  if (cached && !cached.ok) {
+    return {
+      latest: null,
+      latestPatch: null,
+      latestMinor: null,
+      latestMajor: null,
+      versions: [],
+      deprecated: null,
+      classification: "registry-check-failed",
+      error: cached.error,
+    };
+  }
+
+  try {
+    const response = await fetch(
+      `https://crates.io/api/v1/crates/${encodeURIComponent(crateName)}`,
+      {
+        headers: {
+          Accept: "application/json",
+          "User-Agent": CRATES_IO_USER_AGENT,
+        },
+      },
+    );
+    if (!response.ok) {
+      const error = `crates.io HTTP ${response.status} for ${crateName}`;
+      registryCache.set(cacheKey, { ok: false, error });
+      return {
+        latest: null,
+        latestPatch: null,
+        latestMinor: null,
+        latestMajor: null,
+        versions: [],
+        deprecated: null,
+        classification: "registry-check-failed",
+        error,
+      };
+    }
+
+    const doc = (await response.json()) as {
+      crate?: { max_stable_version?: string | null; max_version?: string };
+      versions?: Array<{ num?: string; yanked?: boolean }>;
+    };
+
+    const versions = (doc.versions ?? [])
+      .filter((entry) => {
+        if (entry.yanked || !entry.num) return false;
+        const parsed = parseExactSemVer(entry.num);
+        return Boolean(parsed && !parsed.prerelease);
+      })
+      .map((entry) => entry.num ?? "")
+      .sort((a, b) => {
+        const pa = parseExactSemVer(a);
+        const pb = parseExactSemVer(b);
+        if (!pa || !pb) return a.localeCompare(b);
+        return compareSemVer(pb, pa);
+      });
+
+    const latest =
+      doc.crate?.max_stable_version ??
+      maxStable(versions) ??
+      doc.crate?.max_version ??
+      null;
+    const targets = computeRangeTargets(versions, baselineSpec, "rust");
+
+    const base: Omit<RegistryInfo, "classification" | "error"> = {
+      latest,
+      ...targets,
+      versions,
+      deprecated: false,
+    };
+
+    registryCache.set(cacheKey, {
+      ok: true,
+      info: { ...base, classification: "up-to-date" },
+    });
+
+    return {
+      ...base,
+      classification: classify(baselineSpec, base, "rust"),
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    registryCache.set(cacheKey, { ok: false, error: message });
+    return {
+      latest: null,
+      latestPatch: null,
+      latestMinor: null,
+      latestMajor: null,
+      versions: [],
+      deprecated: null,
+      classification: "registry-check-failed",
+      error: message,
+    };
+  }
+}
+
+async function fetchRegistry(
+  ecosystem: Ecosystem,
+  dependency: string,
+  declared: string,
+  resolved: string | null,
+): Promise<RegistryInfo> {
+  if (ecosystem === "rust") {
+    return fetchCratesRegistry(dependency, declared, resolved);
+  }
+  return fetchNpmRegistry(dependency, declared, resolved);
 }
 
 function readResolvedFromLockfile(): Map<string, string> {
@@ -505,7 +787,6 @@ function readResolvedFromLockfile(): Map<string, string> {
     const nameMatch = /^ {6}(.+):$/.exec(line);
     if (nameMatch) {
       const depName = nameMatch[1]?.replace(/^['"]|['"]$/g, "") ?? "";
-      // look ahead handled by version line below via temporary key
       resolved.set(`${currentImporter}::pending`, depName);
       continue;
     }
@@ -516,7 +797,6 @@ function readResolvedFromLockfile(): Map<string, string> {
       if (depName) {
         let version = versionMatch[1]?.trim() ?? "";
         version = version.replace(/^['"]|['"]$/g, "");
-        // pnpm may store "1.2.3(peer@x)" — take the leading semver
         version = version.split("(")[0]?.trim() ?? version;
         resolved.set(`${currentImporter}::${depName}`, version);
         resolved.delete(`${currentImporter}::pending`);
@@ -527,17 +807,216 @@ function readResolvedFromLockfile(): Map<string, string> {
   return resolved;
 }
 
+function readResolvedFromCargoLock(): Map<string, string[]> {
+  const lockPath = path.join(ROOT, "Cargo.lock");
+  const resolved = new Map<string, string[]>();
+  if (!fs.existsSync(lockPath)) return resolved;
+
+  const text = fs.readFileSync(lockPath, "utf8");
+  const lines = text.split("\n");
+  let inPackage = false;
+  let currentName: string | null = null;
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (line === "[[package]]") {
+      inPackage = true;
+      currentName = null;
+      continue;
+    }
+    if (line.startsWith("[") && line !== "[[package]]") {
+      inPackage = false;
+      currentName = null;
+      continue;
+    }
+    if (!inPackage) continue;
+    const nameMatch = /^name\s*=\s*"([^"]+)"/.exec(line);
+    if (nameMatch?.[1]) {
+      currentName = nameMatch[1];
+      continue;
+    }
+    const verMatch = /^version\s*=\s*"([^"]+)"/.exec(line);
+    if (verMatch?.[1] && currentName) {
+      const list = resolved.get(currentName) ?? [];
+      list.push(verMatch[1]);
+      resolved.set(currentName, list);
+      currentName = null;
+    }
+  }
+
+  return resolved;
+}
+
+function pickCargoLockVersion(
+  candidates: string[] | undefined,
+  declared: string,
+): string | null {
+  if (!candidates || candidates.length === 0) return null;
+  if (candidates.length === 1) return candidates[0] ?? null;
+
+  const base = parseSemVer(declared);
+  if (base) {
+    const matching = candidates.filter((v) => {
+      const parsed = parseExactSemVer(v);
+      if (!parsed) return false;
+      if (base.major === 0) {
+        return parsed.major === 0 && parsed.minor === base.minor;
+      }
+      return parsed.major === base.major;
+    });
+    if (matching.length > 0) {
+      return maxStable(matching) ?? matching[0] ?? null;
+    }
+  }
+  return maxStable(candidates) ?? candidates[0] ?? null;
+}
+
+function parseCargoDeclarations(
+  manifest: ManifestInfo,
+  cargoLock: Map<string, string[]>,
+): DeclaredDependency[] {
+  const content = fs.readFileSync(manifest.absolutePackageJson, "utf8");
+  const lines = content.split("\n");
+  const rows: DeclaredDependency[] = [];
+
+  let currentSection: CargoDepType | null = null;
+  let i = 0;
+
+  while (i < lines.length) {
+    const rawLine = lines[i] ?? "";
+    const stripped = rawLine.replace(/#.*$/, "").trim();
+    i += 1;
+
+    if (!stripped) continue;
+
+    const sectionMatch = /^\[([^\]]+)\]$/.exec(stripped);
+    if (sectionMatch) {
+      const header = sectionMatch[1]?.trim() ?? "";
+      if (CARGO_DEP_TYPES.includes(header as CargoDepType)) {
+        currentSection = header as CargoDepType;
+      } else {
+        currentSection = null;
+      }
+      continue;
+    }
+
+    if (!currentSection) continue;
+
+    // Handle `crate.workspace = true`
+    const wsDotMatch = /^([A-Za-z0-9_-]+)\.workspace\s*=\s*true$/.exec(
+      stripped,
+    );
+    if (wsDotMatch?.[1]) {
+      const depName = wsDotMatch[1];
+      rows.push({
+        id: `${manifest.id}::${currentSection}::${depName}`,
+        dependency: depName,
+        manifestId: manifest.id,
+        packageName: manifest.name,
+        depType: currentSection,
+        declared: "workspace:true",
+        resolved: pickCargoLockVersion(cargoLock.get(depName), "0.0.0"),
+        ecosystem: "rust",
+        local: true,
+      });
+      continue;
+    }
+
+    // Handle `crate = "version"`
+    const simpleMatch = /^([A-Za-z0-9_-]+)\s*=\s*"([^"]+)"$/.exec(stripped);
+    if (simpleMatch?.[1] && simpleMatch[2]) {
+      const depName = simpleMatch[1];
+      const version = simpleMatch[2];
+      rows.push({
+        id: `${manifest.id}::${currentSection}::${depName}`,
+        dependency: depName,
+        manifestId: manifest.id,
+        packageName: manifest.name,
+        depType: currentSection,
+        declared: version,
+        resolved: pickCargoLockVersion(cargoLock.get(depName), version),
+        ecosystem: "rust",
+        local: isSkippableSpec(version),
+      });
+      continue;
+    }
+
+    // Handle `crate = { ... }` (single-line or multi-line)
+    const tableStartMatch = /^([A-Za-z0-9_-]+)\s*=\s*(\{.*)$/.exec(stripped);
+    if (tableStartMatch?.[1] && tableStartMatch[2]) {
+      const keyName = tableStartMatch[1];
+      let tableText = tableStartMatch[2];
+      let braceDepth =
+        (tableText.match(/\{/g)?.length ?? 0) -
+        (tableText.match(/\}/g)?.length ?? 0);
+
+      while (braceDepth > 0 && i < lines.length) {
+        const nextLine = (lines[i] ?? "").replace(/#.*$/, "").trim();
+        i += 1;
+        tableText += ` ${nextLine}`;
+        braceDepth +=
+          (nextLine.match(/\{/g)?.length ?? 0) -
+          (nextLine.match(/\}/g)?.length ?? 0);
+      }
+
+      const pkgRename = /\bpackage\s*=\s*"([^"]+)"/.exec(tableText)?.[1];
+      const depName = pkgRename ?? keyName;
+      const versionMatch = /\bversion\s*=\s*"([^"]+)"/.exec(tableText)?.[1];
+      const pathMatch = /\bpath\s*=\s*"([^"]+)"/.exec(tableText)?.[1];
+      const gitMatch = /\bgit\s*=\s*"([^"]+)"/.exec(tableText)?.[1];
+      const isWorkspace = /\bworkspace\s*=\s*true\b/.test(tableText);
+
+      let declared: string;
+      let local = false;
+      if (isWorkspace) {
+        declared = "workspace:true";
+        local = true;
+      } else if (pathMatch) {
+        declared = `path:${pathMatch}`;
+        local = true;
+      } else if (gitMatch) {
+        declared = `git+${gitMatch}`;
+        local = true;
+      } else if (versionMatch) {
+        declared = versionMatch;
+      } else {
+        continue;
+      }
+
+      rows.push({
+        id: `${manifest.id}::${currentSection}::${depName}`,
+        dependency: depName,
+        manifestId: manifest.id,
+        packageName: manifest.name,
+        depType: currentSection,
+        declared,
+        resolved: pickCargoLockVersion(cargoLock.get(depName), declared),
+        ecosystem: "rust",
+        local,
+      });
+    }
+  }
+
+  return rows;
+}
+
 function listDeclarations(): DeclaredDependency[] {
   const manifests = discoverManifests();
   const lockResolved = readResolvedFromLockfile();
+  const cargoLock = readResolvedFromCargoLock();
   const rows: DeclaredDependency[] = [];
 
   for (const manifest of manifests) {
+    if (manifest.ecosystem === "rust") {
+      rows.push(...parseCargoDeclarations(manifest, cargoLock));
+      continue;
+    }
+
     const json = JSON.parse(
       fs.readFileSync(manifest.absolutePackageJson, "utf8"),
     ) as Record<string, Record<string, string> | undefined>;
 
-    for (const depType of DEP_TYPES) {
+    for (const depType of NODE_DEP_TYPES) {
       const block = json[depType];
       if (!block) continue;
       for (const [dependency, declared] of Object.entries(block)) {
@@ -566,18 +1045,36 @@ async function buildDependencyRows(options?: {
     registryCache.clear();
   }
   const declarations = listDeclarations();
-  const uniqueNames = [...new Set(declarations.map((item) => item.dependency))];
 
-  // Warm cache once per unique dependency (using first declared sample).
-  const sampleDeclared = new Map<string, string>();
+  // Warm cache once per unique (ecosystem, dependency) pair.
+  const samples = new Map<
+    string,
+    {
+      ecosystem: Ecosystem;
+      dependency: string;
+      declared: string;
+      resolved: string | null;
+    }
+  >();
   for (const item of declarations) {
-    if (!sampleDeclared.has(item.dependency)) {
-      sampleDeclared.set(item.dependency, item.declared);
+    const key = `${item.ecosystem}::${item.dependency}`;
+    if (!samples.has(key) && !item.local) {
+      samples.set(key, {
+        ecosystem: item.ecosystem,
+        dependency: item.dependency,
+        declared: item.declared,
+        resolved: item.resolved,
+      });
     }
   }
   await Promise.all(
-    uniqueNames.map(async (name) => {
-      await fetchRegistry(name, sampleDeclared.get(name) ?? "");
+    [...samples.values()].map(async (sample) => {
+      await fetchRegistry(
+        sample.ecosystem,
+        sample.dependency,
+        sample.declared,
+        sample.resolved,
+      );
     }),
   );
 
@@ -587,17 +1084,26 @@ async function buildDependencyRows(options?: {
   for (const item of declarations) {
     rows.push({
       ...item,
-      registry: await fetchRegistry(item.dependency, item.declared),
+      registry: await fetchRegistry(
+        item.ecosystem,
+        item.dependency,
+        item.declared,
+        item.resolved,
+      ),
     });
   }
   return rows;
 }
 
 function summarize(rows: DependencyRow[]) {
-  const unique = new Set(rows.map((row) => row.dependency));
+  const unique = new Set(
+    rows.map((row) => `${row.ecosystem}::${row.dependency}`),
+  );
+  const ecosystems = [...new Set(rows.map((row) => row.ecosystem))].sort();
   const byDepClass = new Map<string, UpdateClass>();
   for (const row of rows) {
-    const prev = byDepClass.get(row.dependency);
+    const key = `${row.ecosystem}::${row.dependency}`;
+    const prev = byDepClass.get(key);
     const rank: Record<UpdateClass, number> = {
       deprecated: 0,
       "major-available": 1,
@@ -608,7 +1114,7 @@ function summarize(rows: DependencyRow[]) {
       "up-to-date": 6,
     };
     if (!prev || rank[row.registry.classification] < rank[prev]) {
-      byDepClass.set(row.dependency, row.registry.classification);
+      byDepClass.set(key, row.registry.classification);
     }
   }
 
@@ -640,7 +1146,7 @@ function summarize(rows: DependencyRow[]) {
     deprecated,
     registryFailures: failed,
     lastRegistryCheckAt,
-    ecosystems: ["node"],
+    ecosystems: ecosystems.length > 0 ? ecosystems : ["node", "rust"],
   };
 }
 
@@ -660,7 +1166,7 @@ function validateUpdateRequest(input: unknown): UpdateRequest {
   if (typeof dependency !== "string" || !dependency) {
     throw new Error("dependency is required");
   }
-  if (!DEP_TYPES.includes(depType as DepType)) {
+  if (!ALL_DEP_TYPES.includes(depType as DepType)) {
     throw new Error("depType is invalid");
   }
   if (typeof targetVersion !== "string" || !targetVersion.trim()) {
@@ -685,6 +1191,124 @@ function validateUpdateRequest(input: unknown): UpdateRequest {
   };
 }
 
+function replaceCargoVersion(
+  original: string,
+  sectionName: CargoDepType,
+  dependency: string,
+  nextVersion: string,
+): { updated: string; from: string; to: string } {
+  const lines = original.split("\n");
+  let currentSection: string | null = null;
+  let foundFrom: string | null = null;
+  const escaped = dependency.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const simpleRe = new RegExp(`^(\\s*${escaped}\\s*=\\s*)"([^"]+)"(.*)$`);
+  const tableStartRe = new RegExp(`^\\s*${escaped}\\s*=\\s*\\{`);
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i] ?? "";
+    const stripped = line.replace(/#.*$/, "").trim();
+    const sectionMatch = /^\[([^\]]+)\]$/.exec(stripped);
+    if (sectionMatch) {
+      currentSection = sectionMatch[1]?.trim() ?? null;
+      continue;
+    }
+    if (currentSection !== sectionName) continue;
+
+    const simple = simpleRe.exec(line);
+    if (simple?.[1] && simple[2] !== undefined) {
+      foundFrom = simple[2];
+      lines[i] = `${simple[1]}"${nextVersion}"${simple[3] ?? ""}`;
+      break;
+    }
+
+    if (tableStartRe.test(line)) {
+      let j = i;
+      let depth =
+        (line.match(/\{/g)?.length ?? 0) - (line.match(/\}/g)?.length ?? 0);
+      while (j < lines.length) {
+        const candidate = lines[j] ?? "";
+        const verMatch = /(\bversion\s*=\s*)"([^"]+)"/.exec(candidate);
+        if (verMatch?.[1] && verMatch[2] !== undefined) {
+          foundFrom = verMatch[2];
+          lines[j] = candidate.replace(
+            /(\bversion\s*=\s*)"([^"]+)"/,
+            `$1"${nextVersion}"`,
+          );
+          break;
+        }
+        if (depth <= 0) break;
+        j += 1;
+        const nextLine = lines[j] ?? "";
+        depth +=
+          (nextLine.match(/\{/g)?.length ?? 0) -
+          (nextLine.match(/\}/g)?.length ?? 0);
+      }
+      if (foundFrom !== null) break;
+    }
+  }
+
+  if (foundFrom === null) {
+    throw new Error(
+      `${dependency} not found with an editable version in [${sectionName}]`,
+    );
+  }
+
+  return { updated: lines.join("\n"), from: foundFrom, to: nextVersion };
+}
+
+async function applyCargoUpdate(
+  manifest: ManifestInfo,
+  request: UpdateRequest,
+  options: { dryRun: boolean },
+): Promise<{
+  dryRun: boolean;
+  from: string;
+  to: string;
+  lockfileSynced: boolean;
+}> {
+  if (!CARGO_DEP_TYPES.includes(request.depType as CargoDepType)) {
+    throw new Error(`Invalid Cargo dependency section: ${request.depType}`);
+  }
+  const exactParsed = parseExactSemVer(request.targetVersion);
+  if (!exactParsed) {
+    throw new Error(`Invalid target version: ${request.targetVersion}`);
+  }
+
+  const original = await fsp.readFile(manifest.absolutePackageJson, "utf8");
+  const { updated, from, to } = replaceCargoVersion(
+    original,
+    request.depType as CargoDepType,
+    request.dependency,
+    exactParsed.raw,
+  );
+
+  if (options.dryRun) {
+    return { dryRun: true, from, to, lockfileSynced: false };
+  }
+
+  if (from === to) {
+    return { dryRun: false, from, to, lockfileSynced: false };
+  }
+
+  await fsp.writeFile(manifest.absolutePackageJson, updated, "utf8");
+
+  try {
+    await execFileAsync("cargo", ["update", "--workspace"], {
+      cwd: ROOT,
+      timeout: 120_000,
+      maxBuffer: 10 * 1024 * 1024,
+    });
+    return { dryRun: false, from, to, lockfileSynced: true };
+  } catch (error) {
+    await fsp.writeFile(manifest.absolutePackageJson, original, "utf8");
+    throw new Error(
+      `Cargo lockfile update failed; restored ${manifest.relativePackageJson}. ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}
+
 async function applyUpdate(
   request: UpdateRequest,
   options: { dryRun: boolean },
@@ -695,6 +1319,10 @@ async function applyUpdate(
   lockfileSynced: boolean;
 }> {
   const manifest = assertApprovedManifest(request.manifestId);
+  if (manifest.ecosystem === "rust") {
+    return applyCargoUpdate(manifest, request, options);
+  }
+
   const original = await fsp.readFile(manifest.absolutePackageJson, "utf8");
   const json = JSON.parse(original) as Record<
     string,
@@ -765,16 +1393,19 @@ function assertMajorUpgradeAllowed(
   if (!current) {
     throw new Error(`Declaration not found for ${request.dependency}`);
   }
-  const currentParsed = parseSemVer(current.declared);
+  const currentParsed = parseSemVer(
+    effectiveBaseline(current.declared, current.resolved, current.ecosystem),
+  );
   const targetParsed = parseExactSemVer(request.targetVersion);
-  if (
-    currentParsed &&
-    targetParsed &&
-    targetParsed.major > currentParsed.major &&
-    !allowMajor
-  ) {
+  const isMajor =
+    Boolean(currentParsed && targetParsed) &&
+    ((targetParsed?.major ?? 0) > (currentParsed?.major ?? 0) ||
+      (current.ecosystem === "rust" &&
+        currentParsed?.major === 0 &&
+        (targetParsed?.minor ?? 0) > (currentParsed?.minor ?? 0)));
+  if (isMajor && !allowMajor) {
     throw new Error(
-      `Refusing major upgrade for ${request.dependency} (${currentParsed.raw} → ${targetParsed.raw}) without allowMajor`,
+      `Refusing major upgrade for ${request.dependency} (${currentParsed?.raw ?? current.declared} → ${targetParsed?.raw ?? request.targetVersion}) without allowMajor`,
     );
   }
 }
@@ -799,6 +1430,7 @@ async function handleApi(
       id: item.id,
       name: item.name,
       label: item.label,
+      ecosystem: item.ecosystem,
       relativePackageJson: item.relativePackageJson,
     }));
     sendJson(res, 200, { packages });
@@ -839,11 +1471,25 @@ async function handleApi(
       sendJson(res, 400, { error: "name query param is required" });
       return;
     }
-    const sample =
-      listDeclarations().find((item) => item.dependency === name)?.declared ??
-      "0.0.0";
-    const info = await fetchRegistry(name, sample);
-    sendJson(res, 200, { dependency: name, ...info });
+    const ecosystemParam = url.searchParams.get("ecosystem");
+    const match = listDeclarations().find(
+      (item) =>
+        item.dependency === name &&
+        (!ecosystemParam || item.ecosystem === ecosystemParam),
+    );
+    const ecosystem: Ecosystem =
+      ecosystemParam === "rust"
+        ? "rust"
+        : ecosystemParam === "node"
+          ? "node"
+          : (match?.ecosystem ?? "node");
+    const info = await fetchRegistry(
+      ecosystem,
+      name,
+      match?.declared ?? "0.0.0",
+      match?.resolved ?? null,
+    );
+    sendJson(res, 200, { dependency: name, ecosystem, ...info });
     return;
   }
 
@@ -945,7 +1591,7 @@ function listen(port: number): void {
       `[monitor] Zealakit Media Dependency Monitor → http://${HOST}:${port}`,
     );
     console.log(
-      "[monitor] Scope: root + packages/* (examples/ and Cargo excluded)",
+      "[monitor] Scope: root + packages/* + Cargo.toml + crates/* (examples/ excluded)",
     );
   });
 }

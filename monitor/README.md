@@ -4,24 +4,23 @@ Local web dashboard for viewing, comparing, and updating dependency versions in 
 
 This folder follows the shared Zealakit Dependency Monitor architecture (vanilla HTML + Pico CSS, zero extra npm dependencies beyond what the host repo already uses for Node/TypeScript).
 
-Zealakit Media-specific adaptations: repository name, published package list (`@zealakit/media-image`, `@zealakit/media-video`, `@zealakit/media-audio`), Rust/Wasm + TypeScript stack notes in the AI prompt templates, Cargo/`crates/**` kept out of scope, `catalog:` specs treated as local, and post-write lockfile refresh via `pnpm install --lockfile-only --ignore-scripts`.
+Zealakit Media-specific adaptations: repository name, published npm packages (`@zealakit/media-image`, `@zealakit/media-video`, `@zealakit/media-audio`), full Rust/Cargo support (`Cargo.toml`, `crates/*/Cargo.toml`, `Cargo.lock`, and `crates.io` lookups), Rust/Wasm + TypeScript stack notes in the AI prompt templates, `catalog:` / `workspace:true` / `path:` specs treated as local, and post-write lockfile refresh via `pnpm install --lockfile-only --ignore-scripts` (Node) or `cargo update --workspace` (Rust).
 
 ## What it does
 
-- Scans **root** `package.json` and every **`packages/*/package.json`**
-- Shows declared ranges, lockfile-resolved versions (when available), and npm registry latest/patch/minor/major
-- Groups dependencies into **one card per manifest** (Root, then each package)
+- Scans **root** `package.json`, **`packages/*/package.json`**, **root** `Cargo.toml`, and **`crates/*/Cargo.toml`**
+- Shows declared ranges, lockfile-resolved versions (`pnpm-lock.yaml` / `Cargo.lock`), and registry latest/patch/minor/major from npm and crates.io
+- Groups dependencies into **one card per manifest** (Root, `packages/*`, Cargo Workspace, `crates/*`)
 - Lets you pick a target version per row and update individually or in bulk
 - Generates an **AI check prompt** and an **AI auto-upgrade prompt** (copy/paste into an external coding agent) — never calls an AI API itself
 
 ## What it never does
 
 - Scan or modify `examples/**`
-- Scan or modify Cargo/`crates/**` (Node manifests only in this port)
 - Publish to npm or crates.io
 - Auto-upgrade on server start
 - Accept arbitrary filesystem paths or shell commands from the browser
-- Edit lockfiles by hand (lockfile refresh goes through `pnpm install --lockfile-only --ignore-scripts`)
+- Edit lockfiles by hand (lockfile refresh goes through `pnpm install --lockfile-only --ignore-scripts` or `cargo update --workspace`)
 
 ## Layout
 
@@ -60,16 +59,18 @@ pnpm exec tsc -p monitor/tsconfig.json --noEmit
 
 | Included | Excluded |
 | --- | --- |
-| Root `package.json` | `examples/**` |
-| `packages/*/package.json` (immediate children only) | `Cargo.toml` / `Cargo.lock` / `crates/**` |
-| `dependencies`, `devDependencies`, `peerDependencies`, `optionalDependencies` | `node_modules/`, `dist/`, `wasm/`, `target/`, `artifacts/` |
+| Root `package.json` + `packages/*/package.json` | `examples/**` |
+| Root `Cargo.toml` + `crates/*/Cargo.toml` | `node_modules/`, `dist/`, `wasm/`, `target/`, `artifacts/` |
+| Node (`dependencies`, `devDependencies`, `peerDependencies`, `optionalDependencies`) & Cargo (`dependencies`, `dev-dependencies`, `build-dependencies`, `workspace.dependencies`) | |
 
 Manifest ids used by the API/UI:
 
 | Id | Meaning |
 | --- | --- |
-| `.` | Repository root |
+| `.` | Repository root (`package.json`) |
 | `packages/<name>` | Workspace package under `packages/` |
+| `cargo:.` | Cargo workspace root (`Cargo.toml`) |
+| `crates/<name>` | Rust crate under `crates/` |
 
 Discovery is **explicit** (root + `readdir` of `packages/`).
 
@@ -179,9 +180,9 @@ All JSON. Local `Host` only (`127.0.0.1` / `localhost`).
 
 | Setting | Value |
 | --- | --- |
-| Package manager | pnpm (`packageManager` in root `package.json`) |
-| Scope | root + `packages/{image,video,audio}` |
-| Excluded | `examples/**`, Cargo/`crates/**`, `packages/*/wasm/**` |
+| Package managers | pnpm (`packageManager` in root `package.json`) + Cargo (`Cargo.toml`) |
+| Scope | root + `packages/{image,video,audio}` + `Cargo.toml` + `crates/*` |
+| Excluded | `examples/**`, `packages/*/wasm/**`, `target/**` |
 | URL | http://127.0.0.1:4177 |
-| Stack | Node-only (`ecosystem: "node"`) |
-| Post-write | `pnpm install --lockfile-only --ignore-scripts` |
+| Stack | Multi-ecosystem (`ecosystem: "node" \| "rust"`) |
+| Post-write | `pnpm install --lockfile-only --ignore-scripts` (Node), `cargo update --workspace` (Rust) |

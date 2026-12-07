@@ -2,6 +2,7 @@ use image_webp::{ColorType as WebpColorType, WebPDecoder, WebPEncoder};
 use jpeg_encoder::{ColorType as JpegColorType, Encoder as JpegEncoder};
 use zealakit_media_common::error::MediaWasmError;
 use std::io::Cursor;
+use zune_jpeg::zune_core::bytestream::ZCursor;
 use zune_jpeg::zune_core::colorspace::ColorSpace;
 use zune_jpeg::zune_core::options::DecoderOptions;
 use zune_jpeg::JpegDecoder;
@@ -38,7 +39,10 @@ fn decode_png(bytes: &[u8]) -> Result<DecodedRgba, MediaWasmError> {
     let mut reader = decoder
         .read_info()
         .map_err(|_| MediaWasmError::corrupt_image("PNG header error"))?;
-    let mut buf = vec![0u8; reader.output_buffer_size()];
+    let buf_size = reader
+        .output_buffer_size()
+        .ok_or_else(|| MediaWasmError::corrupt_image("PNG output buffer size overflow"))?;
+    let mut buf = vec![0u8; buf_size];
     let info = reader
         .next_frame(&mut buf)
         .map_err(|_| MediaWasmError::corrupt_image("PNG frame error"))?;
@@ -82,7 +86,7 @@ fn decode_png(bytes: &[u8]) -> Result<DecodedRgba, MediaWasmError> {
 
 fn decode_jpeg(bytes: &[u8]) -> Result<DecodedRgba, MediaWasmError> {
     let opts = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA);
-    let mut decoder = JpegDecoder::new_with_options(bytes, opts);
+    let mut decoder = JpegDecoder::new_with_options(ZCursor::new(bytes), opts);
     let rgba = decoder
         .decode()
         .map_err(|_| MediaWasmError::corrupt_image("JPEG decode error"))?;

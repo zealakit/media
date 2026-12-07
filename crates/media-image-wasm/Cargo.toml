@@ -23,8 +23,8 @@ wasm-abi = ["zealakit-media-common/wasm-abi"]
 zealakit-media-common = { version = "1.0.0-beta.2", path = "../media-common" }
 serde.workspace = true
 serde_json.workspace = true
-zune-jpeg = { version = "0.4", default-features = false }
-jpeg-encoder = { version = "0.6", default-features = false }
-png = { version = "0.17" }
-image-webp = { version = "0.2" }
-fast_image_resize = { version = "5.1", default-features = false }
+zune-jpeg = { version = "0.5.15", default-features = false }
+jpeg-encoder = { version = "0.7.1", default-features = false }
+png = { version = "0.18.1" }
+image-webp = { version = "0.2.5" }
+fast_image_resize = { version = "6.2.0" }

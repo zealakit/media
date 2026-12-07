@@ -397,7 +397,8 @@
         <div>
           <h1>Zealakit Media Dependency Monitor</h1>
           <p>
-            Root + <code>packages/*</code> only · <code>examples/</code> and Cargo excluded ·
+            Root + <code>packages/*</code> + <code>Cargo.toml</code> / <code>crates/*</code> ·
+            <code>examples/</code> excluded ·
             <span id="last-check">No registry check yet</span>
           </p>
         </div>
@@ -595,12 +596,27 @@
       }
 
       function locationLabel(manifestId) {
-        return manifestId === "." ? "root" : manifestId;
+        if (manifestId === ".") return "root";
+        if (manifestId === "cargo:.") return "Cargo.toml";
+        return manifestId;
       }
 
-      function parseMajor(spec) {
-        const match = String(spec).match(/(\d+)/);
-        return match ? Number(match[1]) : NaN;
+      function parseSemVerParts(spec) {
+        const match = String(spec).match(/(\d+)\.(\d+)(?:\.(\d+))?/);
+        if (!match) return null;
+        return {
+          major: Number(match[1]),
+          minor: Number(match[2]),
+          patch: match[3] !== undefined ? Number(match[3]) : 0,
+        };
+      }
+
+      function isMajorBump(row, target) {
+        const current = parseSemVerParts(row.resolved || row.declared);
+        const next = parseSemVerParts(target);
+        if (!current || !next) return false;
+        if (next.major > current.major) return true;
+        return row.ecosystem === "rust" && current.major === 0 && next.minor > current.minor;
       }
 
       function conservativeTarget(row) {
@@ -634,9 +650,7 @@
           options.push([row.registry.latestMinor, `Minor · ${row.registry.latestMinor}`]);
         }
         if (row.registry.latest) {
-          const majorBump =
-            parseMajor(row.declared) !== parseMajor(row.registry.latest) &&
-            parseMajor(row.registry.latest) > parseMajor(row.declared);
+          const majorBump = isMajorBump(row, row.registry.latest);
           options.push([
             row.registry.latest,
             majorBump
@@ -685,7 +699,7 @@
             .map(
               (eco) =>
                 `<option value="${escapeHtml(eco)}">${escapeHtml(
-                  eco === "node" ? "Node.js" : eco,
+                  eco === "node" ? "Node.js" : eco === "rust" ? "Rust (Cargo)" : eco,
                 )}</option>`,
             )
             .join("");
@@ -752,6 +766,16 @@
               ? `<span class="badge badge-up-to-date">up to date</span>`
               : `<button class="outline" type="button" disabled>Update</button>`;
 
+        const depUrl =
+          row.ecosystem === "rust"
+            ? `https://crates.io/crates/${encodeURIComponent(row.dependency)}`
+            : `https://www.npmjs.com/package/${encodeURIComponent(row.dependency)}`;
+
+        const resolvedNote =
+          row.resolved && row.resolved !== row.declared
+            ? `<small>resolved ${escapeHtml(row.resolved)}</small>`
+            : "";
+
         return `
           <tr data-id="${escapeHtml(row.id)}">
             <td>
@@ -760,14 +784,12 @@
               } />
             </td>
             <td>
-              <a class="dep-name" href="https://www.npmjs.com/package/${encodeURIComponent(
-                row.dependency,
-              )}" target="_blank" rel="noopener noreferrer">${escapeHtml(
+              <a class="dep-name" href="${depUrl}" target="_blank" rel="noopener noreferrer">${escapeHtml(
                 row.dependency,
               )}</a>
             </td>
             <td><code>${escapeHtml(row.depType)}</code></td>
-            <td><code>${escapeHtml(row.declared)}</code></td>
+            <td><code>${escapeHtml(row.declared)}</code>${resolvedNote}</td>
             <td>
               <div class="row-actions">
                 ${selectHtml}
@@ -787,12 +809,16 @@
 
       function packageCardTitle(manifestId) {
         if (manifestId === ".") return "Root";
+        if (manifestId === "cargo:.") return "Cargo Workspace";
         const pkg = state.packages.find((item) => item.id === manifestId);
         return pkg?.label || pkg?.name || locationLabel(manifestId);
       }
 
       function packageCardPath(manifestId) {
+        const pkg = state.packages.find((item) => item.id === manifestId);
+        if (pkg?.relativePackageJson) return pkg.relativePackageJson;
         if (manifestId === ".") return "package.json";
+        if (manifestId === "cargo:.") return "Cargo.toml";
         return `${manifestId}/package.json`;
       }
 
@@ -814,9 +840,15 @@
         }
 
         const orderedIds = [...byPackage.keys()].sort((a, b) => {
-          if (a === ".") return -1;
-          if (b === ".") return 1;
-          return a.localeCompare(b);
+          const rank = (id) => {
+            if (id === ".") return 0;
+            if (id.startsWith("packages/")) return 1;
+            if (id === "cargo:.") return 2;
+            if (id.startsWith("crates/")) return 3;
+            return 4;
+          };
+          const diff = rank(a) - rank(b);
+          return diff !== 0 ? diff : a.localeCompare(b);
         });
 
         els.sections.innerHTML = `<div class="package-cards">${orderedIds
@@ -872,19 +904,13 @@
         return select?.value || conservativeTarget(rowById(id)) || null;
       }
 
-      function isMajorBump(row, target) {
-        const current = parseMajor(row.declared);
-        const next = parseMajor(target);
-        return Number.isFinite(current) && Number.isFinite(next) && next > current;
-      }
-
       function openConfirm(updates, allowMajor) {
         state.pending = updates;
         state.allowMajor = allowMajor;
         els.confirmTitle.textContent =
           updates.length === 1 ? "Confirm update" : `Confirm ${updates.length} updates`;
         els.confirmBody.innerHTML = `
-          <p style="font-size:0.86rem">Updates write package manifests and run <code>pnpm install --lockfile-only --ignore-scripts</code> for the lockfile.</p>
+          <p style="font-size:0.86rem">Updates write package manifests and refresh lockfiles (<code>pnpm install --lockfile-only --ignore-scripts</code> for Node, <code>cargo update --workspace</code> for Rust).</p>
           <ul style="font-size:0.84rem">
             ${updates
               .map((item) => {
@@ -1028,8 +1054,8 @@ Auto-upgrade mode is enabled. The user explicitly asked you to upgrade the liste
 
 1. Work through every inventory row. Treat the **Latest** column (not "Proposed target") as the target: upgrade to the newest stable version published on the registry. If a Latest cell is \`—\`, treat it as a registry error, verify the version yourself, and report the row as blocked rather than guessing.
 2. Prefer the newest stable release of every dependency, **including major versions**, as long as the repository still builds, typechecks, tests, lints, and passes all workspace checks.
-3. Apply upgrades by editing only the monitored manifests (root \`package.json\` and \`packages/*/package.json\`), then run \`pnpm install\` from the repository root so \`pnpm-lock.yaml\` is refreshed.
-4. After each batch of upgrades, run \`pnpm build:ts\`, \`pnpm typecheck\`, \`pnpm test\`, \`pnpm test:step-1b\`, \`pnpm lint\`, \`pnpm format:check\`, and \`pnpm check:deps\` / \`pnpm check:isolation\` (plus \`pnpm test:scripts\` if scripts are affected). Keep iterating until all of them pass.
+3. Apply upgrades by editing only the monitored manifests (root \`package.json\`, \`packages/*/package.json\`, root \`Cargo.toml\`, and \`crates/*/Cargo.toml\`), then run \`pnpm install\` (for Node changes) and/or \`cargo update --workspace\` (for Rust changes) so \`pnpm-lock.yaml\` / \`Cargo.lock\` stay consistent.
+4. After each batch of upgrades, run \`pnpm build:ts\`, \`pnpm typecheck\`, \`pnpm test\`, \`pnpm test:step-1b\`, \`pnpm lint\`, \`pnpm format:check\`, and \`pnpm check:deps\` / \`pnpm check:isolation\` (plus \`cargo check --workspace\`, \`cargo test --workspace\`, and \`pnpm build:wasm\` when Rust crates changed). Keep iterating until all of them pass.
 5. If an upgrade cannot be made green with a reasonable, in-scope change, revert **that single dependency** to the highest version that passes verification and record it as "kept", with the failing signal and reason. Never leave the workspace red.
 6. Fix breakages where they actually live: source code, types, config, and package exports. Never hand-edit generated artifacts (\`packages/*/dist/\`, \`packages/*/wasm/\`, \`target/\`, \`artifacts/\`); regenerate them. If a fix would require touching \`examples/**\`, pin that dependency to a working version instead.
 7. Skip no row silently: every row ends as upgraded to latest, upgraded to a lower latest-compatible version, kept, or blocked with a concrete reason.
@@ -1049,8 +1075,8 @@ If proposing a different target than the "Proposed target" column, say why.`;
         const constraintsSection = autoUpgrade
           ? `## Constraints
 - Never modify \`examples/**\` — not source, manifests, or lockfile entries.
-- Never modify \`Cargo.toml\`, \`Cargo.lock\`, or \`crates/**\` through this prompt; Rust dependencies are out of scope.
-- Keep published packages (\`@zealakit/media-image\`, \`@zealakit/media-video\`, \`@zealakit/media-audio\`) zero-dependency and strictly isolated from each other; preserve \`pnpm check:deps\`, \`pnpm check:domains\`, \`pnpm check:isolation\`, \`pnpm check:dom-private\`, and \`pnpm check:html-sinks\`.
+- Keep published npm packages (\`@zealakit/media-image\`, \`@zealakit/media-video\`, \`@zealakit/media-audio\`) zero-dependency and strictly isolated from each other; preserve \`pnpm check:deps\`, \`pnpm check:domains\`, \`pnpm check:isolation\`, \`pnpm check:dom-private\`, and \`pnpm check:html-sinks\`.
+- For Rust crates, keep \`#![deny(clippy::unwrap_used, clippy::expect_used)]\` and \`#![forbid(unsafe_code)]\` on native builds, and keep single-threaded \`+simd128\` Wasm builds without atomics.
 - Do not hand-edit generated artifacts (\`packages/*/dist/\`, \`packages/*/wasm/\`, \`target/\`, \`artifacts/\`).
 - Preserve intentional peerDependency ranges that are broader than pinned devDependencies; upgrade the pinned devDependencies first and widen peers only when a real compatibility change requires it.
 - Do not commit, push, tag, or publish anything.
@@ -1064,7 +1090,6 @@ If proposing a different target than the "Proposed target" column, say why.`;
 - Prefer patch/minor over major unless the user explicitly wants a major bump
 - Keep published packages (@zealakit/media-image, @zealakit/media-video, @zealakit/media-audio) zero-dependency and strictly isolated
 - Do not edit generated artifacts (packages/*/dist/, packages/*/wasm/, target/, artifacts/)
-- Keep Cargo.toml / crates/** out of scope unless the user explicitly expands it
 - Do not automatically apply upgrades or execute commands unless the user explicitly asks after reviewing your recommendation`;
 
         return `You are a senior monorepo dependency-upgrade engineer working on the Zealakit Media repository.
@@ -1078,7 +1103,7 @@ If proposing a different target than the "Proposed target" column, say why.`;
 - Monitor summary (unique deps): total ${summary.total ?? "—"}, outdated ${summary.outdated ?? "—"}, up to date ${summary.upToDate ?? "—"}, registry errors ${summary.errors ?? "—"}.
 - Prompt scope: ${scopeNote} (${rows.length} row(s)).
 - Session mode: ${autoUpgrade ? "auto-upgrade — apply the upgrades yourself, majors allowed when the verification chain stays green" : "advisory only — inspect and recommend, do not write files"}.
-- Monitoring covers root package.json and packages/* only. examples/** and Cargo.toml/crates must never be modified via this prompt unless the user explicitly expands scope.
+- Monitoring covers root \`package.json\`, \`packages/*/package.json\`, root \`Cargo.toml\`, and \`crates/*/Cargo.toml\`. \`examples/**\` must never be modified via this prompt.
 - This prompt was generated by the local Dependency Monitor. It does NOT mean source code was already inspected.
 
 ## Inventory to review

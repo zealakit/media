@@ -2,12 +2,12 @@ use std::io::Cursor;
 
 use hound::{SampleFormat, WavSpec, WavWriter};
 use zealakit_media_common::error::MediaWasmError;
-use symphonia::core::audio::SampleBuffer;
-use symphonia::core::codecs::DecoderOptions;
-use symphonia::core::formats::FormatOptions;
+use symphonia::core::codecs::audio::AudioDecoderOptions;
+use symphonia::core::codecs::CodecParameters;
+use symphonia::core::formats::probe::Hint;
+use symphonia::core::formats::{FormatOptions, TrackType};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
-use symphonia::core::probe::Hint;
 
 pub struct DecodedPcm {
     pub samples_interleaved: Vec<f32>,
@@ -58,37 +58,44 @@ pub fn decode_audio_to_f32(data: &[u8]) -> Result<DecodedPcm, MediaWasmError> {
     } else if &data[0..3] == b"ID3" || (data[0] == 0xFF && (data[1] & 0xE0) == 0xE0) {
         hint.with_extension("mp3");
     }
-    let probed = symphonia::default::get_probe()
-        .format(
+    let mut format = symphonia::default::get_probe()
+        .probe(
             &hint,
             mss,
-            &FormatOptions::default(),
-            &MetadataOptions::default(),
+            FormatOptions::default(),
+            MetadataOptions::default(),
         )
         .map_err(|e| MediaWasmError::invalid_audio(&format!("Probe failed: {e}")))?;
-    let mut format = probed.format;
     let track = format
-        .default_track()
+        .default_track(TrackType::Audio)
         .ok_or_else(|| MediaWasmError::invalid_audio("No audio track found."))?;
     let track_id = track.id;
-    let sr = track.codec_params.sample_rate.unwrap_or(44_100);
-    let ch = track.codec_params.channels.map(|c| c.count() as u16).unwrap_or(1);
+    let audio_params = match track.codec_params.as_ref() {
+        Some(CodecParameters::Audio(params)) => params.clone(),
+        _ => return Err(MediaWasmError::invalid_audio("Missing audio codec parameters.")),
+    };
+    let sr = audio_params.sample_rate.unwrap_or(44_100);
+    let ch = audio_params
+        .channels
+        .as_ref()
+        .map(|c| c.count() as u16)
+        .unwrap_or(1);
     validate_sample_rate(sr)?;
 
     let mut decoder = symphonia::default::get_codecs()
-        .make(&track.codec_params, &DecoderOptions::default())
+        .make_audio_decoder(&audio_params, &AudioDecoderOptions::default())
         .map_err(|e| MediaWasmError::invalid_audio(&format!("Decoder init failed: {e}")))?;
 
     let mut out_samples = Vec::new();
-    while let Ok(packet) = format.next_packet() {
-        if packet.track_id() != track_id {
+    let mut frame_buf = Vec::<f32>::new();
+    while let Ok(Some(packet)) = format.next_packet() {
+        if packet.track_id != track_id {
             continue;
         }
         if let Ok(decoded) = decoder.decode(&packet) {
-            let spec = *decoded.spec();
-            let mut sbuf = SampleBuffer::<f32>::new(decoded.capacity() as u64, spec);
-            sbuf.copy_interleaved_ref(decoded);
-            out_samples.extend_from_slice(sbuf.samples());
+            frame_buf.clear();
+            decoded.copy_to_vec_interleaved(&mut frame_buf);
+            out_samples.extend_from_slice(&frame_buf);
         }
     }
     if out_samples.is_empty() {
