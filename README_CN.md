@@ -189,7 +189,7 @@ const result = await executor.execute("media_image_optimize_for_ai", {
 
 ```toml
 [dependencies]
-zealakit-media = "1.0.0-beta.2"
+zealakit-media = "1.0.0-beta.3"
 ```
 
 查看各独立 crate 与 feature 开关说明：[crates/zealakit-media/README.md](./crates/zealakit-media/README.md)。

@@ -189,7 +189,7 @@ Tổng cộng có **24 AI tools**: **7 Ảnh** + **9 Video** + **8 Âm thanh**.
 
 ```toml
 [dependencies]
-zealakit-media = "1.0.0-beta.2"
+zealakit-media = "1.0.0-beta.3"
 ```
 
 Xem chi tiết các feature flag và crate thành phần tại [crates/zealakit-media/README.md](./crates/zealakit-media/README.md).

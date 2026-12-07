@@ -195,7 +195,7 @@ There are **24 built-in AI tools** across the suite: **7 Image** + **9 Video** +
 
 ```toml
 [dependencies]
-zealakit-media = "1.0.0-beta.2"
+zealakit-media = "1.0.0-beta.3"
 ```
 
 ```rust

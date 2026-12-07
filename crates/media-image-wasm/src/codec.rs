@@ -181,6 +181,7 @@ pub fn encode_image_rgba(
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used)]
 mod tests {
     use super::*;
 

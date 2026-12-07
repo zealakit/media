@@ -205,8 +205,8 @@ function makeSyntheticMp4(withAudio: boolean): Uint8Array {
       0,
       0,
       1,
-      ...u32be(1),
-      ...u32be(48000),
+      ...u32be(20),
+      ...u32be(2400),
     ]);
     const stscA = makeBox("stsc", [
       0,
@@ -218,21 +218,10 @@ function makeSyntheticMp4(withAudio: boolean): Uint8Array {
       0,
       1,
       ...u32be(1),
-      ...u32be(1),
+      ...u32be(20),
       ...u32be(1),
     ]);
-    const stszA = makeBox("stsz", [
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      ...u32be(1),
-      ...u32be(8),
-    ]);
+    const stszA = makeBox("stsz", [0, 0, 0, 0, ...u32be(8), ...u32be(20)]);
     const stblA = makeBox("stbl", [...stsdA, ...sttsA, ...stscA, ...stszA]);
     const minfA = makeBox("minf", [...makeBox("dinf", []), ...stblA]);
     const trakA = makeBox("trak", [
@@ -247,7 +236,7 @@ function makeSyntheticMp4(withAudio: boolean): Uint8Array {
   );
   const mdat = makeBox(
     "mdat",
-    Array.from({ length: 32 }, () => 0xab),
+    Array.from({ length: 200 }, () => 0xab),
   );
   const moov = makeBox("moov", [...mvhd, ...tracks]);
   return Uint8Array.from([...ftyp, ...moov, ...mdat]);

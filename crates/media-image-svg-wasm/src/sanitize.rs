@@ -159,6 +159,7 @@ pub fn validate_svg_safety(bytes: &[u8]) -> Result<&str, MediaWasmError> {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used)]
 mod tests {
     use super::*;
 

@@ -20,7 +20,7 @@ default = []
 wasm-abi = ["zealakit-media-common/wasm-abi"]
 
 [dependencies]
-zealakit-media-common = { version = "1.0.0-beta.2", path = "../media-common" }
+zealakit-media-common = { version = "1.0.0-beta.3", path = "../media-common" }
 serde.workspace = true
 serde_json.workspace = true
 image-webp = { version = "0.2.5" }

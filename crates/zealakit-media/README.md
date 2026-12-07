@@ -2,7 +2,7 @@
 
 Unified pure-Rust facade crate combining image, video, audio, optional AVIF encoding, and optional sandboxed SVG rasterization — zero C/C++/FFmpeg system dependencies, and `#![forbid(unsafe_code)]` on native Rust builds.
 
-- **Crate version:** `1.0.0-beta.2`
+- **Crate version:** `1.0.0-beta.3`
 - **License:** MIT (`nqhed - Huy Ed. Nguyen`)
 - **Repository:** https://github.com/zealakit/media
 
@@ -12,14 +12,14 @@ By default, `zealakit-media` enables `image`, `video`, and `audio`:
 
 ```toml
 [dependencies]
-zealakit-media = "1.0.0-beta.2"
+zealakit-media = "1.0.0-beta.3"
 ```
 
 To also include optional AVIF encoding and SVG rasterization:
 
 ```toml
 [dependencies]
-zealakit-media = { version = "1.0.0-beta.2", features = ["full"] }
+zealakit-media = { version = "1.0.0-beta.3", features = ["full"] }
 ```
 
 ## Feature Flags & Crate Map

@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0-beta.2",
+  "version": "1.0.0-beta.3",
   "ceilingsGzBytes": {
     "packages/image/dist/index.js": 18432,
     "packages/image/wasm/media_image_wasm.wasm": 460800,

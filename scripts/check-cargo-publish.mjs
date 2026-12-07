@@ -18,8 +18,8 @@ const CRATE_ORDER = [
 
 const failures = [];
 const rootCargo = readFileSync(path.join(root, "Cargo.toml"), "utf8");
-if (!/version\s*=\s*"1\.0\.0-beta\.2"/.test(rootCargo)) {
-  failures.push("root Cargo.toml version must be pinned to 1.0.0-beta.2");
+if (!/version\s*=\s*"1\.0\.0-beta\.3"/.test(rootCargo)) {
+  failures.push("root Cargo.toml version must be pinned to 1.0.0-beta.3");
 }
 
 for (const crate of CRATE_ORDER) {
@@ -53,10 +53,10 @@ for (const crate of CRATE_ORDER) {
   for (const line of toml.split("\n")) {
     if (
       line.includes('path = "../') &&
-      !line.includes('version = "1.0.0-beta.2"')
+      !line.includes('version = "1.0.0-beta.3"')
     ) {
       failures.push(
-        `${crate.name}: path dependency missing explicit version = "1.0.0-beta.2": ${line.trim()}`,
+        `${crate.name}: path dependency missing explicit version = "1.0.0-beta.3": ${line.trim()}`,
       );
     }
   }
@@ -69,7 +69,7 @@ if (failures.length > 0) {
 
 // Verify root leaf crate produces a complete .crate archive offline, and verify
 // all downstream crates resolve manifests & packaged file lists cleanly before
-// crates.io index publication of zealakit-media-common@1.0.0-beta.2.
+// crates.io index publication of zealakit-media-common@1.0.0-beta.3.
 const rootPkgRes = spawnSync(
   "cargo",
   [

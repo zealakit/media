@@ -55,6 +55,7 @@ pub extern "C" fn img_rasterize_svg(ptr: u32, len: u32, opts_ptr: u32, opts_len:
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used)]
 mod tests {
     use super::*;
 
