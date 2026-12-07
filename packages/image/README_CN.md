@@ -2,7 +2,7 @@
 
 零依赖（`"dependencies": {}`）的 Rust + WebAssembly 图像处理核心包，支持浏览器、Node.js、Workers 与 AI Agent。
 
-- **版本：** `1.0.0-beta.2`
+- **版本：** `1.0.0-beta.3`
 - **支持格式：** JPEG、PNG、WebP（读写）、AVIF（按需加载 sidecar 编码）、SVG（按需加载安全静态栅格化 sidecar），并可通过 `registerImageCodecAdapter` 扩展编码器
 - **Node 环境：** `>=20`
 - **协议：** MIT (`nqhed - Huy Ed. Nguyen`)

@@ -12,7 +12,9 @@ pub use zealakit_media_common::{MediaDomain, MediaError, MediaWasmError};
 use zealakit_media_common::wasm_abi::{with_input_bytes, write_err, write_ok};
 
 #[cfg(feature = "wasm-abi")]
-pub use zealakit_media_common::wasm_abi::{alloc_bytes, dealloc_bytes, result_header_ptr};
+pub use zealakit_media_common::wasm_abi::{
+    alloc_bytes, dealloc_bytes, result_header_ptr, shrink_last_output,
+};
 
 /// Encode a tightly-packed RGBA8 buffer into AVIF bytes.
 pub fn encode_rgba_to_avif(

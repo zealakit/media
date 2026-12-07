@@ -28,7 +28,9 @@ pub use transform::{
 pub use zealakit_media_common::{MediaDomain, MediaError, MediaWasmError};
 
 #[cfg(feature = "wasm-abi")]
-pub use zealakit_media_common::wasm_abi::{alloc_bytes, dealloc_bytes, result_header_ptr};
+pub use zealakit_media_common::wasm_abi::{
+    alloc_bytes, dealloc_bytes, result_header_ptr, shrink_last_output,
+};
 
 #[cfg(feature = "wasm-abi")]
 use zealakit_media_common::wasm_abi::{with_input_bytes, write_err, write_ok};
@@ -73,6 +75,7 @@ pub struct RedactOpts {
     pub format: Option<String>,
     pub quality: Option<u8>,
     pub auto_orient: Option<bool>,
+    pub limits: Option<LimitsOpts>,
 }
 
 /// Output produced by [`transform_image`] and [`redact_image`].
@@ -228,7 +231,7 @@ pub fn decode_rgba(bytes: &[u8], opts: &DecodeRgbaOpts) -> Result<DecodedRgba, M
 
 /// Permanently redact regions of an image and re-encode with metadata stripped.
 pub fn redact_image(bytes: &[u8], opts: &RedactOpts) -> Result<TransformedImage, MediaError> {
-    let probe = probe_header(bytes, &LimitsOpts::default())?;
+    let probe = probe_header(bytes, opts.limits.as_ref().unwrap_or(&LimitsOpts::default()))?;
     let decoded = decode_image_rgba(bytes, probe.format)?;
     let (w, h, mut rgba) = if opts.auto_orient.unwrap_or(true) {
         apply_orientation(&decoded.rgba, decoded.width, decoded.height, probe.orientation)

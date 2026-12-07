@@ -169,7 +169,13 @@ pub fn export_animation_from_rgba(
     if width == 0 || height == 0 {
         return Err(MediaWasmError::invalid_crop_rect("animation dimensions must be positive"));
     }
-    let frame_len = (width as usize) * (height as usize) * 4;
+    let frame_len = usize::try_from(
+        u64::from(width)
+            .checked_mul(u64::from(height))
+            .and_then(|p| p.checked_mul(4))
+            .ok_or_else(|| MediaWasmError::dimensions_exceeded(width, height, u32::MAX, u64::MAX))?,
+    )
+    .map_err(|_| MediaWasmError::dimensions_exceeded(width, height, u32::MAX, u64::MAX))?;
     if frame_len == 0 || packed_rgba.is_empty() || !packed_rgba.len().is_multiple_of(frame_len) {
         return Err(MediaWasmError::corrupt_image("invalid packed RGBA frame buffer"));
     }

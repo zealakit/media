@@ -24,7 +24,7 @@ zealakit-media-common = { version = "1.0.0-beta.2", path = "../media-common" }
 serde.workspace = true
 serde_json.workspace = true
 hound = "3.5"
-symphonia = { version = "0.5", default-features = false, features = [
+symphonia = { version = "0.6.1", default-features = false, features = [
   "mp3",
   "pcm",
   "ogg",

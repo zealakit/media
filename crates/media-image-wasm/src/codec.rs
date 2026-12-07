@@ -2,6 +2,7 @@ use image_webp::{ColorType as WebpColorType, WebPDecoder, WebPEncoder};
 use jpeg_encoder::{ColorType as JpegColorType, Encoder as JpegEncoder};
 use zealakit_media_common::error::MediaWasmError;
 use std::io::Cursor;
+use zune_jpeg::zune_core::bytestream::ZCursor;
 use zune_jpeg::zune_core::colorspace::ColorSpace;
 use zune_jpeg::zune_core::options::DecoderOptions;
 use zune_jpeg::JpegDecoder;
@@ -10,6 +11,17 @@ pub struct DecodedRgba {
     pub width: u32,
     pub height: u32,
     pub rgba: Vec<u8>,
+}
+
+pub fn checked_pixel_bytes(width: u32, height: u32, channels: usize) -> Result<usize, MediaWasmError> {
+    let pixels = u64::from(width)
+        .checked_mul(u64::from(height))
+        .ok_or_else(|| MediaWasmError::dimensions_exceeded(width, height, u32::MAX, u64::MAX))?;
+    let bytes = pixels
+        .checked_mul(channels as u64)
+        .ok_or_else(|| MediaWasmError::dimensions_exceeded(width, height, u32::MAX, u64::MAX))?;
+    usize::try_from(bytes)
+        .map_err(|_| MediaWasmError::dimensions_exceeded(width, height, u32::MAX, u64::MAX))
 }
 
 pub fn decode_image_rgba(bytes: &[u8], format: &str) -> Result<DecodedRgba, MediaWasmError> {
@@ -27,7 +39,10 @@ fn decode_png(bytes: &[u8]) -> Result<DecodedRgba, MediaWasmError> {
     let mut reader = decoder
         .read_info()
         .map_err(|_| MediaWasmError::corrupt_image("PNG header error"))?;
-    let mut buf = vec![0u8; reader.output_buffer_size()];
+    let buf_size = reader
+        .output_buffer_size()
+        .ok_or_else(|| MediaWasmError::corrupt_image("PNG output buffer size overflow"))?;
+    let mut buf = vec![0u8; buf_size];
     let info = reader
         .next_frame(&mut buf)
         .map_err(|_| MediaWasmError::corrupt_image("PNG frame error"))?;
@@ -35,21 +50,24 @@ fn decode_png(bytes: &[u8]) -> Result<DecodedRgba, MediaWasmError> {
     let rgba = match info.color_type {
         png::ColorType::Rgba => raw.to_vec(),
         png::ColorType::Rgb => {
-            let mut out = Vec::with_capacity((info.width * info.height * 4) as usize);
+            let cap = checked_pixel_bytes(info.width, info.height, 4)?;
+            let mut out = Vec::with_capacity(cap);
             for chunk in raw.as_chunks::<3>().0 {
                 out.extend_from_slice(&[chunk[0], chunk[1], chunk[2], 255]);
             }
             out
         }
         png::ColorType::Grayscale => {
-            let mut out = Vec::with_capacity((info.width * info.height * 4) as usize);
+            let cap = checked_pixel_bytes(info.width, info.height, 4)?;
+            let mut out = Vec::with_capacity(cap);
             for &g in raw {
                 out.extend_from_slice(&[g, g, g, 255]);
             }
             out
         }
         png::ColorType::GrayscaleAlpha => {
-            let mut out = Vec::with_capacity((info.width * info.height * 4) as usize);
+            let cap = checked_pixel_bytes(info.width, info.height, 4)?;
+            let mut out = Vec::with_capacity(cap);
             for chunk in raw.as_chunks::<2>().0 {
                 out.extend_from_slice(&[chunk[0], chunk[0], chunk[0], chunk[1]]);
             }
@@ -68,7 +86,7 @@ fn decode_png(bytes: &[u8]) -> Result<DecodedRgba, MediaWasmError> {
 
 fn decode_jpeg(bytes: &[u8]) -> Result<DecodedRgba, MediaWasmError> {
     let opts = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA);
-    let mut decoder = JpegDecoder::new_with_options(bytes, opts);
+    let mut decoder = JpegDecoder::new_with_options(ZCursor::new(bytes), opts);
     let rgba = decoder
         .decode()
         .map_err(|_| MediaWasmError::corrupt_image("JPEG decode error"))?;
@@ -88,9 +106,9 @@ fn decode_webp(bytes: &[u8]) -> Result<DecodedRgba, MediaWasmError> {
     let (width, height) = decoder.dimensions();
     let has_alpha = decoder.has_alpha();
     let expected = if has_alpha {
-        (width as usize) * (height as usize) * 4
+        checked_pixel_bytes(width, height, 4)?
     } else {
-        (width as usize) * (height as usize) * 3
+        checked_pixel_bytes(width, height, 3)?
     };
     let mut raw = vec![0u8; expected];
     decoder
@@ -99,7 +117,8 @@ fn decode_webp(bytes: &[u8]) -> Result<DecodedRgba, MediaWasmError> {
     let rgba = if has_alpha {
         raw
     } else {
-        let mut out = Vec::with_capacity((width as usize) * (height as usize) * 4);
+        let cap = checked_pixel_bytes(width, height, 4)?;
+        let mut out = Vec::with_capacity(cap);
         for chunk in raw.as_chunks::<3>().0 {
             out.extend_from_slice(&[chunk[0], chunk[1], chunk[2], 255]);
         }
@@ -158,5 +177,28 @@ pub fn encode_image_rgba(
             Ok((out, "image/webp"))
         }
         _ => Err(MediaWasmError::unsupported_format("unknown encode format")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn checked_pixel_bytes_rejects_u32_and_u64_overflow() {
+        let large = checked_pixel_bytes(u32::MAX, 2, 4);
+        if usize::BITS == 32 {
+            let err = large.expect_err("must reject 32-bit usize overflow");
+            assert_eq!(err.code, "MD2001_DIMENSIONS_EXCEEDED");
+        } else {
+            // On 64-bit targets, must not wrap around in u32 arithmetic.
+            assert_eq!(large.expect("fits in 64-bit usize"), (u32::MAX as usize) * 8);
+        }
+
+        let err2 = checked_pixel_bytes(u32::MAX, u32::MAX, 4).expect_err("must reject u64 overflow");
+        assert_eq!(err2.code, "MD2001_DIMENSIONS_EXCEEDED");
+
+        let ok = checked_pixel_bytes(1024, 1024, 4).expect("1024x1024x4 fits");
+        assert_eq!(ok, 1024 * 1024 * 4);
     }
 }

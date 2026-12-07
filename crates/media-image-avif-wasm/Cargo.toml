@@ -21,6 +21,6 @@ wasm-abi = ["zealakit-media-common/wasm-abi"]
 
 [dependencies]
 zealakit-media-common = { version = "1.0.0-beta.2", path = "../media-common" }
-ravif = { version = "0.11", default-features = false }
+ravif = { version = "0.13.0", default-features = false }
 rgb = "0.8"
 serde_json.workspace = true

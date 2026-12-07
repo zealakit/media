@@ -100,7 +100,13 @@ export async function decodeFramesWithAdapterOrWebCodecs(
       { codec },
     );
   }
-  return [];
+  throw new MediaError(
+    "MD3004_WEBCODECS_UNAVAILABLE",
+    "video",
+    "Browser WebCodecs frame extraction requires a registered VideoCodecAdapter to demux encoded chunks.",
+    true,
+    { codec },
+  );
 }
 
 export async function accurateTrimWithAdapterOrFallback(
@@ -145,7 +151,16 @@ export async function accurateTrimWithAdapterOrFallback(
       { codec },
     );
   }
-  return keyframeFallback();
+  if (options.fallbackToKeyframe === true) {
+    return keyframeFallback();
+  }
+  throw new MediaError(
+    "MD3004_WEBCODECS_UNAVAILABLE",
+    "video",
+    "Accurate video trim without a registered VideoCodecAdapter requires fallbackToKeyframe: true.",
+    true,
+    { codec },
+  );
 }
 
 export function isRawPcmOrOggAudio(bytes: Uint8Array): boolean {

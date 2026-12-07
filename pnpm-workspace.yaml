@@ -6,5 +6,5 @@ allowBuilds:
   esbuild: true
 
 minimumReleaseAgeExclude:
-  - "oxfmt@0.79.0"
-  - "oxlint@1.94.0"
+  - "oxfmt@0.81.0"
+  - "oxlint@1.96.0"

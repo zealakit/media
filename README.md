@@ -6,7 +6,7 @@ Fast, zero-dependency **Rust + WebAssembly** toolkit for processing **images, vi
 
 > **Why `@zealakit/media`?** No `ffmpeg` binary to install, no native C++ compilation (`node-gyp`), no network uploads required, and the same deterministic Rust core runs in browsers, servers, and native binaries.
 
-- **Version:** `1.0.0-beta.2`
+- **Version:** `1.0.0-beta.3`
 - **Runtime:** Node `>=20`, modern browsers, Web Workers, native Rust
 - **License:** MIT (`nqhed - Huy Ed. Nguyen`)
 
@@ -239,7 +239,9 @@ Need smaller compile times? Install only what you need (`zealakit-media-image`, 
   });
   ```
 - **Custom CDN or strict CSP for `.wasm` files?**
-  Call `initImageWasm(urlOrModule)` / `initVideoWasm(urlOrModule)` / `initAudioWasm(urlOrModule)` once at startup (and `initImageSvgWasm(...)` if you use `rasterizeVector`).
+  Call `initImageWasm(coreSource, avifSource?)` / `initImageSvgWasm(svgSource)` / `initVideoWasm(urlOrModule)` / `initAudioWasm(urlOrModule)` once at startup. Image worker pools forward configured `WasmSource`s to spawned workers automatically, and `initImageWasm` eagerly validates `avifSource` when provided.
+- **Accurate video trim or non-keyframe frame extraction?**
+  `trimVideo({ mode: "accurate" })` and `extractVideoFrames({ strategy: "uniform" | "interval" | "scene-delta" })` require a registered `VideoCodecAdapter` (`registerVideoCodecAdapter`) to demux and decode compressed video frames (or `fallbackToKeyframe: true` on `trimVideo` to fall back to GOP keyframe trimming).
 - **Handling failures predictably:**
   Check `err instanceof MediaError` and switch on `err.code` (`MD1001`..`MD4005`) and `err.recoverable`.
 

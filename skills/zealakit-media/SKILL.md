@@ -5,7 +5,7 @@ description: Process images, video, and audio locally with zero external runtime
 
 # `@zealakit/media` Usage Guide
 
-Standalone, deterministic **Rust + WebAssembly** media toolkit running in browsers, Node.js (`>=20`), Web Workers, AI agent toolchains, and native Rust binaries (`1.0.0-beta.2`, MIT). No `ffmpeg` CLI and no native C++ compilation required.
+Standalone, deterministic **Rust + WebAssembly** media toolkit running in browsers, Node.js (`>=20`), Web Workers, AI agent toolchains, and native Rust binaries (`1.0.0-beta.3` npm / `1.0.0-beta.2` crates.io, MIT). No `ffmpeg` CLI and no native C++ compilation required.
 
 ---
 
@@ -209,14 +209,16 @@ const result = await imageExecutor.execute("media_image_optimize_for_ai", {
    - Intentional security boundary. Always call `rasterizeVector(svgBytes, { format: "png" | "webp" | "jpeg" })` first; it loads the sandboxed SVG sidecar (`initImageSvgWasm()` if preloading).
 2. **Node CLI / Tests Hanging or Worker Bundler Issues:**
    - Browsers default to `worker: "auto"` (Web Workers). In Node scripts/tests or strict bundlers, either pass `{ worker: false }` / `configure*Runtime({ worker: false })`, or call `disposeImageWorkers()` / `disposeVideoWorkers()` / `disposeAudioWorkers()` when done.
-3. **Pixel Video Decoding Outside WebCodecs (`MD3004_WEBCODECS_UNAVAILABLE`):**
-   - `trimVideo({ mode: "accurate" })`, `extractVideoFrames({ strategy: "uniform" | "interval" | "scene-delta" })`, and `exportVideoAnimation` from compressed MP4 require WebCodecs in the browser OR a custom decoder via `registerVideoCodecAdapter()`. In headless/Node environments without WebCodecs, use `mode: "keyframe"` (or `fallbackToKeyframe: true`) and `strategy: "keyframes"`.
-4. **MP3 Encoding (`MD4003_ENCODER_UNAVAILABLE`):**
+3. **Pixel Video Decoding & Accurate Trim (`MD3004_WEBCODECS_UNAVAILABLE`):**
+   - `trimVideo({ mode: "accurate" })`, `extractVideoFrames({ strategy: "uniform" | "interval" | "scene-delta" })`, and `exportVideoAnimation` from compressed MP4/WebM require a registered `VideoCodecAdapter` (`registerVideoCodecAdapter()`) to demux and decode compressed video frames. Without a registered adapter, `extractVideoFrames` throws `MD3004_WEBCODECS_UNAVAILABLE` and `trimVideo({ mode: "accurate" })` throws `MD3004_WEBCODECS_UNAVAILABLE` unless `fallbackToKeyframe: true` is passed (or use `mode: "keyframe"` and `strategy: "keyframes"`).
+4. **Custom Wasm Sources in Workers:**
+   - Call `initImageWasm(coreSource, avifSource?)` / `initImageSvgWasm(source)` before dispatching jobs; configured `WasmSource`s are forwarded to spawned image workers, and `avifSource` is eagerly validated when supplied.
+5. **MP3 Encoding (`MD4003_ENCODER_UNAVAILABLE`):**
    - Built-in audio encoders cover `wav` and `ogg`. Outputting `format: "mp3"` requires registering an external encoder via `registerAudioEncoderAdapter()`.
-5. **`image/tools` vs `video/tools` & `audio/tools` API Difference:**
+6. **`image/tools` vs `video/tools` & `audio/tools` API Difference:**
    - `image/tools`: `createMediaToolExecutor(...)` returns `{ tools, execute }` (call `executor.execute(name, args)`), `putBytes` receives `(bytes, meta)`, and `toOpenAiTools(MEDIA_IMAGE_TOOL_DEFINITIONS)` requires passing the tools array.
    - `video/tools` & `audio/tools`: `createMediaToolExecutor(...)` returns an `execute(name, args)` function directly, `putBytes` receives `(bytes, mimeType: string)`, and `toOpenAiTools()` / `toGeminiTools()` / `toAnthropicTools()` / `toMcpTools()` default to `VIDEO_TOOL_DEFINITIONS` / `AUDIO_TOOL_DEFINITIONS`.
-6. **Structured Error Handling:**
+7. **Structured Error Handling:**
    - Catch `err instanceof MediaError` and branch on `err.code` (`MD1001`–`MD4005`) and `err.recoverable`. Never guess or swallow unrecovered errors.
 
 ---

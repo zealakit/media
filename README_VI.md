@@ -6,7 +6,7 @@ Bộ công cụ **Rust + WebAssembly** tốc độ cao, không phụ thuộc th�
 
 > **Tại sao chọn `@zealakit/media`?** Không cần cài `ffmpeg`, không cần biên dịch C++ (`node-gyp`), không cần tải tệp lên server, và cùng một lõi Rust ổn định chạy trên mọi môi trường.
 
-- **Phiên bản:** `1.0.0-beta.2`
+- **Phiên bản:** `1.0.0-beta.3`
 - **Môi trường:** Node `>=20`, trình duyệt hiện đại, Web Workers, Rust native
 - **Giấy phép:** MIT (`nqhed - Huy Ed. Nguyen`)
 
