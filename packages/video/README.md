@@ -2,7 +2,7 @@
 
 Zero-dependency Rust + WebAssembly video inspection, keyframe/accurate trimming, multi-segment splicing, frame extraction, contact sheets, subtitles, and GIF/Animated WebP export.
 
-- **Version:** `1.0.0-beta.2`
+- **Version:** `1.0.0-beta.3`
 - **Containers:** MP4, MOV, WebM, MKV (probe); MP4/MOV lossless container edits; GIF89a & Animated WebP export
 - **Node runtime:** `>=20` (`"dependencies": {}`)
 - **License:** MIT (`nqhed - Huy Ed. Nguyen`)

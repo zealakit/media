@@ -44,6 +44,8 @@ export {
   disposeImageWorkers,
 };
 
+let customCodecAdapter: ImageCodecAdapter | null = null;
+
 function toTransferableBytes(
   view: Uint8Array,
   transferInput: boolean,
@@ -635,8 +637,6 @@ export async function compositeImageGrid(
     },
   );
 }
-
-let customCodecAdapter: ImageCodecAdapter | null = null;
 
 function sniffAdapterFormat(
   bytes: Uint8Array,

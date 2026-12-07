@@ -9,10 +9,7 @@ import {
   transformImage,
 } from "../dist/index.js";
 import { tryBrowserHeicToPng } from "../dist/heic-fallback.js";
-import {
-  getImageWasmSources,
-  initImageSvgWasm,
-} from "../dist/wasm-bridge.js";
+import { getImageWasmSources, initImageSvgWasm } from "../dist/wasm-bridge.js";
 import { handleImageWorkerRequest } from "../dist/worker/index.js";
 
 const MINIMAL_1X1_PNG = Uint8Array.from([
@@ -75,7 +72,10 @@ describe("@zealakit/media-image hardening & adapter integration", () => {
         err instanceof MediaError && err.code === "MD1007_WASM_INIT_FAILED",
     );
 
-    const svgUrl = new URL("../wasm/media_image_svg_wasm.wasm", import.meta.url);
+    const svgUrl = new URL(
+      "../wasm/media_image_svg_wasm.wasm",
+      import.meta.url,
+    );
     await initImageSvgWasm(svgUrl);
     const sources = getImageWasmSources();
     assert.equal(sources.svg, svgUrl.href);
@@ -118,7 +118,8 @@ describe("@zealakit/media-image hardening & adapter integration", () => {
             maxDimension: 2048,
           }),
         (err: unknown) =>
-          err instanceof MediaError && err.code === "MD2001_DIMENSIONS_EXCEEDED",
+          err instanceof MediaError &&
+          err.code === "MD2001_DIMENSIONS_EXCEEDED",
       );
       assert.equal(closed, true);
     } finally {

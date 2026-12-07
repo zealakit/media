@@ -1,4 +1,4 @@
-import type { TransferListItem } from "node:worker_threads";
+import type { Transferable as NodeTransferable } from "node:worker_threads";
 import { parentPort } from "node:worker_threads";
 import { handleImageWorkerRequest } from "./index.js";
 import type { ImageWorkerRequest } from "./index.js";
@@ -9,7 +9,7 @@ if (parentPort) {
     void handleImageWorkerRequest(req).then((resp) => {
       if (resp) {
         const list = resp.type === "result" ? [...resp.transfer] : [];
-        port.postMessage(resp, list as unknown as readonly TransferListItem[]);
+        port.postMessage(resp, list as unknown as NodeTransferable[]);
       }
     });
   });

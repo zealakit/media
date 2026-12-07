@@ -5,6 +5,7 @@ import {
   disposeVideoWorkers,
   registerVideoCodecAdapter,
 } from "../dist/index.js";
+import type { VideoProbeResult, VideoTrimResult } from "../dist/index.js";
 import {
   accurateTrimWithAdapterOrFallback,
   decodeFramesWithAdapterOrWebCodecs,
@@ -15,29 +16,31 @@ after(async () => {
   await disposeVideoWorkers();
 });
 
-const SAMPLE_PROBE = {
-  container: "mp4" as const,
-  mimeType: "video/mp4",
+const SAMPLE_PROBE: VideoProbeResult = {
+  container: "mp4",
   durationMs: 1000,
   width: 320,
   height: 240,
   fps: 30,
-  isHdr: false,
-  isFragmented: false,
-  hasMoovAtEof: false,
+  bitrateBps: null,
+  isEncrypted: false,
+  hasVideo: true,
+  hasAudio: false,
   byteLength: 1024,
   videoTracks: [
     {
-      index: 0,
+      trackId: 1,
       codec: "avc1",
       width: 320,
       height: 240,
       fps: 30,
-      sampleCount: 30,
+      bitrateBps: null,
+      keyframeCount: 1,
     },
   ],
   audioTracks: [],
   chapters: [],
+  keyframeTimestampsMs: [0],
 };
 
 describe("@zealakit/media-video WebCodecs hardening", () => {
@@ -49,13 +52,13 @@ describe("@zealakit/media-video WebCodecs hardening", () => {
     try {
       await assert.rejects(
         () =>
-          decodeFramesWithAdapterOrWebCodecs(
-            new Uint8Array(16),
-            SAMPLE_PROBE,
-            { strategy: "uniform", count: 2 },
-          ),
+          decodeFramesWithAdapterOrWebCodecs(new Uint8Array(16), SAMPLE_PROBE, {
+            strategy: "uniform",
+            count: 2,
+          }),
         (err: unknown) =>
-          err instanceof MediaError && err.code === "MD3004_WEBCODECS_UNAVAILABLE",
+          err instanceof MediaError &&
+          err.code === "MD3004_WEBCODECS_UNAVAILABLE",
       );
     } finally {
       (globalThis as { VideoDecoder?: unknown }).VideoDecoder = prevDecoder;
@@ -70,14 +73,14 @@ describe("@zealakit/media-video WebCodecs hardening", () => {
     };
     (globalThis as { VideoEncoder: unknown }).VideoEncoder = function () {};
     let fallbackCalled = false;
-    const fallback = async () => {
+    const fallback = async (): Promise<VideoTrimResult> => {
       fallbackCalled = true;
       return {
         data: new Uint8Array([1, 2, 3]),
-        mimeType: "video/mp4",
-        modeUsed: "keyframe" as const,
-        startMs: 0,
-        endMs: 1000,
+        container: "mp4",
+        modeUsed: "keyframe",
+        actualStartMs: 0,
+        actualEndMs: 1000,
         durationMs: 1000,
         byteLength: 3,
       };
@@ -89,18 +92,29 @@ describe("@zealakit/media-video WebCodecs hardening", () => {
           accurateTrimWithAdapterOrFallback(
             new Uint8Array(16),
             SAMPLE_PROBE,
-            { startMs: 100, endMs: 500, mode: "accurate", fallbackToKeyframe: false },
+            {
+              startMs: 100,
+              endMs: 500,
+              mode: "accurate",
+              fallbackToKeyframe: false,
+            },
             fallback,
           ),
         (err: unknown) =>
-          err instanceof MediaError && err.code === "MD3004_WEBCODECS_UNAVAILABLE",
+          err instanceof MediaError &&
+          err.code === "MD3004_WEBCODECS_UNAVAILABLE",
       );
       assert.equal(fallbackCalled, false);
 
       const ok = await accurateTrimWithAdapterOrFallback(
         new Uint8Array(16),
         SAMPLE_PROBE,
-        { startMs: 100, endMs: 500, mode: "accurate", fallbackToKeyframe: true },
+        {
+          startMs: 100,
+          endMs: 500,
+          mode: "accurate",
+          fallbackToKeyframe: true,
+        },
         fallback,
       );
       assert.equal(fallbackCalled, true);

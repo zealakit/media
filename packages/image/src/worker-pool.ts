@@ -1,4 +1,4 @@
-import type { TransferListItem } from "node:worker_threads";
+import type { Transferable as NodeTransferable } from "node:worker_threads";
 import { MediaError } from "./types.js";
 import type { MediaProgressEvent, MediaRuntimeConfig } from "./types.js";
 import {
@@ -175,7 +175,7 @@ async function spawnWorker(): Promise<PooledWorker> {
   const nw = new wt.Worker(url);
   const handle: WorkerHandle = {
     postMessage: (msg, transfer) =>
-      nw.postMessage(msg, transfer as readonly TransferListItem[]),
+      nw.postMessage(msg, transfer as readonly NodeTransferable[]),
     terminate: () => nw.terminate(),
     onMessage: (cb) => {
       nw.on("message", cb);

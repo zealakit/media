@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 const root = process.cwd();
 
 describe("step-1b media scaffold invariants", () => {
-  it("locks root manifest and Cargo workspace at 1.0.0-beta.2", () => {
+  it("locks root manifest at 1.0.0-beta.3 and Cargo workspace at 1.0.0-beta.2", () => {
     const pkg = JSON.parse(
       readFileSync(path.join(root, "package.json"), "utf8"),
     ) as {
@@ -14,7 +14,7 @@ describe("step-1b media scaffold invariants", () => {
       readonly private: boolean;
       readonly devDependencies: Readonly<Record<string, string>>;
     };
-    assert.equal(pkg.version, "1.0.0-beta.2");
+    assert.equal(pkg.version, "1.0.0-beta.3");
     assert.equal(pkg.private, true);
 
     const cargo = readFileSync(path.join(root, "Cargo.toml"), "utf8");

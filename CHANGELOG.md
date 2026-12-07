@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-beta.3
+
+- Bumped all npm packages (`@zealakit/media-image`, `@zealakit/media-video`, `@zealakit/media-audio`) and root workspace manifest to `1.0.0-beta.3`.
+- Upgraded root workspace devDependencies to latest stable releases: `typescript` `^7.0.2`, `@types/node` `^26.6.11`, `esbuild` `^0.28.2`, `oxlint` `1.96.0`, and `oxfmt` `0.81.0`.
+- Updated `@zealakit/media-image` worker transfer typing for `@types/node` 26 (`Transferable`), fixed `no-use-before-define` ordering for `customCodecAdapter` under `oxlint` 1.96, and aligned `@zealakit/media-video` WebCodecs hardening test fixtures with `VideoProbeResult` / `VideoTrimResult`.
+- Upgraded the local Dependency Monitor (`monitor/`) to the full PicoCSS dashboard with npm registry inspection, lockfile parsing, safe/bulk updates, and dual AI Check / AI Auto-Upgrade prompt export.
+
+## 1.0.0-beta.2
 
 - Bumped all npm packages, native Rust crates, and documentation to `1.0.0-beta.2`, hardened Wasm SSR/streaming loading (`readLocalWasmFile` via `getBuiltinModule` / `/* webpackIgnore: true */`, `WebAssembly.instantiateStreaming` with buffered fallback, and recoverable init promises), and restored `examples/nextjs` as a clean SSR + CSR tester.
 - Removed all UI adapter packages (`*-vanilla`, `*-react`, `*-vue`, `*-svelte`), `ui-core`, `conformance`, and legacy Vite framework examples (`examples/{vanilla,react,vue,svelte}`), leaving only the 3 zero-dependency cores (`@zealakit/media-{image,video,audio}`), 7 native Rust crates, `examples/node-ai`, and `examples/nextjs`.

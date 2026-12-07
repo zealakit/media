@@ -5,7 +5,7 @@ description: Process images, video, and audio locally with zero external runtime
 
 # `@zealakit/media` Usage Guide
 
-Standalone, deterministic **Rust + WebAssembly** media toolkit running in browsers, Node.js (`>=20`), Web Workers, AI agent toolchains, and native Rust binaries (`1.0.0-beta.2`, MIT). No `ffmpeg` CLI and no native C++ compilation required.
+Standalone, deterministic **Rust + WebAssembly** media toolkit running in browsers, Node.js (`>=20`), Web Workers, AI agent toolchains, and native Rust binaries (`1.0.0-beta.3` npm / `1.0.0-beta.2` crates.io, MIT). No `ffmpeg` CLI and no native C++ compilation required.
 
 ---
 
