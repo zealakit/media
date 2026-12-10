@@ -563,6 +563,11 @@ fn parse_stbl(
                 if payload.len() >= 12 {
                     let uniform = read_u32_be(payload, 4)?;
                     let count = read_u32_be(payload, 8)? as usize;
+                    if count > zealakit_media_common::VIDEO_MAX_SAMPLES {
+                        return Err(MediaWasmError::invalid_container(
+                            "stsz sample count exceeds limit",
+                        ));
+                    }
                     if uniform != 0 {
                         stsz.resize(count, uniform);
                     } else {
@@ -629,6 +634,11 @@ fn parse_moof(data: &[u8], tracks: &mut [ParsedTrack]) -> Result<(), MediaWasmEr
                     }
                 } else if &thdr.fourcc == b"trun" && tp.len() >= 8 {
                     let sample_count = read_u32_be(tp, 4)? as usize;
+                    if sample_count > zealakit_media_common::VIDEO_MAX_SAMPLES {
+                        return Err(MediaWasmError::invalid_container(
+                            "trun sample count exceeds limit",
+                        ));
+                    }
                     if let Some(trk) = tracks.iter_mut().find(|t| t.track_id == track_id) {
                         let ts = f64::from(trk.timescale.max(1));
                         let mut cur_ms = trk

@@ -164,4 +164,35 @@ export const MEDIA_IMAGE_TOOL_DEFINITIONS: readonly MediaToolDefinition[] = [
       },
     },
   },
+  {
+    name: "media_image_compress",
+    description:
+      "Downscale-only image compression using presets or maxWidth/maxHeight/maxBytes without upscaling.",
+    parameters: {
+      $schema: "https://json-schema.org/draft/2020-12/schema",
+      type: "object",
+      additionalProperties: false,
+      required: ["fileRef"],
+      properties: {
+        fileRef: { type: "string", minLength: 1 },
+        preset: {
+          enum: [
+            "web-low",
+            "web-medium",
+            "web-high",
+            "thumbnail",
+            "archive",
+            "custom",
+          ],
+        },
+        maxWidth: { type: "integer", minimum: 1, maximum: 16384 },
+        maxHeight: { type: "integer", minimum: 1, maximum: 16384 },
+        quality: { type: "integer", minimum: 1, maximum: 100 },
+        format: { enum: ["jpeg", "png", "webp"] },
+        maxBytes: { type: "integer", minimum: 1024 },
+        keepOriginalIfSmaller: { type: "boolean" },
+        stripMetadata: { type: "boolean" },
+      },
+    },
+  },
 ];

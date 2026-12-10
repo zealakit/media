@@ -4,11 +4,14 @@ import {
   type AnalyzeAudioSegmentsResult,
   type AudioCapabilities,
   type AudioCodecAdapter,
+  type AudioCompressResult,
+  type AudioCompressionStatus,
   type AudioContainerDecoder,
   type AudioEncoderAdapter,
   type AudioLoudnessMeasurement,
   type AudioProbeResult,
   type AudioSttChunk,
+  type CompressAudioOptions,
   type ConvertAudioOptions,
   type ConvertAudioResult,
   type DetectSpeakerHintsOptions,
@@ -652,4 +655,62 @@ export async function* splitAudioStreamForStt(
   for (const chunk of res.chunks) {
     yield chunk;
   }
+}
+
+export async function compressAudio(
+  input: MediaInput,
+  options: CompressAudioOptions = {},
+): Promise<AudioCompressResult> {
+  if (options.signal?.aborted) {
+    throw new MediaError(
+      "MD1005_ABORTED",
+      "runtime",
+      "Operation aborted.",
+      true,
+    );
+  }
+  const bytes = await normalizeAudioInput(input, options.limits);
+  const res = await runAudioOp<{
+    readonly data: Uint8Array;
+    readonly meta: {
+      readonly originalSampleRate: number;
+      readonly originalChannels: number;
+      readonly sampleRate: number;
+      readonly channels: number;
+      readonly originalBytes: number;
+      readonly outputBytes: number;
+      readonly mimeType: string;
+      readonly status: AudioCompressionStatus;
+      readonly upscalePrevented: boolean;
+    };
+  }>(
+    "compress",
+    {
+      bytes,
+      options: {
+        preset: options.preset,
+        format: options.format,
+        targetSampleRate: options.targetSampleRate,
+        targetChannels: options.targetChannels,
+        bitDepth: options.bitDepth,
+        targetBitrateKbps: options.targetBitrateKbps,
+        keepOriginalIfSmaller: options.keepOriginalIfSmaller,
+      },
+    },
+    options,
+  );
+  return {
+    data: res.data,
+    bytes: res.data,
+    mimeType: res.meta.mimeType,
+    sampleRate: res.meta.sampleRate,
+    channels: res.meta.channels,
+    originalSampleRate: res.meta.originalSampleRate,
+    originalChannels: res.meta.originalChannels,
+    originalBytes: res.meta.originalBytes,
+    outputBytes: res.data.byteLength,
+    byteLength: res.data.byteLength,
+    status: res.meta.status,
+    upscalePrevented: res.meta.upscalePrevented,
+  };
 }

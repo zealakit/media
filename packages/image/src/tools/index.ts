@@ -1,6 +1,7 @@
 import {
   analyzeImage,
   compositeImageGrid,
+  compressImage,
   optimizeImageForAi,
   probeImage,
   rasterizeVector,
@@ -11,6 +12,7 @@ import { MediaError } from "../types.js";
 import type {
   CropRect,
   ImageAdjustments,
+  ImageCompressionPreset,
   ImageFormat,
   ImageRedactionRegion,
   MediaSafetyLimits,
@@ -260,6 +262,53 @@ export function createMediaToolExecutor(
           return {
             ok: true,
             data: probe as unknown as Readonly<Record<string, unknown>>,
+          };
+        }
+
+        if (name === "media_image_compress") {
+          const bytes = await readInput(fileRef);
+          const res = await compressImage(bytes, {
+            preset: sanitized["preset"] as ImageCompressionPreset | undefined,
+            maxWidth: sanitized["maxWidth"] as number | undefined,
+            maxHeight: sanitized["maxHeight"] as number | undefined,
+            quality: sanitized["quality"] as number | undefined,
+            format: sanitized["format"] as ImageFormat | undefined,
+            maxBytes: sanitized["maxBytes"] as number | undefined,
+            keepOriginalIfSmaller: sanitized["keepOriginalIfSmaller"] as
+              | boolean
+              | undefined,
+            stripMetadata: sanitized["stripMetadata"] as boolean | undefined,
+            signal: options?.signal,
+            limits: policy?.limits,
+          });
+          if (res.outputBytes > maxOutputBytes) {
+            throw new MediaError(
+              "MD1003_INPUT_TOO_LARGE",
+              "runtime",
+              `Output exceeds ${maxOutputBytes} bytes.`,
+              false,
+            );
+          }
+          const outputRef = await host.putBytes(res.bytes, {
+            mimeType: res.mimeType,
+            byteLength: res.outputBytes,
+          });
+          return {
+            ok: true,
+            data: {
+              outputRef,
+              format: res.format,
+              mimeType: res.mimeType,
+              width: res.width,
+              height: res.height,
+              originalWidth: res.originalWidth,
+              originalHeight: res.originalHeight,
+              originalBytes: res.originalBytes,
+              outputBytes: res.outputBytes,
+              compressionRatio: res.compressionRatio,
+              status: res.status,
+              upscalePrevented: res.upscalePrevented,
+            },
           };
         }
 

@@ -357,7 +357,7 @@ describe("@zealakit/media-video assignAudioToVideo", () => {
         err instanceof MediaError && err.code === "MD3009_AUDIO_ASSIGN_INVALID",
     );
 
-    assert.equal(VIDEO_TOOL_DEFINITIONS.length, 9);
+    assert.equal(VIDEO_TOOL_DEFINITIONS.length, 10);
     const store = new Map<string, Uint8Array>([
       ["vid-1", vidBytes],
       ["aud-1", audBytes],

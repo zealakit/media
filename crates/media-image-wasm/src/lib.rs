@@ -25,7 +25,7 @@ pub use transform::{
     apply_crop, apply_flip, apply_orientation, apply_resize, apply_rotate, apply_watermark,
     CropOpts, ResizeOpts, WatermarkOpts,
 };
-pub use zealakit_media_common::{MediaDomain, MediaError, MediaWasmError};
+pub use zealakit_media_common::{CompressionStatus, MediaDomain, MediaError, MediaWasmError};
 
 #[cfg(feature = "wasm-abi")]
 pub use zealakit_media_common::wasm_abi::{
@@ -449,6 +449,225 @@ pub extern "C" fn img_analyze(ptr: u32, len: u32, opts_ptr: u32, opts_len: u32) 
     })
 }
 
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompressImageOpts {
+    pub preset: Option<String>,
+    pub max_width: Option<u32>,
+    pub max_height: Option<u32>,
+    pub quality: Option<u8>,
+    pub format: Option<String>,
+    pub max_bytes: Option<usize>,
+    pub keep_original_if_smaller: Option<bool>,
+    pub strip_all: Option<bool>,
+    pub limits: Option<LimitsOpts>,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageCompressMeta {
+    pub original_width: u32,
+    pub original_height: u32,
+    pub target_width: u32,
+    pub target_height: u32,
+    pub original_bytes: usize,
+    pub output_bytes: usize,
+    pub mime_type: String,
+    pub format: String,
+    pub status: CompressionStatus,
+    pub upscale_prevented: bool,
+    pub metadata_stripped: bool,
+}
+
+fn resolve_image_preset(preset: Option<&str>) -> (Option<u32>, Option<u32>, u8) {
+    match preset {
+        Some("thumbnail") => (Some(320), Some(320), 72),
+        Some("web-low") => (Some(800), Some(800), 65),
+        Some("web-medium") => (Some(1280), Some(1280), 78),
+        Some("web-high") => (Some(1920), Some(1920), 85),
+        Some("archive") => (None, None, 92),
+        _ => (None, None, 78),
+    }
+}
+
+pub fn compress_image_bytes(
+    bytes: &[u8],
+    opts: &CompressImageOpts,
+) -> Result<(Vec<u8>, ImageCompressMeta), MediaWasmError> {
+    let default_limits = LimitsOpts::default();
+    let limits = opts.limits.as_ref().unwrap_or(&default_limits);
+    let probe = probe_header(bytes, limits)?;
+    let (preset_w, preset_h, preset_q) = resolve_image_preset(opts.preset.as_deref());
+    let req_w = opts.max_width.or(preset_w);
+    let req_h = opts.max_height.or(preset_h);
+    let base_quality = opts.quality.unwrap_or(preset_q).clamp(1, 100);
+    let keep_orig = opts.keep_original_if_smaller.unwrap_or(true);
+    let strip_all = opts.strip_all.unwrap_or(true);
+    let has_metadata = probe.has_exif || probe.has_gps || probe.has_icc;
+    let must_strip = strip_all && has_metadata;
+
+    let (target_w, target_h, upscale_prevented) = match (req_w, req_h) {
+        (None, None) => (probe.width, probe.height, false),
+        _ => {
+            let bw = req_w.unwrap_or(probe.width);
+            let bh = req_h.unwrap_or(probe.height);
+            if bw >= probe.width && bh >= probe.height {
+                (probe.width, probe.height, bw > probe.width || bh > probe.height)
+            } else {
+                let scale = (f64::from(bw) / f64::from(probe.width))
+                    .min(f64::from(bh) / f64::from(probe.height))
+                    .min(1.0);
+                let nw = ((f64::from(probe.width) * scale).floor().max(1.0) as u32).min(probe.width);
+                let nh = ((f64::from(probe.height) * scale).floor().max(1.0) as u32).min(probe.height);
+                (nw, nh, bw > probe.width || bh > probe.height)
+            }
+        }
+    };
+
+    let needs_resize = target_w < probe.width || target_h < probe.height;
+    let out_fmt = opts
+        .format
+        .as_deref()
+        .unwrap_or(if probe.format == "png" && !probe.has_alpha {
+            "jpeg"
+        } else if probe.format == "webp" {
+            // image-webp 0.2.5 encodes lossless only; default to jpeg for lossy compression unless webp explicitly requested.
+            "jpeg"
+        } else {
+            probe.format
+        });
+
+    if !needs_resize
+        && !must_strip
+        && out_fmt == probe.format
+        && opts.max_bytes.is_none()
+        && opts.quality.is_none()
+        && upscale_prevented
+    {
+        return Ok((
+            bytes.to_vec(),
+            ImageCompressMeta {
+                original_width: probe.width,
+                original_height: probe.height,
+                target_width: probe.width,
+                target_height: probe.height,
+                original_bytes: bytes.len(),
+                output_bytes: bytes.len(),
+                mime_type: probe.mime_type.to_string(),
+                format: probe.format.to_string(),
+                status: CompressionStatus::SkippedNoUpscale,
+                upscale_prevented: true,
+                metadata_stripped: false,
+            },
+        ));
+    }
+
+    let decoded = decode_image_rgba(bytes, probe.format)?;
+    let (rw, rh, rgba) = if needs_resize {
+        apply_resize(
+            decoded.rgba,
+            decoded.width,
+            decoded.height,
+            &ResizeOpts {
+                width: Some(target_w),
+                height: Some(target_h),
+                fit: Some("inside".to_string()),
+                filter: Some("lanczos3".to_string()),
+                without_enlargement: Some(true),
+            },
+        )?
+    } else {
+        (decoded.width, decoded.height, decoded.rgba)
+    };
+
+    let mut q = base_quality;
+    let (mut encoded, _) = encode_image_rgba(&rgba, rw, rh, out_fmt, q, [255, 255, 255, 255])?;
+    if let Some(budget) = opts.max_bytes {
+        while encoded.len() > budget && q > 20 {
+            q = q.saturating_sub(12).max(20);
+            (encoded, _) = encode_image_rgba(&rgba, rw, rh, out_fmt, q, [255, 255, 255, 255])?;
+        }
+    }
+
+    if keep_orig
+        && !needs_resize
+        && !must_strip
+        && encoded.len() >= bytes.len()
+        && out_fmt == probe.format
+    {
+        return Ok((
+            bytes.to_vec(),
+            ImageCompressMeta {
+                original_width: probe.width,
+                original_height: probe.height,
+                target_width: probe.width,
+                target_height: probe.height,
+                original_bytes: bytes.len(),
+                output_bytes: bytes.len(),
+                mime_type: probe.mime_type.to_string(),
+                format: probe.format.to_string(),
+                status: CompressionStatus::KeptOriginalSmaller,
+                upscale_prevented,
+                metadata_stripped: false,
+            },
+        ));
+    }
+
+    let mime_type = match out_fmt {
+        "png" => "image/png",
+        "webp" => "image/webp",
+        _ => "image/jpeg",
+    }
+    .to_string();
+    let status = if upscale_prevented {
+        CompressionStatus::ClampedNoUpscale
+    } else {
+        CompressionStatus::Compressed
+    };
+    let out_len = encoded.len();
+    Ok((
+        encoded,
+        ImageCompressMeta {
+            original_width: probe.width,
+            original_height: probe.height,
+            target_width: rw,
+            target_height: rh,
+            original_bytes: bytes.len(),
+            output_bytes: out_len,
+            mime_type,
+            format: out_fmt.to_string(),
+            status,
+            upscale_prevented,
+            metadata_stripped: true,
+        },
+    ))
+}
+
+#[cfg(feature = "wasm-abi")]
+#[allow(unsafe_code)]
+#[no_mangle]
+pub extern "C" fn img_compress(ptr: u32, len: u32, opts_ptr: u32, opts_len: u32) -> u32 {
+    with_input_bytes(ptr, len, |bytes| {
+        with_input_bytes(opts_ptr, opts_len, |opts_bytes| {
+            let opts: CompressImageOpts = if opts_bytes.is_empty() {
+                CompressImageOpts::default()
+            } else {
+                match serde_json::from_slice(opts_bytes) {
+                    Ok(v) => v,
+                    Err(_) => return write_err(&MediaWasmError::corrupt_image("invalid compress opts")),
+                }
+            };
+            match compress_image_bytes(bytes, &opts) {
+                Ok((out, meta)) => {
+                    let meta_bytes = serde_json::to_vec(&meta).unwrap_or_default();
+                    write_ok(out, meta_bytes)
+                }
+                Err(err) => write_err(&err),
+            }
+        })
+    })
+}
+
 #[cfg(feature = "wasm-abi")]
 #[allow(unsafe_code)]
 #[no_mangle]
@@ -459,4 +678,80 @@ pub extern "C" fn img_composite_grid(ptr: u32, len: u32, opts_ptr: u32, opts_len
             Err(err) => write_err(&err),
         })
     })
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod compress_regression_tests {
+    use super::*;
+
+    fn make_jpeg_with_exif() -> Vec<u8> {
+        let rgba = vec![120u8; 8 * 8 * 4];
+        let (jpeg, _) = encode_image_rgba(&rgba, 8, 8, "jpeg", 85, [255, 255, 255, 255]).unwrap();
+        // Inject a minimal APP1 Exif segment right after SOI (FF D8)
+        let exif_payload = b"Exif\0\0MM\x00*\x00\x00\x00\x08\x00\x00";
+        let seg_len = (exif_payload.len() + 2) as u16;
+        let mut out = Vec::with_capacity(jpeg.len() + 4 + exif_payload.len());
+        out.extend_from_slice(&jpeg[..2]);
+        out.push(0xFF);
+        out.push(0xE1);
+        out.extend_from_slice(&seg_len.to_be_bytes());
+        out.extend_from_slice(exif_payload);
+        out.extend_from_slice(&jpeg[2..]);
+        out
+    }
+
+    #[test]
+    fn clean_passthrough_reports_metadata_stripped_false() {
+        let rgba = vec![64u8; 16 * 16 * 4];
+        let (png, _) = encode_image_rgba(&rgba, 16, 16, "png", 80, [255, 255, 255, 255]).unwrap();
+        let (_out, meta) = compress_image_bytes(
+            &png,
+            &CompressImageOpts {
+                max_width: Some(100),
+                max_height: Some(100),
+                format: Some("png".to_string()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(meta.status, CompressionStatus::SkippedNoUpscale);
+        assert!(!meta.metadata_stripped);
+    }
+
+    #[test]
+    fn strip_all_reencodes_jpeg_with_exif_instead_of_passthrough() {
+        let jpeg_exif = make_jpeg_with_exif();
+        let probed = probe_header(&jpeg_exif, &LimitsOpts::default()).unwrap();
+        assert!(probed.has_exif);
+
+        let (out_stripped, meta_stripped) = compress_image_bytes(
+            &jpeg_exif,
+            &CompressImageOpts {
+                max_width: Some(100),
+                max_height: Some(100),
+                format: Some("jpeg".to_string()),
+                strip_all: Some(true),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(meta_stripped.metadata_stripped);
+        let probed_out = probe_header(&out_stripped, &LimitsOpts::default()).unwrap();
+        assert!(!probed_out.has_exif);
+
+        let (_out_kept, meta_kept) = compress_image_bytes(
+            &jpeg_exif,
+            &CompressImageOpts {
+                max_width: Some(100),
+                max_height: Some(100),
+                format: Some("jpeg".to_string()),
+                strip_all: Some(false),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(meta_kept.status, CompressionStatus::SkippedNoUpscale);
+        assert!(!meta_kept.metadata_stripped);
+    }
 }

@@ -42,6 +42,18 @@ fn decode_png(bytes: &[u8]) -> Result<DecodedRgba, MediaWasmError> {
     let buf_size = reader
         .output_buffer_size()
         .ok_or_else(|| MediaWasmError::corrupt_image("PNG output buffer size overflow"))?;
+    let max_rgba = usize::try_from(zealakit_media_common::IMAGE_MAX_PIXELS)
+        .unwrap_or(usize::MAX / 4)
+        .saturating_mul(4);
+    if buf_size > max_rgba {
+        let info = reader.info();
+        return Err(MediaWasmError::dimensions_exceeded(
+            info.width,
+            info.height,
+            zealakit_media_common::IMAGE_MAX_DIM,
+            zealakit_media_common::IMAGE_MAX_PIXELS,
+        ));
+    }
     let mut buf = vec![0u8; buf_size];
     let info = reader
         .next_frame(&mut buf)

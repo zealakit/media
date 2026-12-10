@@ -263,7 +263,7 @@ pnpm install                  # Install JS workspace dependencies
 pnpm build                    # Build all TypeScript packages (and bundle Wasm assets)
 pnpm test                     # Run node:test suite across all packages
 pnpm typecheck                # TypeScript verification
-pnpm cargo:test               # Run native Rust unit & integration tests
+cargo test --workspace          # Run native Rust unit & integration tests
 pnpm format:check && pnpm lint
 ```
 

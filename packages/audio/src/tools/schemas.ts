@@ -145,4 +145,32 @@ export const AUDIO_TOOL_DEFINITIONS: readonly MediaToolDefinition[] = [
       },
     },
   },
+  {
+    name: "media_audio_compress",
+    description:
+      "Downscale-only audio compression (downsample, mono downmix, 8/16-bit WAV) that never upsamples or inflates channels/bitrate.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["fileRef"],
+      properties: {
+        fileRef: { type: "string", minLength: 1 },
+        preset: {
+          enum: [
+            "voice-low",
+            "voice-standard",
+            "music-medium",
+            "archive",
+            "custom",
+          ],
+        },
+        format: { type: "string", enum: ["wav", "ogg"] },
+        targetSampleRate: { type: "integer", minimum: 8000, maximum: 192000 },
+        targetChannels: { type: "integer", minimum: 1, maximum: 2 },
+        bitDepth: { type: "integer", enum: [8, 16] },
+        targetBitrateKbps: { type: "integer", minimum: 16, maximum: 1411 },
+        keepOriginalIfSmaller: { type: "boolean" },
+      },
+    },
+  },
 ];

@@ -2,6 +2,7 @@ import {
   MediaError,
   type AssignAudioOptions,
   type AssignAudioResult,
+  type CompressVideoOptions,
   type DemuxAudioOptions,
   type DemuxAudioResult,
   type ExportAnimationOptions,
@@ -22,6 +23,8 @@ import {
   type SubtitleValidationResult,
   type VideoCapabilities,
   type VideoCodecAdapter,
+  type VideoCompressResult,
+  type VideoCompressionPlan,
   type VideoContactSheetOptions,
   type VideoContactSheetResult,
   type VideoProbeResult,
@@ -36,6 +39,7 @@ import {
 } from "./wasm-bridge.js";
 import {
   accurateTrimWithAdapterOrFallback,
+  compressVideoWithAdapterOrFallback,
   decodeFramesWithAdapterOrWebCodecs,
   encodeAudioForMp4Mux,
   getVideoCapabilities as getCaps,
@@ -636,4 +640,54 @@ export async function buildVideoContactSheet(
     },
     options,
   );
+}
+
+export async function compressVideo(
+  input: MediaInput,
+  options: CompressVideoOptions = {},
+): Promise<VideoCompressResult> {
+  if (options.signal?.aborted) {
+    throw new MediaError(
+      "MD1005_ABORTED",
+      "runtime",
+      "Operation aborted.",
+      true,
+    );
+  }
+  const bytes = await normalizeVideoBufferInput(input, options.limits);
+  const plan = await runVideoOp<VideoCompressionPlan>(
+    "planCompress",
+    {
+      bytes,
+      options: {
+        preset: options.preset,
+        maxWidth: options.maxWidth,
+        maxHeight: options.maxHeight,
+        targetFps: options.targetFps,
+        targetBitrateBps: options.targetBitrateBps,
+        skipIfSmallerOrEqual: options.skipIfSmallerOrEqual,
+      },
+    },
+    options,
+  );
+  if (!plan.needsTranscode || plan.status === "skipped_no_upscale") {
+    return {
+      data: bytes,
+      bytes,
+      mimeType: plan.sourceMimeType ?? "video/mp4",
+      width: plan.sourceWidth,
+      height: plan.sourceHeight,
+      originalWidth: plan.sourceWidth,
+      originalHeight: plan.sourceHeight,
+      originalBytes: bytes.byteLength,
+      outputBytes: bytes.byteLength,
+      byteLength: bytes.byteLength,
+      targetFps: plan.targetFps,
+      targetBitrateBps: plan.targetBitrateBps,
+      status: "skipped_no_upscale",
+      upscalePrevented: plan.upscalePrevented,
+      transcoded: false,
+    };
+  }
+  return compressVideoWithAdapterOrFallback(bytes, plan, options);
 }

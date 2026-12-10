@@ -3,12 +3,14 @@ import { MediaError } from "./types.js";
 import type {
   CompositeGridOptions,
   CompositeGridResult,
+  CompressImageOptions,
   CropRect,
   FingerprintComparison,
   ImageAnalysisOptions,
   ImageAnalysisResult,
   ImageCapabilities,
   ImageCodecAdapter,
+  ImageCompressResult,
   ImageFingerprints,
   ImageFormat,
   ImageProbeResult,
@@ -340,19 +342,31 @@ export async function convertImage(
 
 export async function compressImage(
   input: MediaInput,
-  options?: MediaCallOptions & {
-    readonly format?: ImageFormat | undefined;
-    readonly quality?: number | undefined;
-  },
-): Promise<ImageTransformResult> {
-  return transformImage(input, {
-    format: options?.format,
-    quality: options?.quality ?? 78,
-    signal: options?.signal,
-    worker: options?.worker,
-    transferInput: options?.transferInput,
-    limits: options?.limits,
-  });
+  options?: CompressImageOptions,
+): Promise<ImageCompressResult> {
+  if (options?.signal?.aborted) {
+    throw new MediaError(
+      "MD1005_ABORTED",
+      "runtime",
+      "Operation aborted.",
+      true,
+    );
+  }
+  const bytes = await normalizeMediaInput(input);
+  return dispatchImageJob<ImageCompressResult>(
+    (jobId) => ({
+      type: "compress",
+      jobId,
+      bytes,
+      options: options ?? {},
+    }),
+    {
+      worker: options?.worker,
+      signal: options?.signal,
+      onProgress: options?.onProgress,
+      timeoutMs: options?.timeoutMs,
+    },
+  );
 }
 
 export async function stripImageMetadata(

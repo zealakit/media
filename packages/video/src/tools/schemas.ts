@@ -169,4 +169,33 @@ export const VIDEO_TOOL_DEFINITIONS: readonly MediaToolDefinition[] = [
       },
     },
   },
+  {
+    name: "media_video_compress",
+    description:
+      "Downscale-only video compression planner and transcoder (e.g. 720p to 480p/360p) that never upscales.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["fileRef"],
+      properties: {
+        fileRef: { type: "string", minLength: 1 },
+        preset: {
+          enum: [
+            "360p",
+            "480p",
+            "720p",
+            "1080p",
+            "web-low",
+            "web-medium",
+            "custom",
+          ],
+        },
+        maxWidth: { type: "integer", minimum: 2, maximum: 8192 },
+        maxHeight: { type: "integer", minimum: 2, maximum: 8192 },
+        targetFps: { type: "number", minimum: 1, maximum: 120 },
+        targetBitrateBps: { type: "integer", minimum: 64000 },
+        skipIfSmallerOrEqual: { type: "boolean" },
+      },
+    },
+  },
 ];

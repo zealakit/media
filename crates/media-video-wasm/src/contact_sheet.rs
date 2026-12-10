@@ -124,10 +124,24 @@ pub fn build_contact_sheet(
 
     let count = opts.tiles.len() as u32;
     let rows = count.div_ceil(cols);
-    let out_w = cols * cell_w + (cols + 1) * gap;
-    let out_h = rows * cell_h + (rows + 1) * gap;
+    let out_w = cols.saturating_mul(cell_w).saturating_add(cols.saturating_add(1).saturating_mul(gap));
+    let out_h = rows.saturating_mul(cell_h).saturating_add(rows.saturating_add(1).saturating_mul(gap));
+    let out_pixels = (out_w as usize)
+        .checked_mul(out_h as usize)
+        .ok_or_else(|| MediaWasmError::dimensions_exceeded(out_w, out_h, 8192, zealakit_media_common::CONTACT_SHEET_MAX_PIXELS as u64))?;
+    if out_pixels > zealakit_media_common::CONTACT_SHEET_MAX_PIXELS {
+        return Err(MediaWasmError::dimensions_exceeded(
+            out_w,
+            out_h,
+            8192,
+            zealakit_media_common::CONTACT_SHEET_MAX_PIXELS as u64,
+        ));
+    }
+    let rgba_bytes = out_pixels
+        .checked_mul(4)
+        .ok_or_else(|| MediaWasmError::dimensions_exceeded(out_w, out_h, 8192, zealakit_media_common::CONTACT_SHEET_MAX_PIXELS as u64))?;
 
-    let mut canvas = vec![0u8; (out_w as usize) * (out_h as usize) * 4];
+    let mut canvas = vec![0u8; rgba_bytes];
     for px in canvas.as_chunks_mut::<4>().0 {
         px[0] = 18;
         px[1] = 20;

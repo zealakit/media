@@ -5,6 +5,7 @@ import {
   getImageWasmSources,
   runAnalyzeWasm,
   runCompositeGridWasm,
+  runCompressWasm,
   runDecodeRgbaWasm,
   runProbeWasm,
   runRasterizeSvgWasm,
@@ -466,6 +467,9 @@ async function runInProcess(
   }
   if (req.type === "analyze") {
     return runAnalyzeWasm(req.bytes, req.options);
+  }
+  if (req.type === "compress") {
+    return runCompressWasm(req.bytes, req.options);
   }
   if (req.type === "rasterizeVector") {
     return runRasterizeSvgWasm(req.bytes, req.options);

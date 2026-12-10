@@ -13,6 +13,7 @@ pub enum MediaContainer {
     Wav,
     Mp3,
     Ogg,
+    Flac,
 }
 
 fn contains_svg_prefix(bytes: &[u8]) -> bool {
@@ -84,6 +85,9 @@ pub fn sniff_format(bytes: &[u8]) -> Result<MediaContainer, MediaWasmError> {
     }
     if bytes.starts_with(b"OggS") {
         return Ok(MediaContainer::Ogg);
+    }
+    if bytes.starts_with(b"fLaC") {
+        return Ok(MediaContainer::Flac);
     }
     if bytes.starts_with(b"ID3") || is_mpeg_audio_sync(bytes) {
         return Ok(MediaContainer::Mp3);

@@ -289,6 +289,13 @@ export type VideoCodecAdapter = {
         options?: MediaCallOptions,
       ) => Promise<Uint8Array>)
     | undefined;
+  readonly compressVideo?:
+    | ((
+        input: MediaInput,
+        plan: VideoCompressionPlan,
+        options: CompressVideoOptions,
+      ) => Promise<VideoCompressResult>)
+    | undefined;
 };
 
 export type AssignAudioMode = "replace" | "add";
@@ -433,4 +440,64 @@ export type ExportAnimationResult = {
   readonly height: number;
   readonly frameCount: number;
   readonly byteLength: number;
+};
+
+export type VideoCompressionStatus =
+  | "compressed"
+  | "clamped_no_upscale"
+  | "skipped_no_upscale"
+  | "kept_original_smaller"
+  | "transcode_required";
+
+export type VideoCompressionPreset =
+  | "360p"
+  | "480p"
+  | "720p"
+  | "1080p"
+  | "web-low"
+  | "web-medium"
+  | "custom";
+
+export type CompressVideoOptions = MediaCallOptions & {
+  readonly preset?: VideoCompressionPreset | undefined;
+  readonly maxWidth?: number | undefined;
+  readonly maxHeight?: number | undefined;
+  readonly targetFps?: number | undefined;
+  readonly targetBitrateBps?: number | undefined;
+  readonly codec?: "avc" | "hevc" | "vp9" | "av1" | undefined;
+  readonly keepAudio?: boolean | undefined;
+  readonly skipIfSmallerOrEqual?: boolean | undefined;
+};
+
+export type VideoCompressionPlan = {
+  readonly sourceMimeType?: string | undefined;
+  readonly sourceWidth: number;
+  readonly sourceHeight: number;
+  readonly targetWidth: number;
+  readonly targetHeight: number;
+  readonly sourceFps?: number | undefined;
+  readonly targetFps?: number | undefined;
+  readonly sourceBitrateBps?: number | undefined;
+  readonly targetBitrateBps: number;
+  readonly status: VideoCompressionStatus;
+  readonly upscalePrevented: boolean;
+  readonly needsTranscode: boolean;
+};
+
+export type VideoCompressResult = {
+  readonly data: Uint8Array;
+  readonly bytes: Uint8Array;
+  readonly mimeType: string;
+  readonly width: number;
+  readonly height: number;
+  readonly originalWidth: number;
+  readonly originalHeight: number;
+  readonly originalBytes: number;
+  readonly outputBytes: number;
+  readonly byteLength: number;
+  readonly targetFps?: number | undefined;
+  readonly targetBitrateBps: number;
+  readonly status: VideoCompressionStatus;
+  readonly upscalePrevented: boolean;
+  readonly transcoded: boolean;
 };
