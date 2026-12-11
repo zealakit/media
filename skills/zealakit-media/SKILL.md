@@ -230,3 +230,4 @@ Load only the reference file needed for your task:
 - **Core TS APIs, Pipelines, Runtime Config, Wasm Init & Error Codes:** [references/core-apis.md](./references/core-apis.md)
 - **24 AI `/tools` Catalog & LLM Provider Adapters (OpenAI/Gemini/Anthropic/MCP):** [references/ai-tools.md](./references/ai-tools.md)
 - **Native Rust Umbrella & Domain Crates + Feature Flags:** [references/rust-crates.md](./references/rust-crates.md)
+- **Monorepo & Package Overviews (9 Locales):** `README.md`, `docs/overview/overview.<locale>.md`, `docs/packages/{image,video,audio}/overview.<locale>.md`
