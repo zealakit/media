@@ -207,6 +207,23 @@ function checkTranslatedGroup(
   }
 }
 
+function checkSingleLineSwitcher(file, text, targets) {
+  const line = text
+    .split("\n")
+    .find((candidate) =>
+      targets.every((target) => candidate.includes(`](${base}/${target})`)),
+    );
+  if (!line) {
+    fail(`${file}: language links must be on a single line`);
+    return;
+  }
+  const expectedSeparatorCount = targets.length - 1;
+  const actualSeparatorCount = (line.match(/ · /g) ?? []).length;
+  if (actualSeparatorCount < expectedSeparatorCount) {
+    fail(`${file}: language links on switcher line must be separated by " · "`);
+  }
+}
+
 // 1. Legacy README_VI.md / README_CN.md must not exist
 for (const legacy of [
   "README_VI.md",
@@ -242,6 +259,7 @@ if (!existsSync(rootReadme)) {
       fail(`README.md: missing link to ${file}`);
     }
   }
+  checkSingleLineSwitcher("README.md", readmeText, rootOverviewFiles);
   for (const pkg of packages) {
     const pkgOverview = `docs/packages/${pkg.dir}/overview.en-US.md`;
     if (!readmeText.includes(`](${base}/${pkgOverview})`)) {
@@ -287,6 +305,7 @@ for (const pkg of packages) {
         fail(`${cardRel}: missing link to ${target}`);
       }
     }
+    checkSingleLineSwitcher(cardRel, cardText, pkgFiles);
   }
 }
 
