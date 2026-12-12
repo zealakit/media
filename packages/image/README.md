@@ -4,7 +4,7 @@
 
 Zero-dependency Rust + WebAssembly image processing core for browsers, Node.js, Workers, and AI agents.
 
-Status: **`1.0.0-beta.3` — beta pre-release; APIs may change until `1.0.0`.**
+Status: **`1.0.0-beta.4` — beta pre-release; APIs may change until `1.0.0`.**
 
 > **Note**
 > `@zealakit/media-image` has `"dependencies": {}` and `"peerDependencies": {}`. It supports JPEG, PNG, WebP (read/write), AVIF (encode via lazy sidecar), and static SVG 1.1 rasterization via a sandboxed lazy sidecar.

@@ -4,7 +4,7 @@
 
 Lõi xử lý ảnh Rust + WebAssembly không phụ thuộc thư viện ngoài dành cho trình duyệt, Node.js, Workers và AI agents.
 
-Trạng thái: **`1.0.0-beta.3` — bản beta tiền phát hành; API có thể thay đổi cho đến `1.0.0`.** Định dạng: JPEG, PNG, WebP (đọc/ghi), AVIF (mã hóa qua sidecar tải lười), SVG (raster hóa SVG tĩnh 1.1 an toàn qua sidecar tải lười), cùng codec tùy chỉnh qua `registerImageCodecAdapter`. Node runtime: `>=20` (`"dependencies": {}`). Giấy phép: MIT (`nqhed - Huy Ed. Nguyen`).
+Trạng thái: **`1.0.0-beta.4` — bản beta tiền phát hành; API có thể thay đổi cho đến `1.0.0`.** Định dạng: JPEG, PNG, WebP (đọc/ghi), AVIF (mã hóa qua sidecar tải lười), SVG (raster hóa SVG tĩnh 1.1 an toàn qua sidecar tải lười), cùng codec tùy chỉnh qua `registerImageCodecAdapter`. Node runtime: `>=20` (`"dependencies": {}`). Giấy phép: MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > `@zealakit/media-image` có `"dependencies": {}` và `"peerDependencies": {}`. SVG thô bị `probeImage` và `transformImage` từ chối có chủ đích (`MD2002_VECTOR_SVG_NOT_ALLOWED`); hãy gọi `rasterizeVector()` để kiểm tra và chuyển SVG tĩnh 1.1 sang raster an toàn.

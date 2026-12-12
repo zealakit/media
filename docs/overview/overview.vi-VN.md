@@ -6,7 +6,7 @@
 
 Bộ công cụ **Rust + WebAssembly** tốc độ cao, không phụ thuộc thư viện ngoài để xử lý **ảnh, video và âm thanh** trực tiếp trên trình duyệt, Node.js, Edge/Workers, chuỗi công cụ AI agent hoặc Rust thuần.
 
-Trạng thái: **`1.0.0-beta.3` — bản beta tiền phát hành; API có thể thay đổi cho đến `1.0.0`.** Môi trường: Node `>=20`, trình duyệt hiện đại, Web Workers, Rust native. Giấy phép: MIT (`nqhed - Huy Ed. Nguyen`).
+Trạng thái: **`1.0.0-beta.4` — bản beta tiền phát hành; API có thể thay đổi cho đến `1.0.0`.** Môi trường: Node `>=20`, trình duyệt hiện đại, Web Workers, Rust native. Giấy phép: MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > Không cần cài `ffmpeg`, không cần biên dịch C++ (`node-gyp`), không cần tải tệp lên server, và cùng một lõi Rust ổn định chạy trên trình duyệt, server và binary native.
@@ -194,7 +194,7 @@ Tổng cộng có **24 AI tools** tích hợp sẵn: **7 Image** + **9 Video** +
 
 ```toml
 [dependencies]
-zealakit-media = "1.0.0-beta.3"
+zealakit-media = "1.0.0-beta.4"
 ```
 
 ```rust

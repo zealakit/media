@@ -4,7 +4,7 @@
 
 Cœur Rust + WebAssembly sans dépendance pour l'inspection vidéo, le découpage par image clé ou précis, l'assemblage multi-segments, l'extraction d'images, les planches contact, les sous-titres et l'export GIF/WebP animé.
 
-Statut : **`1.0.0-beta.3` — pré-version bêta ; les API peuvent évoluer jusqu'à `1.0.0`.** Conteneurs : MP4, MOV, WebM, MKV (inspection) ; édition sans perte des conteneurs MP4/MOV ; export GIF89a et WebP animé. Environnement Node : `>=20` (`"dependencies": {}`). Licence : MIT (`nqhed - Huy Ed. Nguyen`).
+Statut : **`1.0.0-beta.4` — pré-version bêta ; les API peuvent évoluer jusqu'à `1.0.0`.** Conteneurs : MP4, MOV, WebM, MKV (inspection) ; édition sans perte des conteneurs MP4/MOV ; export GIF89a et WebP animé. Environnement Node : `>=20` (`"dependencies": {}`). Licence : MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > Dans les navigateurs, `@zealakit/media-video` utilise automatiquement WebCodecs lorsqu'il est disponible (`getVideoCapabilities()`) pour le découpage `accurate` et les images `uniform`/`interval`/`scene-delta`. Sous Node ou dans des environnements headless sans WebCodecs, utilisez `mode: "keyframe"` / `strategy: "keyframes"`, passez `fallbackToKeyframe: true` ou branchez un décodeur personnalisé via `registerVideoCodecAdapter()`.

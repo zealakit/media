@@ -6,7 +6,7 @@
 
 ブラウザ、Node.js、Edge/Workers、AIエージェントツールチェーン、ネイティブRust上で**画像・動画・音声**を直接処理するための高速・ゼロ依存な **Rust + WebAssembly** ツールキットです。
 
-ステータス: **`1.0.0-beta.3` — ベータプレリリース版；`1.0.0` までAPIが変更される可能性があります。** ランタイム: Node `>=20`、モダンブラウザ、Web Workers、ネイティブRust。ライセンス: MIT (`nqhed - Huy Ed. Nguyen`)。
+ステータス: **`1.0.0-beta.4` — ベータプレリリース版；`1.0.0` までAPIが変更される可能性があります。** ランタイム: Node `>=20`、モダンブラウザ、Web Workers、ネイティブRust。ライセンス: MIT (`nqhed - Huy Ed. Nguyen`)。
 
 > **Note**
 > `ffmpeg` バイナリのインストールやネイティブ C++ コンパイル (`node-gyp`)、ネットワークアップロードは不要で、同じ決定論的な Rust コアがブラウザ、サーバー、ネイティブバイナリで動作します。
@@ -194,7 +194,7 @@ console.log(result);
 
 ```toml
 [dependencies]
-zealakit-media = "1.0.0-beta.3"
+zealakit-media = "1.0.0-beta.4"
 ```
 
 ```rust

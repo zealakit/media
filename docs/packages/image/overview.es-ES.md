@@ -4,7 +4,7 @@
 
 Núcleo de procesamiento de imágenes en Rust + WebAssembly sin dependencias para navegadores, Node.js, Workers y agentes de IA.
 
-Estado: **`1.0.0-beta.3` — prelanzamiento beta; las API pueden cambiar hasta `1.0.0`.** Formatos: JPEG, PNG, WebP (lectura/escritura), AVIF (codificación mediante sidecar diferido), SVG (rasterización segura de SVG 1.1 estático mediante sidecar diferido), además de códecs personalizados vía `registerImageCodecAdapter`. Entorno Node: `>=20` (`"dependencies": {}`). Licencia: MIT (`nqhed - Huy Ed. Nguyen`).
+Estado: **`1.0.0-beta.4` — prelanzamiento beta; las API pueden cambiar hasta `1.0.0`.** Formatos: JPEG, PNG, WebP (lectura/escritura), AVIF (codificación mediante sidecar diferido), SVG (rasterización segura de SVG 1.1 estático mediante sidecar diferido), además de códecs personalizados vía `registerImageCodecAdapter`. Entorno Node: `>=20` (`"dependencies": {}`). Licencia: MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > `@zealakit/media-image` incluye `"dependencies": {}` y `"peerDependencies": {}`. `probeImage` y `transformImage` rechazan SVG sin procesar intencionadamente (`MD2002_VECTOR_SVG_NOT_ALLOWED`); llama a `rasterizeVector()` para validar y rasterizar SVG 1.1 estático de forma segura.

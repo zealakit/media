@@ -669,7 +669,10 @@ export async function compressAudio(
       true,
     );
   }
-  const bytes = await normalizeAudioInput(input, options.limits);
+  const bytes = await resolveDspBytes(
+    await normalizeAudioInput(input, options.limits),
+    options,
+  );
   const res = await runAudioOp<{
     readonly data: Uint8Array;
     readonly meta: {

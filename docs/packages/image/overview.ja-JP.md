@@ -4,7 +4,7 @@
 
 ブラウザ、Node.js、Workers、AI エージェント向けのゼロ依存 Rust + WebAssembly 画像処理コアです。
 
-ステータス: **`1.0.0-beta.3` — ベータプレリリース版；`1.0.0` までAPIが変更される可能性があります。** フォーマット: JPEG、PNG、WebP（読み書き）、AVIF（遅延サイドカーによるエンコード）、SVG（遅延サイドカーによる安全な静的 SVG 1.1 ラスタライズ）、さらに `registerImageCodecAdapter` によるカスタムコーデック。Node ランタイム: `>=20`（`"dependencies": {}`）。ライセンス: MIT (`nqhed - Huy Ed. Nguyen`)。
+ステータス: **`1.0.0-beta.4` — ベータプレリリース版；`1.0.0` までAPIが変更される可能性があります。** フォーマット: JPEG、PNG、WebP（読み書き）、AVIF（遅延サイドカーによるエンコード）、SVG（遅延サイドカーによる安全な静的 SVG 1.1 ラスタライズ）、さらに `registerImageCodecAdapter` によるカスタムコーデック。Node ランタイム: `>=20`（`"dependencies": {}`）。ライセンス: MIT (`nqhed - Huy Ed. Nguyen`)。
 
 > **Note**
 > `@zealakit/media-image` は `"dependencies": {}` および `"peerDependencies": {}` で提供されます。生の SVG は `probeImage` と `transformImage` により意図的に拒否されます（`MD2002_VECTOR_SVG_NOT_ALLOWED`）。静的 SVG 1.1 を安全に検証・ラスタライズするには `rasterizeVector()` を呼び出してください。

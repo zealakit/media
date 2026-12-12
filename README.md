@@ -6,7 +6,7 @@
 
 Fast, zero-dependency **Rust + WebAssembly** toolkit for processing **images, videos, and audio** directly in the browser, Node.js, Edge/Workers, AI agent toolchains, or native Rust.
 
-Status: **`1.0.0-beta.3` — beta pre-release; APIs may change until `1.0.0`.**
+Status: **`1.0.0-beta.4` — beta pre-release; APIs may change until `1.0.0`.**
 
 > **Note**
 > `@zealakit/media` requires no `ffmpeg` binary, no native C++ compilation (`node-gyp`), and no network uploads. The same deterministic Rust core runs in browsers, servers, and native binaries.

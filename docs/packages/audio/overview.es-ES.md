@@ -4,7 +4,7 @@
 
 Núcleo en Rust + WebAssembly sin dependencias para inspección de audio, remuestreo, normalización de sonoridad EBU R128, mejora de voz, recorte de silencio, pistas de cambio de hablante y división en fragmentos para Whisper/STT.
 
-Estado: **`1.0.0-beta.3` — prelanzamiento beta; las API pueden cambiar hasta `1.0.0`.** Formatos: decodificación WAV, MP3, OGG, FLAC, M4A/MP4, WebM (`AudioContext`/adaptador alternativo para formatos adicionales); codificación WAV y OGG (además de MP3 mediante `registerAudioEncoderAdapter`). Entorno Node: `>=20` (`"dependencies": {}`). Licencia: MIT (`nqhed - Huy Ed. Nguyen`).
+Estado: **`1.0.0-beta.4` — prelanzamiento beta; las API pueden cambiar hasta `1.0.0`.** Formatos: decodificación WAV, MP3, OGG, FLAC, M4A/MP4, WebM (`AudioContext`/adaptador alternativo para formatos adicionales); codificación WAV y OGG (además de MP3 mediante `registerAudioEncoderAdapter`). Entorno Node: `>=20` (`"dependencies": {}`). Licencia: MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > `@zealakit/media-audio` incluye `"dependencies": {}` y `"peerDependencies": {}`. Los codificadores integrados cubren `wav` y `ogg`; exportar `format: "mp3"` requiere registrar un codificador externo mediante `registerAudioEncoderAdapter()`.

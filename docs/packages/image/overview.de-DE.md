@@ -4,7 +4,7 @@
 
 Abhängigkeitsfreier Rust + WebAssembly-Bildverarbeitungskern für Browser, Node.js, Workers und KI-Agenten.
 
-Status: **`1.0.0-beta.3` — Beta-Vorabversion; APIs können sich bis `1.0.0` ändern.** Formate: JPEG, PNG, WebP (Lesen/Schreiben), AVIF (Codierung über Lazy-Sidecar), SVG (sichere statische SVG-1.1-Rasterung über Lazy-Sidecar) sowie benutzerdefinierte Codecs über `registerImageCodecAdapter`. Node-Laufzeit: `>=20` (`"dependencies": {}`). Lizenz: MIT (`nqhed - Huy Ed. Nguyen`).
+Status: **`1.0.0-beta.4` — Beta-Vorabversion; APIs können sich bis `1.0.0` ändern.** Formate: JPEG, PNG, WebP (Lesen/Schreiben), AVIF (Codierung über Lazy-Sidecar), SVG (sichere statische SVG-1.1-Rasterung über Lazy-Sidecar) sowie benutzerdefinierte Codecs über `registerImageCodecAdapter`. Node-Laufzeit: `>=20` (`"dependencies": {}`). Lizenz: MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > `@zealakit/media-image` wird mit `"dependencies": {}` und `"peerDependencies": {}` ausgeliefert. Rohes SVG wird von `probeImage` und `transformImage` absichtlich abgelehnt (`MD2002_VECTOR_SVG_NOT_ALLOWED`); rufen Sie `rasterizeVector()` auf, um statisches SVG 1.1 sicher zu validieren und zu rastern.

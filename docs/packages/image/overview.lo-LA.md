@@ -4,7 +4,7 @@
 
 ແກນປະມວນຜົນຮູບພາບ Rust + WebAssembly ແບບບໍ່ມີການເພິ່ງພາພາຍນອກ ສຳລັບບຣາວເຊີ, Node.js, Workers ແລະ AI agents.
 
-ສະຖານະ: **`1.0.0-beta.3` — ລຸ້ນ beta ກ່ອນປ່ອຍຈິງ; API ອາດປ່ຽນແປງໄດ້ຈົນເຖິງ `1.0.0`.** ຮູບແບບ: JPEG, PNG, WebP (ອ່ານ/ຂຽນ), AVIF (ເຂົ້າລະຫັດຜ່ານ sidecar ໂຫຼດຊ້າ), SVG (ແປງ SVG 1.1 ແບບຄົງທີ່ຢ່າງປອດໄພຜ່ານ sidecar ໂຫຼດຊ້າ), ພ້ອມ codec ກຳນົດເອງຜ່ານ `registerImageCodecAdapter`. ສະພາບແວດລ້ອມ Node: `>=20` (`"dependencies": {}`). ໃບອະນຸຍາດ: MIT (`nqhed - Huy Ed. Nguyen`).
+ສະຖານະ: **`1.0.0-beta.4` — ລຸ້ນ beta ກ່ອນປ່ອຍຈິງ; API ອາດປ່ຽນແປງໄດ້ຈົນເຖິງ `1.0.0`.** ຮູບແບບ: JPEG, PNG, WebP (ອ່ານ/ຂຽນ), AVIF (ເຂົ້າລະຫັດຜ່ານ sidecar ໂຫຼດຊ້າ), SVG (ແປງ SVG 1.1 ແບບຄົງທີ່ຢ່າງປອດໄພຜ່ານ sidecar ໂຫຼດຊ້າ), ພ້ອມ codec ກຳນົດເອງຜ່ານ `registerImageCodecAdapter`. ສະພາບແວດລ້ອມ Node: `>=20` (`"dependencies": {}`). ໃບອະນຸຍາດ: MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > `@zealakit/media-image` ມາພ້ອມ `"dependencies": {}` ແລະ `"peerDependencies": {}`. `probeImage` ແລະ `transformImage` ປະຕິເສດ SVG ດິບໂດຍເຈດຕະນາ (`MD2002_VECTOR_SVG_NOT_ALLOWED`); ໃຫ້ເອີ້ນ `rasterizeVector()` ເພື່ອກວດສອບ ແລະ ແປງ SVG 1.1 ແບບຄົງທີ່ຢ່າງປອດໄພ.

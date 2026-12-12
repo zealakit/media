@@ -409,13 +409,63 @@ pub fn compress_audio_bytes(
     };
 
     let probe = probe::probe_audio_bytes(data)?;
-    let pcm = resample::decode_audio_to_f32(data)?;
     let (p_sr, p_ch, p_depth) = resolve_audio_preset(opts.preset.as_deref());
+    let keep_orig = opts.keep_original_if_smaller.unwrap_or(true);
+    let req_bit_depth = opts.bit_depth.unwrap_or(p_depth);
+
+    // Fast path: avoid decoding full PCM when probe metadata already proves no downscale is needed.
+    if probe.sample_rate > 0 && probe.channels > 0 {
+        let req_sr_probe = opts.target_sample_rate.or(p_sr).unwrap_or(probe.sample_rate);
+        let req_ch_probe = opts.target_channels.or(p_ch).unwrap_or(probe.channels);
+        let mut probe_upscale = req_sr_probe > probe.sample_rate || req_ch_probe > probe.channels;
+        let probe_bit_depth = if let Some(src_depth) = probe.bit_depth {
+            if u16::from(req_bit_depth) > src_depth {
+                probe_upscale = true;
+                src_depth.min(u16::from(u8::MAX)) as u8
+            } else {
+                req_bit_depth
+            }
+        } else {
+            req_bit_depth
+        };
+        if let (Some(src_bps), Some(req_kbps)) = (probe.bitrate_bps, opts.target_bitrate_kbps) {
+            if u64::from(req_kbps) * 1000 > src_bps {
+                probe_upscale = true;
+            }
+        }
+        let target_sr_probe = req_sr_probe.min(probe.sample_rate);
+        let target_ch_probe = req_ch_probe.min(probe.channels).max(1);
+        let same_fmt_probe = target_fmt == probe.format;
+        let unchanged_probe = same_fmt_probe
+            && target_sr_probe == probe.sample_rate
+            && target_ch_probe == probe.channels
+            && probe
+                .bit_depth
+                .map(|d| u16::from(probe_bit_depth) >= d)
+                .unwrap_or(probe_bit_depth == 16);
+        if unchanged_probe && probe_upscale {
+            resample::validate_sample_rate(target_sr_probe)?;
+            return Ok((
+                data.to_vec(),
+                AudioCompressMeta {
+                    original_sample_rate: probe.sample_rate,
+                    original_channels: probe.channels,
+                    sample_rate: probe.sample_rate,
+                    channels: probe.channels,
+                    original_bytes: data.len(),
+                    output_bytes: data.len(),
+                    mime_type: audio_format_mime(probe.format).to_string(),
+                    status: CompressionStatus::SkippedNoUpscale,
+                    upscale_prevented: true,
+                },
+            ));
+        }
+    }
+
+    let pcm = resample::decode_audio_to_f32(data)?;
 
     let req_sr = opts.target_sample_rate.or(p_sr).unwrap_or(pcm.sample_rate);
     let req_ch = opts.target_channels.or(p_ch).unwrap_or(pcm.channels);
-    let req_bit_depth = opts.bit_depth.unwrap_or(p_depth);
-    let keep_orig = opts.keep_original_if_smaller.unwrap_or(true);
 
     let mut upscale_prevented = req_sr > pcm.sample_rate || req_ch > pcm.channels;
     let bit_depth = if let Some(src_depth) = probe.bit_depth {
@@ -472,7 +522,7 @@ pub fn compress_audio_bytes(
     };
     let mime_type = audio_format_mime(target_fmt).to_string();
 
-    if keep_orig && out_bytes.len() >= data.len() && unchanged_params {
+    if keep_orig && out_bytes.len() >= data.len() && (unchanged_params || opts.format.is_none()) {
         return Ok((
             data.to_vec(),
             AudioCompressMeta {

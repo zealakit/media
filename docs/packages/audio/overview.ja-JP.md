@@ -4,7 +4,7 @@
 
 ゼロ依存の Rust + WebAssembly による音声解析、リサンプリング、EBU R128 ラウドネス正規化、音声強調、無音トリミング、話者交代ヒント、Whisper/STT チャンク分割パッケージです。
 
-ステータス: **`1.0.0-beta.3` — ベータプレリリース版；`1.0.0` までAPIが変更される可能性があります。** フォーマット: WAV、MP3、OGG、FLAC、M4A/MP4、WebM デコード（追加フォーマットは `AudioContext`/アダプターへフォールバック）；WAV & OGG エンコード（`registerAudioEncoderAdapter` による MP3 も対応）。Node ランタイム: `>=20`（`"dependencies": {}`）。ライセンス: MIT (`nqhed - Huy Ed. Nguyen`)。
+ステータス: **`1.0.0-beta.4` — ベータプレリリース版；`1.0.0` までAPIが変更される可能性があります。** フォーマット: WAV、MP3、OGG、FLAC、M4A/MP4、WebM デコード（追加フォーマットは `AudioContext`/アダプターへフォールバック）；WAV & OGG エンコード（`registerAudioEncoderAdapter` による MP3 も対応）。Node ランタイム: `>=20`（`"dependencies": {}`）。ライセンス: MIT (`nqhed - Huy Ed. Nguyen`)。
 
 > **Note**
 > `@zealakit/media-audio` は `"dependencies": {}` および `"peerDependencies": {}` で提供されます。組み込みエンコーダーは `wav` と `ogg` をサポートしており、`format: "mp3"` の出力には `registerAudioEncoderAdapter()` で外部エンコーダーを登録する必要があります。

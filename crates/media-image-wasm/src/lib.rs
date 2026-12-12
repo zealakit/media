@@ -403,19 +403,31 @@ pub fn run_composite_grid(packed: &[u8], opts_bytes: &[u8]) -> Result<(Vec<u8>, 
         return Err(MediaWasmError::invalid_grid_spec("empty packed image buffer"));
     }
     let count = u32::from_le_bytes([packed[0], packed[1], packed[2], packed[3]]) as usize;
+    let max_possible = (packed.len() - 4) / 4;
+    if count > max_possible || count > 256 {
+        return Err(MediaWasmError::invalid_grid_spec(
+            "image count exceeds packed buffer bounds",
+        ));
+    }
     let mut pos = 4usize;
     let mut slices: Vec<&[u8]> = Vec::with_capacity(count);
     for _ in 0..count {
-        if pos + 4 > packed.len() {
+        let len_end = pos
+            .checked_add(4)
+            .ok_or_else(|| MediaWasmError::invalid_grid_spec("packed buffer offset overflow"))?;
+        if len_end > packed.len() {
             return Err(MediaWasmError::invalid_grid_spec("truncated image length"));
         }
         let len = u32::from_le_bytes([packed[pos], packed[pos + 1], packed[pos + 2], packed[pos + 3]]) as usize;
-        pos += 4;
-        if pos + len > packed.len() {
+        pos = len_end;
+        let slice_end = pos
+            .checked_add(len)
+            .ok_or_else(|| MediaWasmError::invalid_grid_spec("packed buffer length overflow"))?;
+        if slice_end > packed.len() {
             return Err(MediaWasmError::invalid_grid_spec("truncated image slice"));
         }
-        slices.push(&packed[pos..pos + len]);
-        pos += len;
+        slices.push(&packed[pos..slice_end]);
+        pos = slice_end;
     }
     let opts: CompositeGridOpts = if opts_bytes.is_empty() {
         CompositeGridOpts::default()
@@ -494,9 +506,16 @@ pub fn compress_image_bytes(
     bytes: &[u8],
     opts: &CompressImageOpts,
 ) -> Result<(Vec<u8>, ImageCompressMeta), MediaWasmError> {
+    if opts.max_width == Some(0) || opts.max_height == Some(0) {
+        return Err(MediaWasmError::corrupt_image(
+            "maxWidth and maxHeight must be >= 1",
+        ));
+    }
     let default_limits = LimitsOpts::default();
     let limits = opts.limits.as_ref().unwrap_or(&default_limits);
     let probe = probe_header(bytes, limits)?;
+    let orig_w = probe.display_width;
+    let orig_h = probe.display_height;
     let (preset_w, preset_h, preset_q) = resolve_image_preset(opts.preset.as_deref());
     let req_w = opts.max_width.or(preset_w);
     let req_h = opts.max_height.or(preset_h);
@@ -505,26 +524,27 @@ pub fn compress_image_bytes(
     let strip_all = opts.strip_all.unwrap_or(true);
     let has_metadata = probe.has_exif || probe.has_gps || probe.has_icc;
     let must_strip = strip_all && has_metadata;
+    let needs_orient = probe.orientation > 1;
 
     let (target_w, target_h, upscale_prevented) = match (req_w, req_h) {
-        (None, None) => (probe.width, probe.height, false),
+        (None, None) => (orig_w, orig_h, false),
         _ => {
-            let bw = req_w.unwrap_or(probe.width);
-            let bh = req_h.unwrap_or(probe.height);
-            if bw >= probe.width && bh >= probe.height {
-                (probe.width, probe.height, bw > probe.width || bh > probe.height)
+            let bw = req_w.unwrap_or(orig_w);
+            let bh = req_h.unwrap_or(orig_h);
+            if bw >= orig_w && bh >= orig_h {
+                (orig_w, orig_h, bw > orig_w || bh > orig_h)
             } else {
-                let scale = (f64::from(bw) / f64::from(probe.width))
-                    .min(f64::from(bh) / f64::from(probe.height))
+                let scale = (f64::from(bw) / f64::from(orig_w))
+                    .min(f64::from(bh) / f64::from(orig_h))
                     .min(1.0);
-                let nw = ((f64::from(probe.width) * scale).floor().max(1.0) as u32).min(probe.width);
-                let nh = ((f64::from(probe.height) * scale).floor().max(1.0) as u32).min(probe.height);
-                (nw, nh, bw > probe.width || bh > probe.height)
+                let nw = ((f64::from(orig_w) * scale).floor().max(1.0) as u32).min(orig_w);
+                let nh = ((f64::from(orig_h) * scale).floor().max(1.0) as u32).min(orig_h);
+                (nw, nh, bw > orig_w || bh > orig_h)
             }
         }
     };
 
-    let needs_resize = target_w < probe.width || target_h < probe.height;
+    let needs_resize = target_w < orig_w || target_h < orig_h;
     let out_fmt = opts
         .format
         .as_deref()
@@ -539,6 +559,7 @@ pub fn compress_image_bytes(
 
     if !needs_resize
         && !must_strip
+        && !needs_orient
         && out_fmt == probe.format
         && opts.max_bytes.is_none()
         && opts.quality.is_none()
@@ -547,10 +568,10 @@ pub fn compress_image_bytes(
         return Ok((
             bytes.to_vec(),
             ImageCompressMeta {
-                original_width: probe.width,
-                original_height: probe.height,
-                target_width: probe.width,
-                target_height: probe.height,
+                original_width: orig_w,
+                original_height: orig_h,
+                target_width: orig_w,
+                target_height: orig_h,
                 original_bytes: bytes.len(),
                 output_bytes: bytes.len(),
                 mime_type: probe.mime_type.to_string(),
@@ -563,11 +584,22 @@ pub fn compress_image_bytes(
     }
 
     let decoded = decode_image_rgba(bytes, probe.format)?;
-    let (rw, rh, rgba) = if needs_resize {
-        apply_resize(
-            decoded.rgba,
+    let (oriented_w, oriented_h, oriented_rgba) = if needs_orient {
+        let (ow, oh, buf) = apply_orientation(
+            &decoded.rgba,
             decoded.width,
             decoded.height,
+            probe.orientation,
+        );
+        (ow, oh, buf)
+    } else {
+        (decoded.width, decoded.height, decoded.rgba)
+    };
+    let (rw, rh, rgba) = if needs_resize {
+        apply_resize(
+            oriented_rgba,
+            oriented_w,
+            oriented_h,
             &ResizeOpts {
                 width: Some(target_w),
                 height: Some(target_h),
@@ -577,31 +609,35 @@ pub fn compress_image_bytes(
             },
         )?
     } else {
-        (decoded.width, decoded.height, decoded.rgba)
+        (oriented_w, oriented_h, oriented_rgba)
     };
 
     let mut q = base_quality;
     let (mut encoded, _) = encode_image_rgba(&rgba, rw, rh, out_fmt, q, [255, 255, 255, 255])?;
     if let Some(budget) = opts.max_bytes {
-        while encoded.len() > budget && q > 20 {
-            q = q.saturating_sub(12).max(20);
-            (encoded, _) = encode_image_rgba(&rgba, rw, rh, out_fmt, q, [255, 255, 255, 255])?;
+        if out_fmt == "jpeg" {
+            while encoded.len() > budget && q > 20 {
+                q = q.saturating_sub(12).max(20);
+                (encoded, _) =
+                    encode_image_rgba(&rgba, rw, rh, out_fmt, q, [255, 255, 255, 255])?;
+            }
         }
     }
 
     if keep_orig
         && !needs_resize
         && !must_strip
+        && !needs_orient
         && encoded.len() >= bytes.len()
         && out_fmt == probe.format
     {
         return Ok((
             bytes.to_vec(),
             ImageCompressMeta {
-                original_width: probe.width,
-                original_height: probe.height,
-                target_width: probe.width,
-                target_height: probe.height,
+                original_width: orig_w,
+                original_height: orig_h,
+                target_width: orig_w,
+                target_height: orig_h,
                 original_bytes: bytes.len(),
                 output_bytes: bytes.len(),
                 mime_type: probe.mime_type.to_string(),

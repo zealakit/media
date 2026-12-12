@@ -4,7 +4,7 @@
 
 Abhängigkeitsfreier Rust + WebAssembly-Kern für Audio-Inspektion, Resampling, EBU-R128-Lautheitsnormalisierung, Sprachverbesserung, Stille-Trimming, Sprecherwechsel-Hinweise und Whisper/STT-Chunk-Splitting.
 
-Status: **`1.0.0-beta.3` — Beta-Vorabversion; APIs können sich bis `1.0.0` ändern.** Formate: WAV-, MP3-, OGG-, FLAC-, M4A/MP4-, WebM-Decodierung (`AudioContext`/Adapter-Fallback für weitere Formate); WAV- & OGG-Encodierung (sowie MP3 über `registerAudioEncoderAdapter`). Node-Laufzeit: `>=20` (`"dependencies": {}`). Lizenz: MIT (`nqhed - Huy Ed. Nguyen`).
+Status: **`1.0.0-beta.4` — Beta-Vorabversion; APIs können sich bis `1.0.0` ändern.** Formate: WAV-, MP3-, OGG-, FLAC-, M4A/MP4-, WebM-Decodierung (`AudioContext`/Adapter-Fallback für weitere Formate); WAV- & OGG-Encodierung (sowie MP3 über `registerAudioEncoderAdapter`). Node-Laufzeit: `>=20` (`"dependencies": {}`). Lizenz: MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > `@zealakit/media-audio` wird mit `"dependencies": {}` und `"peerDependencies": {}` ausgeliefert. Integrierte Encoder decken `wav` und `ogg` ab; die Ausgabe von `format: "mp3"` erfordert das Registrieren eines externen Encoders über `registerAudioEncoderAdapter()`.

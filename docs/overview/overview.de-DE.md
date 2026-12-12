@@ -6,7 +6,7 @@
 
 Schnelles, abhängigkeitsfreies **Rust + WebAssembly**-Toolkit zur Verarbeitung von **Bildern, Videos und Audio** direkt im Browser, in Node.js, Edge/Workers, KI-Agent-Toolchains oder nativem Rust.
 
-Status: **`1.0.0-beta.3` — Beta-Vorabversion; APIs können sich bis `1.0.0` ändern.** Laufzeit: Node `>=20`, moderne Browser, Web Workers, natives Rust. Lizenz: MIT (`nqhed - Huy Ed. Nguyen`).
+Status: **`1.0.0-beta.4` — Beta-Vorabversion; APIs können sich bis `1.0.0` ändern.** Laufzeit: Node `>=20`, moderne Browser, Web Workers, natives Rust. Lizenz: MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > Kein `ffmpeg`-Binary zu installieren, keine native C++-Kompilierung (`node-gyp`), keine Netzwerk-Uploads erforderlich, und derselbe deterministische Rust-Kern läuft in Browsern, auf Servern und in nativen Binaries.
@@ -194,7 +194,7 @@ Es gibt **24 integrierte KI-Tools** in der Suite: **7 Image** + **9 Video** + **
 
 ```toml
 [dependencies]
-zealakit-media = "1.0.0-beta.3"
+zealakit-media = "1.0.0-beta.4"
 ```
 
 ```rust

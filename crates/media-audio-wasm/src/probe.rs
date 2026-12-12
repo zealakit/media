@@ -146,7 +146,9 @@ fn find_box_in_traks<'a>(moov: &'a [u8], handler: &[u8; 4]) -> Option<&'a [u8]> 
 fn probe_isobmff(data: &[u8]) -> Result<AudioProbeMeta, MediaWasmError> {
     let ftyp_end = (read_u32_be(data, 0).unwrap_or(12) as usize).min(data.len());
     let is_m4a = data.get(8..12) == Some(b"M4A ")
-        || data[8..ftyp_end].windows(4).any(|w| w == b"M4A ");
+        || data
+            .get(8..ftyp_end)
+            .is_some_and(|s| s.windows(4).any(|w| w == b"M4A "));
     let moov = find_box(data, b"moov")
         .ok_or_else(|| MediaWasmError::invalid_audio("ISO-BMFF stream missing moov box."))?;
 

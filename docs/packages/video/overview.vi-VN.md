@@ -4,7 +4,7 @@
 
 Gói Rust + WebAssembly không phụ thuộc thư viện ngoài để kiểm tra video, cắt keyframe/chính xác theo khung hình, ghép nối nhiều đoạn, trích xuất khung hình, tạo contact sheet, xử lý phụ đề và xuất GIF/Animated WebP.
 
-Trạng thái: **`1.0.0-beta.3` — bản beta tiền phát hành; API có thể thay đổi cho đến `1.0.0`.** Container: MP4, MOV, WebM, MKV (đọc thông số); chỉnh sửa container MP4/MOV không mất dữ liệu; xuất GIF89a & Animated WebP. Node runtime: `>=20` (`"dependencies": {}`). Giấy phép: MIT (`nqhed - Huy Ed. Nguyen`).
+Trạng thái: **`1.0.0-beta.4` — bản beta tiền phát hành; API có thể thay đổi cho đến `1.0.0`.** Container: MP4, MOV, WebM, MKV (đọc thông số); chỉnh sửa container MP4/MOV không mất dữ liệu; xuất GIF89a & Animated WebP. Node runtime: `>=20` (`"dependencies": {}`). Giấy phép: MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > Trên trình duyệt, `@zealakit/media-video` tự động dùng WebCodecs khi khả dụng (`getVideoCapabilities()`) cho chế độ cắt `accurate` và trích khung hình `uniform`/`interval`/`scene-delta`. Trong Node hoặc môi trường không có WebCodecs, hãy dùng `mode: "keyframe"` / `strategy: "keyframes"`, truyền `fallbackToKeyframe: true`, hoặc gắn bộ giải mã tùy chỉnh qua `registerVideoCodecAdapter()`.

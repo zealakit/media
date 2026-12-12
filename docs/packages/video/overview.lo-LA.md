@@ -4,7 +4,7 @@
 
 ແກນ Rust + WebAssembly ແບບບໍ່ມີການເພິ່ງພາພາຍນອກ ສຳລັບການກວດສອບວິດີໂອ, ການຕັດແບບ keyframe/ແມ່ນຍຳ, ການຕໍ່ຫຼາຍສ່ວນ, ການດຶງເຟຣມ, contact sheets, ຄຳບັນຍາຍ ແລະ ການສົ່ງອອກ GIF/Animated WebP.
 
-ສະຖານະ: **`1.0.0-beta.3` — ລຸ້ນ beta ກ່ອນປ່ອຍຈິງ; API ອາດປ່ຽນແປງໄດ້ຈົນເຖິງ `1.0.0`.** Container: MP4, MOV, WebM, MKV (ກວດສອບ); ແກ້ໄຂ container MP4/MOV ແບບບໍ່ສູນເສຍຄຸນນະພາບ; ສົ່ງອອກ GIF89a & Animated WebP. ສະພາບແວດລ້ອມ Node: `>=20` (`"dependencies": {}`). ໃບອະນຸຍາດ: MIT (`nqhed - Huy Ed. Nguyen`).
+ສະຖານະ: **`1.0.0-beta.4` — ລຸ້ນ beta ກ່ອນປ່ອຍຈິງ; API ອາດປ່ຽນແປງໄດ້ຈົນເຖິງ `1.0.0`.** Container: MP4, MOV, WebM, MKV (ກວດສອບ); ແກ້ໄຂ container MP4/MOV ແບບບໍ່ສູນເສຍຄຸນນະພາບ; ສົ່ງອອກ GIF89a & Animated WebP. ສະພາບແວດລ້ອມ Node: `>=20` (`"dependencies": {}`). ໃບອະນຸຍາດ: MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > ໃນບຣາວເຊີ, `@zealakit/media-video` ໃຊ້ WebCodecs ໂດຍອັດຕະໂນມັດເມື່ອມີໃຫ້ໃຊ້ (`getVideoCapabilities()`) ສຳລັບການຕັດແບບ `accurate` ແລະ ເຟຣມ `uniform`/`interval`/`scene-delta`. ໃນ Node ຫຼື ສະພາບແວດລ້ອມທີ່ບໍ່ມີ WebCodecs, ໃຫ້ໃຊ້ `mode: "keyframe"` / `strategy: "keyframes"`, ສົ່ງ `fallbackToKeyframe: true` ຫຼື ເຊື່ອມຕໍ່ຕົວຖອດລະຫັດກຳນົດເອງຜ່ານ `registerVideoCodecAdapter()`.

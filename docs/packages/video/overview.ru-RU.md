@@ -4,7 +4,7 @@
 
 Инструмент на Rust + WebAssembly без зависимостей для инспекции видео, обрезки по ключевым кадрам или с точностью до кадра, многосегментной склейки, извлечения кадров, контакт-листов, субтитров и экспорта GIF/Animated WebP.
 
-Статус: **`1.0.0-beta.3` — бета-предрелиз; API могут меняться до `1.0.0`.** Контейнеры: MP4, MOV, WebM, MKV (инспекция); редактирование контейнеров MP4/MOV без перекодирования; экспорт GIF89a и Animated WebP. Среда Node: `>=20` (`"dependencies": {}`). Лицензия: MIT (`nqhed - Huy Ed. Nguyen`).
+Статус: **`1.0.0-beta.4` — бета-предрелиз; API могут меняться до `1.0.0`.** Контейнеры: MP4, MOV, WebM, MKV (инспекция); редактирование контейнеров MP4/MOV без перекодирования; экспорт GIF89a и Animated WebP. Среда Node: `>=20` (`"dependencies": {}`). Лицензия: MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > В браузерах `@zealakit/media-video` автоматически использует WebCodecs при наличии (`getVideoCapabilities()`) для точной обрезки `accurate` и извлечения кадров `uniform`/`interval`/`scene-delta`. В Node или headless-средах без WebCodecs используйте `mode: "keyframe"` / `strategy: "keyframes"`, передавайте `fallbackToKeyframe: true` или подключайте пользовательский декодер через `registerVideoCodecAdapter()`.

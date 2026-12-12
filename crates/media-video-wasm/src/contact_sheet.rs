@@ -152,12 +152,23 @@ pub fn build_contact_sheet(
     let mut offset = 0usize;
     let mut tile_metas = Vec::with_capacity(opts.tiles.len());
     for (idx, tile) in opts.tiles.iter().enumerate() {
-        let frame_bytes = (tile.width as usize) * (tile.height as usize) * 4;
-        if offset + frame_bytes > packed_rgba.len() {
+        if tile.width == 0 || tile.height == 0 {
+            return Err(MediaWasmError::invalid_container(
+                "contact sheet tile dimensions must be >= 1",
+            ));
+        }
+        let frame_bytes = (tile.width as usize)
+            .checked_mul(tile.height as usize)
+            .and_then(|p| p.checked_mul(4))
+            .ok_or_else(|| MediaWasmError::invalid_container("contact sheet tile size overflow"))?;
+        let end = offset
+            .checked_add(frame_bytes)
+            .ok_or_else(|| MediaWasmError::invalid_container("contact sheet buffer offset overflow"))?;
+        if end > packed_rgba.len() {
             return Err(MediaWasmError::empty_or_truncated(packed_rgba.len()));
         }
-        let frame = &packed_rgba[offset..offset + frame_bytes];
-        offset += frame_bytes;
+        let frame = &packed_rgba[offset..end];
+        offset = end;
 
         let col = (idx as u32) % cols;
         let row = (idx as u32) / cols;

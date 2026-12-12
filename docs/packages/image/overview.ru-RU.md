@@ -4,7 +4,7 @@
 
 Ядро обработки изображений на Rust + WebAssembly без зависимостей для браузеров, Node.js, Workers и ИИ-агентов.
 
-Статус: **`1.0.0-beta.3` — бета-предрелиз; API могут меняться до `1.0.0`.** Форматы: JPEG, PNG, WebP (чтение/запись), AVIF (кодирование через ленивый sidecar), SVG (безопасная растеризация статического SVG 1.1 через ленивый sidecar), плюс пользовательские кодеки через `registerImageCodecAdapter`. Среда Node: `>=20` (`"dependencies": {}`). Лицензия: MIT (`nqhed - Huy Ed. Nguyen`).
+Статус: **`1.0.0-beta.4` — бета-предрелиз; API могут меняться до `1.0.0`.** Форматы: JPEG, PNG, WebP (чтение/запись), AVIF (кодирование через ленивый sidecar), SVG (безопасная растеризация статического SVG 1.1 через ленивый sidecar), плюс пользовательские кодеки через `registerImageCodecAdapter`. Среда Node: `>=20` (`"dependencies": {}`). Лицензия: MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > `@zealakit/media-image` поставляется с `"dependencies": {}` и `"peerDependencies": {}`. Сырой SVG намеренно отклоняется `probeImage` и `transformImage` (`MD2002_VECTOR_SVG_NOT_ALLOWED`); вызывайте `rasterizeVector()` для безопасной проверки и растеризации статического SVG 1.1.

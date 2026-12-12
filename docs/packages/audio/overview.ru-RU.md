@@ -4,7 +4,7 @@
 
 Ядро на Rust + WebAssembly без зависимостей для инспекции аудио, ресемплинга, нормализации громкости по EBU R128, улучшения речи, обрезки тишины, подсказок смены диктора и нарезки на чанки для Whisper/STT.
 
-Статус: **`1.0.0-beta.3` — бета-предрелиз; API могут меняться до `1.0.0`.** Форматы: декодирование WAV, MP3, OGG, FLAC, M4A/MP4, WebM (`AudioContext`/адаптер для дополнительных форматов); кодирование WAV и OGG (плюс MP3 через `registerAudioEncoderAdapter`). Среда Node: `>=20` (`"dependencies": {}`). Лицензия: MIT (`nqhed - Huy Ed. Nguyen`).
+Статус: **`1.0.0-beta.4` — бета-предрелиз; API могут меняться до `1.0.0`.** Форматы: декодирование WAV, MP3, OGG, FLAC, M4A/MP4, WebM (`AudioContext`/адаптер для дополнительных форматов); кодирование WAV и OGG (плюс MP3 через `registerAudioEncoderAdapter`). Среда Node: `>=20` (`"dependencies": {}`). Лицензия: MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > `@zealakit/media-audio` поставляется с `"dependencies": {}` и `"peerDependencies": {}`. Встроенные энкодеры поддерживают `wav` и `ogg`; для вывода `format: "mp3"` требуется зарегистрировать внешний энкодер через `registerAudioEncoderAdapter()`.

@@ -4,7 +4,7 @@
 
 Cœur de traitement d'images Rust + WebAssembly sans dépendance pour navigateurs, Node.js, Workers et agents IA.
 
-Statut : **`1.0.0-beta.3` — pré-version bêta ; les API peuvent évoluer jusqu'à `1.0.0`.** Formats : JPEG, PNG, WebP (lecture/écriture), AVIF (encodage via sidecar différé), SVG (rastérisation statique SVG 1.1 sûre via sidecar différé), plus codecs personnalisés via `registerImageCodecAdapter`. Environnement Node : `>=20` (`"dependencies": {}`). Licence : MIT (`nqhed - Huy Ed. Nguyen`).
+Statut : **`1.0.0-beta.4` — pré-version bêta ; les API peuvent évoluer jusqu'à `1.0.0`.** Formats : JPEG, PNG, WebP (lecture/écriture), AVIF (encodage via sidecar différé), SVG (rastérisation statique SVG 1.1 sûre via sidecar différé), plus codecs personnalisés via `registerImageCodecAdapter`. Environnement Node : `>=20` (`"dependencies": {}`). Licence : MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > `@zealakit/media-image` est livré avec `"dependencies": {}` et `"peerDependencies": {}`. Le SVG brut est intentionnellement rejeté par `probeImage` et `transformImage` (`MD2002_VECTOR_SVG_NOT_ALLOWED`) ; appelez `rasterizeVector()` pour valider et rastériser un SVG 1.1 statique en toute sécurité.

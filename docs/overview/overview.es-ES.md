@@ -6,7 +6,7 @@
 
 Kit de herramientas **Rust + WebAssembly** rápido y sin dependencias para procesar **imágenes, vídeo y audio** directamente en el navegador, Node.js, Edge/Workers, herramientas de agentes de IA o Rust nativo.
 
-Estado: **`1.0.0-beta.3` — prelanzamiento beta; las API pueden cambiar hasta `1.0.0`.** Entorno: Node `>=20`, navegadores modernos, Web Workers, Rust nativo. Licencia: MIT (`nqhed - Huy Ed. Nguyen`).
+Estado: **`1.0.0-beta.4` — prelanzamiento beta; las API pueden cambiar hasta `1.0.0`.** Entorno: Node `>=20`, navegadores modernos, Web Workers, Rust nativo. Licencia: MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > Sin binario `ffmpeg` que instalar, sin compilación nativa C++ (`node-gyp`), sin subidas de red requeridas, y el mismo núcleo Rust determinista funciona en navegadores, servidores y binarios nativos.
@@ -194,7 +194,7 @@ Hay **24 herramientas de IA integradas** en la suite: **7 Image** + **9 Video** 
 
 ```toml
 [dependencies]
-zealakit-media = "1.0.0-beta.3"
+zealakit-media = "1.0.0-beta.4"
 ```
 
 ```rust

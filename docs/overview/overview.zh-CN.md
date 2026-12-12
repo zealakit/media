@@ -6,7 +6,7 @@
 
 快速、零外部依赖的 **Rust + WebAssembly** 多媒体套件，支持直接在浏览器、Node.js、Edge/Workers、AI Agent 工具链及原生 Rust 中处理**图像、视频与音频**。
 
-状态：**`1.0.0-beta.3` — beta 预发布版本；在 `1.0.0` 之前 API 可能调整。** 运行环境：Node `>=20`、现代浏览器、Web Workers、原生 Rust。协议：MIT (`nqhed - Huy Ed. Nguyen`)。
+状态：**`1.0.0-beta.4` — beta 预发布版本；在 `1.0.0` 之前 API 可能调整。** 运行环境：Node `>=20`、现代浏览器、Web Workers、原生 Rust。协议：MIT (`nqhed - Huy Ed. Nguyen`)。
 
 > **Note**
 > 无需安装 `ffmpeg` 命令行工具，无需本地 C++ 编译（`node-gyp`），无需上传文件到后端，同一套确定性的 Rust 内核跨端通用。
@@ -194,7 +194,7 @@ console.log(result);
 
 ```toml
 [dependencies]
-zealakit-media = "1.0.0-beta.3"
+zealakit-media = "1.0.0-beta.4"
 ```
 
 ```rust

@@ -4,7 +4,7 @@
 
 Gói Rust + WebAssembly không phụ thuộc thư viện ngoài để kiểm tra âm thanh, đổi tần số lấy mẫu, chuẩn hóa âm lượng EBU R128, lọc rõ giọng nói, cắt khoảng lặng, gợi ý đổi người nói và chia đoạn cho Whisper/STT.
 
-Trạng thái: **`1.0.0-beta.3` — bản beta tiền phát hành; API có thể thay đổi cho đến `1.0.0`.** Định dạng: giải mã WAV, MP3, OGG, FLAC, M4A/MP4, WebM (`AudioContext`/adapter dự phòng cho định dạng mở rộng); mã hóa WAV & OGG (kèm MP3 qua `registerAudioEncoderAdapter`). Node runtime: `>=20` (`"dependencies": {}`). Giấy phép: MIT (`nqhed - Huy Ed. Nguyen`).
+Trạng thái: **`1.0.0-beta.4` — bản beta tiền phát hành; API có thể thay đổi cho đến `1.0.0`.** Định dạng: giải mã WAV, MP3, OGG, FLAC, M4A/MP4, WebM (`AudioContext`/adapter dự phòng cho định dạng mở rộng); mã hóa WAV & OGG (kèm MP3 qua `registerAudioEncoderAdapter`). Node runtime: `>=20` (`"dependencies": {}`). Giấy phép: MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > `@zealakit/media-audio` có `"dependencies": {}` và `"peerDependencies": {}`. Bộ mã hóa tích hợp sẵn hỗ trợ `wav` và `ogg`; để xuất `format: "mp3"`, cần đăng ký bộ mã hóa ngoài qua `registerAudioEncoderAdapter()`.

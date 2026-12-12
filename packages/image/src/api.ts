@@ -353,18 +353,30 @@ export async function compressImage(
     );
   }
   const bytes = await normalizeMediaInput(input);
+  const serializableOpts: CompressImageOptions = {
+    preset: options?.preset,
+    maxWidth: options?.maxWidth,
+    maxHeight: options?.maxHeight,
+    quality: options?.quality,
+    format: options?.format,
+    maxBytes: options?.maxBytes,
+    keepOriginalIfSmaller: options?.keepOriginalIfSmaller,
+    stripMetadata: options?.stripMetadata,
+    limits: options?.limits,
+  };
   return dispatchImageJob<ImageCompressResult>(
     (jobId) => ({
       type: "compress",
       jobId,
       bytes,
-      options: options ?? {},
+      options: serializableOpts,
     }),
     {
       worker: options?.worker,
       signal: options?.signal,
       onProgress: options?.onProgress,
       timeoutMs: options?.timeoutMs,
+      transfer: options?.transferInput ? [bytes.buffer] : undefined,
     },
   );
 }

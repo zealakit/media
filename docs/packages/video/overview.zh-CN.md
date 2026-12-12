@@ -4,7 +4,7 @@
 
 零依赖的 Rust + WebAssembly 视频处理核心包，支持容器探测、关键帧与逐帧精确裁剪、多段拼接、抽帧、时间轴缩略图网格、字幕处理与 GIF/动态 WebP 导出。
 
-状态：**`1.0.0-beta.3` — beta 预发布版本；在 `1.0.0` 之前 API 可能调整。** 容器：MP4、MOV、WebM、MKV（探测）；MP4/MOV 无损容器编辑；GIF89a 与动态 WebP 导出。Node 运行时：`>=20`（`"dependencies": {}`）。协议：MIT (`nqhed - Huy Ed. Nguyen`)。
+状态：**`1.0.0-beta.4` — beta 预发布版本；在 `1.0.0` 之前 API 可能调整。** 容器：MP4、MOV、WebM、MKV（探测）；MP4/MOV 无损容器编辑；GIF89a 与动态 WebP 导出。Node 运行时：`>=20`（`"dependencies": {}`）。协议：MIT (`nqhed - Huy Ed. Nguyen`)。
 
 > **Note**
 > 在支持 WebCodecs 的浏览器中，`@zealakit/media-video` 会自动使用 WebCodecs（`getVideoCapabilities()`）执行 `accurate` 裁剪及 `uniform`/`interval`/`scene-delta` 抽帧。在 Node 或无 WebCodecs 的无头环境中，请使用 `mode: "keyframe"` / `strategy: "keyframes"`、传入 `fallbackToKeyframe: true`，或通过 `registerVideoCodecAdapter()` 接入自定义解码器。

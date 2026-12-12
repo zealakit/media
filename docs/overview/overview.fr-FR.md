@@ -6,7 +6,7 @@
 
 Boîte à outils **Rust + WebAssembly** rapide et sans dépendance pour traiter **images, vidéos et audio** directement dans le navigateur, Node.js, Edge/Workers, les chaînes d'outils d'agents IA ou en Rust natif.
 
-Statut : **`1.0.0-beta.3` — pré-version bêta ; les API peuvent évoluer jusqu'à `1.0.0`.** Environnement : Node `>=20`, navigateurs modernes, Web Workers, Rust natif. Licence : MIT (`nqhed - Huy Ed. Nguyen`).
+Statut : **`1.0.0-beta.4` — pré-version bêta ; les API peuvent évoluer jusqu'à `1.0.0`.** Environnement : Node `>=20`, navigateurs modernes, Web Workers, Rust natif. Licence : MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > Aucun binaire `ffmpeg` à installer, aucune compilation C++ native (`node-gyp`), aucun envoi réseau requis, et le même cœur Rust déterministe s'exécute dans les navigateurs, les serveurs et les binaires natifs.
@@ -194,7 +194,7 @@ La suite comprend **24 outils IA intégrés** : **7 Image** + **9 Video** + **8 
 
 ```toml
 [dependencies]
-zealakit-media = "1.0.0-beta.3"
+zealakit-media = "1.0.0-beta.4"
 ```
 
 ```rust

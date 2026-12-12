@@ -4,7 +4,7 @@
 
 Zero-dependency Rust + WebAssembly video inspection, keyframe/accurate trimming, multi-segment splicing, frame extraction, contact sheets, subtitles, and GIF/Animated WebP export.
 
-Status: **`1.0.0-beta.3` — beta pre-release; APIs may change until `1.0.0`.** Containers: MP4, MOV, WebM, MKV (probe); MP4/MOV lossless container edits; GIF89a & Animated WebP export. Node runtime: `>=20` (`"dependencies": {}`). License: MIT (`nqhed - Huy Ed. Nguyen`).
+Status: **`1.0.0-beta.4` — beta pre-release; APIs may change until `1.0.0`.** Containers: MP4, MOV, WebM, MKV (probe); MP4/MOV lossless container edits; GIF89a & Animated WebP export. Node runtime: `>=20` (`"dependencies": {}`). License: MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > In browsers, `@zealakit/media-video` uses WebCodecs automatically when available (`getVideoCapabilities()`) for `accurate` trim and `uniform`/`interval`/`scene-delta` frames. In Node or headless environments without WebCodecs, use `mode: "keyframe"` / `strategy: "keyframes"`, pass `fallbackToKeyframe: true`, or plug in a custom decoder via `registerVideoCodecAdapter()`.

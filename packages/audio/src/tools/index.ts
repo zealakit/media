@@ -467,7 +467,7 @@ export function toMcpTools(
   return defs.map((t) => {
     const readOnlyHint =
       t.name === "media_audio_inspect" ||
-      t.name === "media_audio_detect_silence" ||
+      t.name === "media_audio_analyze_segments" ||
       t.name === "media_audio_speaker_hints";
     return {
       name: t.name,

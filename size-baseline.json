@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0-beta.3",
+  "version": "1.0.0-beta.4",
   "ceilingsGzBytes": {
     "packages/image/dist/index.js": 18432,
     "packages/image/wasm/media_image_wasm.wasm": 460800,
@@ -8,5 +8,14 @@
     "packages/video/wasm/media_video_wasm.wasm": 327680,
     "packages/audio/dist/index.js": 18432,
     "packages/audio/wasm/media_audio_wasm.wasm": 491520
+  },
+  "lastMeasuredGzBytes": {
+    "packages/image/dist/index.js": 338,
+    "packages/image/wasm/media_image_wasm.wasm": 298962,
+    "packages/image/wasm/media_image_svg_wasm.wasm": 165770,
+    "packages/video/dist/index.js": 339,
+    "packages/video/wasm/media_video_wasm.wasm": 145246,
+    "packages/audio/dist/index.js": 324,
+    "packages/audio/wasm/media_audio_wasm.wasm": 267670
   }
 }

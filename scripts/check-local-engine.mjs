@@ -20,15 +20,20 @@ for (const p of manifests) {
   for (const sec of ["dependencies", "devDependencies", "peerDependencies"]) {
     const deps = pkg[sec] ?? {};
     for (const [name, ver] of Object.entries(deps)) {
-      if (typeof ver === "string" && ver.startsWith("link:")) {
+      if (
+        typeof ver === "string" &&
+        (ver.startsWith("link:") || ver.startsWith("file:"))
+      ) {
         localLinks.push(`${path.relative(root, p)} -> ${sec}.${name}: ${ver}`);
       }
     }
   }
 }
 
-console.log(
-  localLinks.length === 0
-    ? "check-local-engine: no local link: dependencies present."
-    : `check-local-engine: ${localLinks.length} pre-publish local link(s):\n${localLinks.join("\n")}`,
-);
+if (localLinks.length > 0) {
+  console.error(
+    `check-local-engine: ${localLinks.length} pre-publish local link(s):\n${localLinks.join("\n")}`,
+  );
+  process.exit(1);
+}
+console.log("check-local-engine: no local link:/file: dependencies present.");

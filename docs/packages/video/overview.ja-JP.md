@@ -4,7 +4,7 @@
 
 ゼロ依存の Rust + WebAssembly による動画解析、キーフレーム/フレーム単位のトリミング、複数セグメント結合、フレーム抽出、コンタクトシート、字幕処理、GIF/アニメーション WebP エクスポートパッケージです。
 
-ステータス: **`1.0.0-beta.3` — ベータプレリリース版；`1.0.0` までAPIが変更される可能性があります。** コンテナ: MP4、MOV、WebM、MKV（解析）；MP4/MOV ロスレスコンテナ編集；GIF89a およびアニメーション WebP エクスポート。Node ランタイム: `>=20`（`"dependencies": {}`）。ライセンス: MIT (`nqhed - Huy Ed. Nguyen`)。
+ステータス: **`1.0.0-beta.4` — ベータプレリリース版；`1.0.0` までAPIが変更される可能性があります。** コンテナ: MP4、MOV、WebM、MKV（解析）；MP4/MOV ロスレスコンテナ編集；GIF89a およびアニメーション WebP エクスポート。Node ランタイム: `>=20`（`"dependencies": {}`）。ライセンス: MIT (`nqhed - Huy Ed. Nguyen`)。
 
 > **Note**
 > ブラウザでは、利用可能な場合 `@zealakit/media-video` が自動的に WebCodecs（`getVideoCapabilities()`）を使用して `accurate` トリムや `uniform`/`interval`/`scene-delta` フレーム抽出を行います。WebCodecs のない Node やヘッドレス環境では、`mode: "keyframe"` / `strategy: "keyframes"` を使用するか、`fallbackToKeyframe: true` を渡すか、`registerVideoCodecAdapter()` でカスタムデコーダーを登録してください。

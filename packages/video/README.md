@@ -4,7 +4,7 @@
 
 Zero-dependency Rust + WebAssembly video inspection, keyframe/accurate trimming, multi-segment splicing, frame extraction, contact sheets, subtitles, and GIF/Animated WebP export.
 
-Status: **`1.0.0-beta.3` — beta pre-release; APIs may change until `1.0.0`.**
+Status: **`1.0.0-beta.4` — beta pre-release; APIs may change until `1.0.0`.**
 
 > **Note**
 > `@zealakit/media-video` has `"dependencies": {}` and `"peerDependencies": {}`. It supports MP4/MOV/WebM/MKV probe, lossless MP4/MOV container edits, subtitle parsing/remapping, and WebCodecs or custom `VideoCodecAdapter` pixel decoding.

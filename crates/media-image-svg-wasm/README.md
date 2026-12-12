@@ -2,7 +2,7 @@
 
 Sandboxed pure-Rust SVG 1.1 static XML validator and rasterizer (`crates/media-image-svg-wasm`), backing the lazy SVG sidecar in `@zealakit/media-image` (`rasterizeVector`) and the optional `svg` feature in `zealakit-media`.
 
-- **Crate version:** `1.0.0-beta.3`
+- **Crate version:** `1.0.0-beta.4`
 - **npm counterpart:** `@zealakit/media-image` (`rasterizeVector`)
 - **License:** MIT (`nqhed - Huy Ed. Nguyen`)
 
@@ -10,7 +10,7 @@ Sandboxed pure-Rust SVG 1.1 static XML validator and rasterizer (`crates/media-i
 
 ```toml
 [dependencies]
-zealakit-media-image-svg = "1.0.0-beta.3"
+zealakit-media-image-svg = "1.0.0-beta.4"
 ```
 
 ## Example

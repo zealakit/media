@@ -314,5 +314,5 @@ if (errors.length > 0) {
   process.exit(1);
 }
 console.log(
-  `check-readmes: verified root symlink, ${rootOverviewFiles.length} root overviews, ${pkgOverviewCount} package overviews, and ${packages.length} package npm cards.`,
+  `check-readmes: verified root README.md, ${rootOverviewFiles.length} root overviews, ${pkgOverviewCount} package overviews, and ${packages.length} package npm cards.`,
 );

@@ -195,6 +195,7 @@ pub fn plan_video_compression(
 
     let src_bps: Option<u32> = track
         .bitrate_bps
+        .or(probe.bitrate_bps)
         .filter(|&b| b > 0)
         .map(|b| b.min(u64::from(u32::MAX)) as u32);
     let target_bitrate_bps = match src_bps {
@@ -213,7 +214,7 @@ pub fn plan_video_compression(
     };
     let bitrate_unchanged = match src_bps {
         Some(sb) => target_bitrate_bps >= sb,
-        None => opts.target_bitrate_bps.is_none() && opts.preset.is_some() && dims_unchanged,
+        None => opts.target_bitrate_bps.is_none() && dims_unchanged,
     };
 
     let already_within_target = dims_unchanged && fps_unchanged && bitrate_unchanged;

@@ -4,7 +4,7 @@
 
 ແກນ Rust + WebAssembly ແບບບໍ່ມີການເພິ່ງພາພາຍນອກ ສຳລັບການກວດສອບສຽງ, ການປ່ຽນຄວາມຖີ່ຕົວຢ່າງ, ການປັບຄວາມດັງ EBU R128, ການເສີມສຽງເວົ້າ, ການຕັດຊ່ວງງຽບ, ຄຳແນະນຳການປ່ຽນຜູ້ເວົ້າ ແລະ ການແບ່ງສ່ວນສຳລັບ Whisper/STT.
 
-ສະຖານະ: **`1.0.0-beta.3` — ລຸ້ນ beta ກ່ອນປ່ອຍຈິງ; API ອາດປ່ຽນແປງໄດ້ຈົນເຖິງ `1.0.0`.** ຮູບແບບ: ຖອດລະຫັດ WAV, MP3, OGG, FLAC, M4A/MP4, WebM (`AudioContext`/adapter ສຳຮອງສຳລັບຮູບແບບເພີ່ມເຕີມ); ເຂົ້າລະຫັດ WAV & OGG (ພ້ອມ MP3 ຜ່ານ `registerAudioEncoderAdapter`). ສະພາບແວດລ້ອມ Node: `>=20` (`"dependencies": {}`). ໃບອະນຸຍາດ: MIT (`nqhed - Huy Ed. Nguyen`).
+ສະຖານະ: **`1.0.0-beta.4` — ລຸ້ນ beta ກ່ອນປ່ອຍຈິງ; API ອາດປ່ຽນແປງໄດ້ຈົນເຖິງ `1.0.0`.** ຮູບແບບ: ຖອດລະຫັດ WAV, MP3, OGG, FLAC, M4A/MP4, WebM (`AudioContext`/adapter ສຳຮອງສຳລັບຮູບແບບເພີ່ມເຕີມ); ເຂົ້າລະຫັດ WAV & OGG (ພ້ອມ MP3 ຜ່ານ `registerAudioEncoderAdapter`). ສະພາບແວດລ້ອມ Node: `>=20` (`"dependencies": {}`). ໃບອະນຸຍາດ: MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > `@zealakit/media-audio` ມາພ້ອມ `"dependencies": {}` ແລະ `"peerDependencies": {}`. ຕົວເຂົ້າລະຫັດໃນຕົວຮອງຮັບ `wav` ແລະ `ogg`; ການສົ່ງອອກ `format: "mp3"` ຕ້ອງການລົງທະບຽນຕົວເຂົ້າລະຫັດພາຍນອກຜ່ານ `registerAudioEncoderAdapter()`.

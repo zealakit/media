@@ -4,7 +4,7 @@
 
 Zero-dependency Rust + WebAssembly audio inspection, resampling, EBU R128 loudness normalization, speech enhancement, silence trimming, speaker-turn hints, and Whisper/STT chunk splitting.
 
-Status: **`1.0.0-beta.3` — beta pre-release; APIs may change until `1.0.0`.** Formats: WAV, MP3, OGG, FLAC, M4A/MP4, WebM decode (`AudioContext`/adapter fallback for extra formats); WAV & OGG encode (plus MP3 via `registerAudioEncoderAdapter`). Node runtime: `>=20` (`"dependencies": {}`). License: MIT (`nqhed - Huy Ed. Nguyen`).
+Status: **`1.0.0-beta.4` — beta pre-release; APIs may change until `1.0.0`.** Formats: WAV, MP3, OGG, FLAC, M4A/MP4, WebM decode (`AudioContext`/adapter fallback for extra formats); WAV & OGG encode (plus MP3 via `registerAudioEncoderAdapter`). Node runtime: `>=20` (`"dependencies": {}`). License: MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > `@zealakit/media-audio` ships with `"dependencies": {}` and `"peerDependencies": {}`. Built-in encoders cover `wav` and `ogg`; outputting `format: "mp3"` requires registering an external encoder via `registerAudioEncoderAdapter()`.

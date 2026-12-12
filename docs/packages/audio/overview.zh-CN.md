@@ -4,7 +4,7 @@
 
 零依赖的 Rust + WebAssembly 音频处理核心包，支持探测、重采样、EBU R128 响度归一化、人声增强、静音裁剪、说话人切换提示以及面向 Whisper/STT 的智能切片。
 
-状态：**`1.0.0-beta.3` — beta 预发布版本；在 `1.0.0` 之前 API 可能调整。** 支持格式：WAV、MP3、OGG、FLAC、M4A/MP4、WebM 解码（额外格式可回退至 `AudioContext`/适配器）；WAV 与 OGG 编码（以及通过 `registerAudioEncoderAdapter` 扩展 MP3）。Node 运行时：`>=20`（`"dependencies": {}`）。协议：MIT (`nqhed - Huy Ed. Nguyen`)。
+状态：**`1.0.0-beta.4` — beta 预发布版本；在 `1.0.0` 之前 API 可能调整。** 支持格式：WAV、MP3、OGG、FLAC、M4A/MP4、WebM 解码（额外格式可回退至 `AudioContext`/适配器）；WAV 与 OGG 编码（以及通过 `registerAudioEncoderAdapter` 扩展 MP3）。Node 运行时：`>=20`（`"dependencies": {}`）。协议：MIT (`nqhed - Huy Ed. Nguyen`)。
 
 > **Note**
 > `@zealakit/media-audio` 保持 `"dependencies": {}` 与 `"peerDependencies": {}`。内置编码器覆盖 `wav` 与 `ogg`；输出 `format: "mp3"` 需要通过 `registerAudioEncoderAdapter()` 注册外部编码器。
