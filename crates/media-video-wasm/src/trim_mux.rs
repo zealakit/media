@@ -50,6 +50,7 @@ pub struct MuxMp4Opts {
     pub height: u32,
     pub timescale: Option<u32>,
     pub codec: Option<String>,
+    pub decoder_config: Option<Vec<u8>>,
     pub chunks: Vec<MuxChunkMeta>,
 }
 
@@ -209,6 +210,17 @@ pub fn mux_mp4_from_chunks(chunks_buf: &[u8], opts: &MuxMp4Opts) -> Result<Vec<u
         Some("hevc") => *b"hvc1",
         _ => *b"avc1",
     };
+    if let Some(cfg) = &opts.decoder_config {
+        if !cfg.is_empty() {
+            let cfg_fourcc = match opts.codec.as_deref() {
+                Some("vp9") => *b"vpcC",
+                Some("av1") => *b"av1C",
+                Some("hevc") => *b"hvcC",
+                _ => *b"avcC",
+            };
+            stsd_entry.extend_from_slice(&make_box(&cfg_fourcc, cfg));
+        }
+    }
     let entry_box = make_box(&fourcc, &stsd_entry);
     let mut stsd_body = vec![0u8; 8];
     stsd_body[4..8].copy_from_slice(&1u32.to_be_bytes());

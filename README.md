@@ -2,269 +2,48 @@
 
 ![Zealakit Media cover](https://github.com/zealakit/media/blob/main/assets/images/media-cover.jpg?raw=true)
 
+[English](https://github.com/zealakit/media/blob/main/docs/overview/overview.en-US.md) · [Tiếng Việt](https://github.com/zealakit/media/blob/main/docs/overview/overview.vi-VN.md) · [中文](https://github.com/zealakit/media/blob/main/docs/overview/overview.zh-CN.md) · [Русский](https://github.com/zealakit/media/blob/main/docs/overview/overview.ru-RU.md) · [Español](https://github.com/zealakit/media/blob/main/docs/overview/overview.es-ES.md) · [日本語](https://github.com/zealakit/media/blob/main/docs/overview/overview.ja-JP.md) · [ລາວ](https://github.com/zealakit/media/blob/main/docs/overview/overview.lo-LA.md) · [Français](https://github.com/zealakit/media/blob/main/docs/overview/overview.fr-FR.md) · [Deutsch](https://github.com/zealakit/media/blob/main/docs/overview/overview.de-DE.md)
+
 Fast, zero-dependency **Rust + WebAssembly** toolkit for processing **images, videos, and audio** directly in the browser, Node.js, Edge/Workers, AI agent toolchains, or native Rust.
 
-> **Why `@zealakit/media`?** No `ffmpeg` binary to install, no native C++ compilation (`node-gyp`), no network uploads required, and the same deterministic Rust core runs in browsers, servers, and native binaries.
+Status: **`1.0.0-beta.4` — beta pre-release; APIs may change until `1.0.0`.**
 
-- **Version:** `1.0.0-beta.3`
-- **Runtime:** Node `>=20`, modern browsers, Web Workers, native Rust
-- **License:** MIT (`nqhed - Huy Ed. Nguyen`)
+> **Note**
+> `@zealakit/media` requires no `ffmpeg` binary, no native C++ compilation (`node-gyp`), and no network uploads. The same deterministic Rust core runs in browsers, servers, and native binaries.
 
-Read in [Tiếng Việt](./README_VI.md) | [中文](./README_CN.md)
+## Highlights
 
----
+- **Image processing (`@zealakit/media-image`)**: Resize, crop, AI optimization (`optimizeImageForAi`), PII redaction, color palette extraction, ThumbHash placeholders, and lazy SVG sidecar rasterization.
+- **Video processing (`@zealakit/media-video`)**: MP4/MOV/WebM/MKV probing, zero-reencode keyframe trimming, multi-segment splicing, frame extraction, contact sheets, and SRT/VTT subtitle remapping.
+- **Audio & speech (`@zealakit/media-audio`)**: WAV/MP3/OGG/FLAC/M4A decoding, EBU R128 loudness normalization, speech enhancement, silence trimming, and Whisper/STT chunk splitting.
 
-## 1. Which Package Should I Install?
-
-Pick **only** the domain you need. Every core package is standalone with zero runtime npm dependencies (`"dependencies": {}`).
-
-| What you want to do | Install | Highlights | Docs |
-| --- | --- | --- | --- |
-| Process images (resize, crop, AI optimization, PII redaction, color palette, SVG) | `npm install @zealakit/media-image` | JPEG, PNG, WebP, AVIF, SVG sidecar, `runImagePipeline`, `/tools` | [Image Docs](./packages/image/README.md) |
-| Edit/inspect video (trim, splice, frame extraction, contact sheets, subtitles, GIF/WebP) | `npm install @zealakit/media-video` | MP4/MOV/WebM probe, zero-reencode cut, frame extract, SRT/VTT, `/tools` | [Video Docs](./packages/video/README.md) |
-| Process audio & prepare speech for STT/Whisper (normalize, enhance, split chunks) | `npm install @zealakit/media-audio` | WAV/MP3/OGG/FLAC/M4A, EBU R128 loudness, speech enhance, STT split, `/tools` | [Audio Docs](./packages/audio/README.md) |
-| Native Rust CLI / backend | `cargo add zealakit-media` | Single Rust facade crate (`image`, `video`, `audio`, `avif`, `svg`) | [Rust Crate Docs](./crates/zealakit-media/README.md) |
-
----
-
-## 2. 5-Minute Quick Starts
-
-Every processing function takes a `Uint8Array`, `ArrayBuffer`, `Blob`, or browser `File` as input.
-
-### 2A. Image Processing (`@zealakit/media-image`)
-
-```ts
-import { readFile, writeFile } from "node:fs/promises";
-import {
-  analyzeImage,
-  optimizeImageForAi,
-  rasterizeVector,
-  runImagePipeline,
-} from "@zealakit/media-image";
-
-const input = new Uint8Array(await readFile("photo.jpg"));
-
-// 1. Multi-step pipeline: fix EXIF orientation, resize, keep copyright, strip GPS, save as WebP
-const clean = await runImagePipeline(input, {
-  steps: [
-    { op: "orient" },
-    { op: "resize", options: { width: 1200, fit: "inside" } },
-    {
-      op: "metadata",
-      policy: { stripSensitive: true, retainFields: ["copyright", "orientation"] },
-    },
-    { op: "encode", format: "webp", quality: 82 },
-  ],
-});
-await writeFile("photo.webp", clean.data);
-console.log("GPS stripped:", clean.metadataReport?.gpsStripped);
-
-// 2. Shrink & clean an image under a strict Vision-AI token/byte budget
-const aiReady = await optimizeImageForAi(input, { preset: "vision-high" });
-
-// 3. Extract dominant colors, ThumbHash blur placeholder, and duplicate-detection hashes
-const analysis = await analyzeImage(input, {
-  paletteMaxColors: 5,
-  placeholderKind: "thumbhash",
-  fingerprints: true,
-});
-
-// 4. Safely convert a static SVG into PNG/WebP (loaded lazily in a sidecar Wasm module)
-const svgBytes = new TextEncoder().encode(
-  '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><circle cx="64" cy="64" r="48" fill="#2563eb"/></svg>',
-);
-const png = await rasterizeVector(svgBytes, { format: "png", width: 512 });
-```
-
-### 2B. Video Processing (`@zealakit/media-video`)
-
-```ts
-import { readFile, writeFile } from "node:fs/promises";
-import {
-  extractVideoFrames,
-  formatSubtitles,
-  parseSubtitles,
-  probeVideo,
-  remapSubtitles,
-  trimVideo,
-} from "@zealakit/media-video";
-
-const mp4 = new Uint8Array(await readFile("clip.mp4"));
-
-// 1. Inspect container, tracks, FPS, HDR/color metadata, and keyframes without full decode
-const info = await probeVideo(mp4);
-console.log(`${info.width}x${info.height} @ ${info.fps}fps (${info.durationMs}ms)`);
-
-// 2. Zero-reencode keyframe trim (5s to 15s)
-const trimmed = await trimVideo(mp4, {
-  startMs: 5_000,
-  endMs: 15_000,
-  mode: "keyframe",
-});
-await writeFile("clip-trimmed.mp4", trimmed.data);
-
-// 3. Remap subtitles to match kept segments
-const cues = parseSubtitles("1\n00:00:06,000 --> 00:00:08,500\nHello world!\n");
-const shifted = remapSubtitles(cues, [{ startMs: 5_000, endMs: 15_000 }]);
-const vttText = formatSubtitles(shifted, "vtt");
-
-// 4. Grab 4 uniform WebP frames (in Node without WebCodecs, use strategy: "keyframes" or a codec adapter)
-const frames = await extractVideoFrames(mp4, {
-  strategy: "keyframes",
-  count: 4,
-  format: "webp",
-  maxDimension: 640,
-});
-```
-
-### 2C. Audio & Speech Preparation (`@zealakit/media-audio`)
-
-```ts
-import { readFile, writeFile } from "node:fs/promises";
-import {
-  analyzeAudioSegments,
-  enhanceSpeech,
-  probeAudio,
-  splitAudioForStt,
-} from "@zealakit/media-audio";
-
-const wav = new Uint8Array(await readFile("podcast.wav"));
-
-// 1. Inspect codec, sample rate, channels, duration
-const info = await probeAudio(wav);
-console.log(`${info.codec} ${info.sampleRate}Hz ${info.channels}ch ${info.durationMs}ms`);
-
-// 2. Clean up voice recordings: balance segment loudness (-16 LUFS), reduce background floor, cap peaks
-const enhanced = await enhanceSpeech(wav, { targetLufs: -16, format: "wav" });
-
-// 3. Split long audio at natural silence valleys into Whisper/STT-safe 30s chunks
-const stt = await splitAudioForStt(enhanced.data, {
-  format: "wav",
-  sampleRate: 16_000,
-  channels: 1,
-  maxChunkDurationMs: 30_000,
-});
-for (const chunk of stt.chunks) {
-  await writeFile(`chunk-${chunk.index}.wav`, chunk.data);
-}
-
-// 4. Inspect speech vs silence segments + speaker-turn hints
-const analysis = await analyzeAudioSegments(wav);
-```
-
-### 2D. AI Agent `/tools` (Gemini, OpenAI, Anthropic, MCP)
-
-Each core package exports a sandboxed `/tools` subpath (`@zealakit/media-image/tools`, `@zealakit/media-video/tools`, `@zealakit/media-audio/tools`) with schema definitions and adapters for every major LLM SDK. Files stay on your storage host via `fileRef` — the model never handles raw binary buffers directly.
-
-```ts
-import {
-  MEDIA_IMAGE_TOOL_DEFINITIONS,
-  createMediaToolExecutor,
-  toOpenAiTools,
-} from "@zealakit/media-image/tools";
-
-const store = new Map<string, Uint8Array>();
-
-const executor = createMediaToolExecutor({
-  getBytes: async (ref) => {
-    const bytes = store.get(ref);
-    if (!bytes) throw new Error(`Unknown fileRef: ${ref}`);
-    return bytes;
-  },
-  putBytes: async (bytes) => {
-    const ref = `mem_${store.size + 1}`;
-    store.set(ref, bytes);
-    return ref;
-  },
-});
-
-// 1. Register tool schemas with OpenAI (or toGeminiTools / toAnthropicTools / toMcpTools)
-const openAiTools = toOpenAiTools(MEDIA_IMAGE_TOOL_DEFINITIONS);
-
-// 2. When the model returns a tool call:
-const result = await executor.execute("media_image_optimize_for_ai", {
-  fileRef: "mem_1",
-  preset: "vision-high",
-});
-console.log(result);
-```
-
-There are **24 built-in AI tools** across the suite: **7 Image** + **9 Video** + **8 Audio**. See each core README for the full list.
-
-### 2E. Native Rust (`zealakit-media`)
-
-```toml
-[dependencies]
-zealakit-media = "1.0.0-beta.3"
-```
-
-```rust
-use zealakit_media::image::{probe_image, transform_image, LimitsOpts, ResizeOpts, TransformOpts};
-
-let meta = probe_image(&bytes, &LimitsOpts::default())?;
-let out = transform_image(
-    &bytes,
-    None,
-    &TransformOpts {
-        resize: Some(ResizeOpts { width: Some(512), height: None, ..Default::default() }),
-        ..Default::default()
-    },
-)?;
-```
-
-Need smaller compile times? Install only what you need (`zealakit-media-image`, `zealakit-media-video`, `zealakit-media-audio`, `zealakit-media-image-avif`, `zealakit-media-image-svg`, or `zealakit-media-common`). See [crates/zealakit-media/README.md](./crates/zealakit-media/README.md) for how each crate fits together.
-
----
-
-## 3. Common Beginner Gotchas & Tips
-
-- **Getting `MD2002_VECTOR_SVG_NOT_ALLOWED` on an `.svg` file?**
-  `probeImage` and `transformImage` intentionally reject raw SVG so untrusted XML cannot sneak into raster pipelines. Call `rasterizeVector(svgBytes, { format: "png" })` first to validate and rasterize static SVG 1.1 safely.
-- **Process hanging or worker errors in Node/tests?**
-  In browsers, `worker: "auto"` offloads jobs onto a Web Worker pool automatically. In Node CLI tools or bundlers without module workers, pass `{ worker: false }` per call or configure globally:
-  ```ts
-  import { configureImageRuntime, disposeImageWorkers } from "@zealakit/media-image";
-  configureImageRuntime({ worker: false });
-  // Or if using workers, call disposeImageWorkers() before exiting
-  ```
-- **Need progress bars, cancellation, or memory caps?**
-  Every core async call accepts `{ signal, timeoutMs, onProgress, limits }`:
-  ```ts
-  const ac = new AbortController();
-  const res = await transformImage(bytes, {
-    resize: { width: 800 },
-    signal: ac.signal,
-    timeoutMs: 10_000,
-    onProgress: (ev) => console.log(`${ev.stage}: ${Math.round(ev.progress * 100)}%`),
-  });
-  ```
-- **Custom CDN or strict CSP for `.wasm` files?**
-  Call `initImageWasm(coreSource, avifSource?)` / `initImageSvgWasm(svgSource)` / `initVideoWasm(urlOrModule)` / `initAudioWasm(urlOrModule)` once at startup. Image worker pools forward configured `WasmSource`s to spawned workers automatically, and `initImageWasm` eagerly validates `avifSource` when provided.
-- **Accurate video trim or non-keyframe frame extraction?**
-  `trimVideo({ mode: "accurate" })` and `extractVideoFrames({ strategy: "uniform" | "interval" | "scene-delta" })` require a registered `VideoCodecAdapter` (`registerVideoCodecAdapter`) to demux and decode compressed video frames (or `fallbackToKeyframe: true` on `trimVideo` to fall back to GOP keyframe trimming).
-- **Handling failures predictably:**
-  Check `err instanceof MediaError` and switch on `err.code` (`MD1001`..`MD4005`) and `err.recoverable`.
-
----
-
-## 4. Runnable Examples
-
-Ready-to-run projects live in [`examples/`](./examples):
-
-- [`examples/nextjs`](./examples/nextjs) — Next.js App Router SSR + CSR tester (`pnpm dev:nextjs`)
-- [`examples/node-ai`](./examples/node-ai) — Node.js AI pipeline & `/tools` demos
-
----
-
-## 5. Contributing & Monorepo Commands
+## Quick Install
 
 ```bash
-pnpm install                  # Install JS workspace dependencies
-pnpm build                    # Build all TypeScript packages (and bundle Wasm assets)
-pnpm test                     # Run node:test suite across all packages
-pnpm typecheck                # TypeScript verification
-pnpm cargo:test               # Run native Rust unit & integration tests
-pnpm format:check && pnpm lint
+npm install @zealakit/media-image
+npm install @zealakit/media-video
+npm install @zealakit/media-audio
+# or native Rust
+cargo add zealakit-media
 ```
 
-See [`CHANGELOG.md`](./CHANGELOG.md) for unreleased changes.
+## Packages
+
+- [`@zealakit/media-image`](https://github.com/zealakit/media/blob/main/docs/packages/image/overview.en-US.md) — Zero-dependency Rust + WebAssembly image processing core (`JPEG`, `PNG`, `WebP`, `AVIF`, `SVG`).
+- [`@zealakit/media-video`](https://github.com/zealakit/media/blob/main/docs/packages/video/overview.en-US.md) — Video inspection, keyframe/accurate trimming, splicing, frame extraction, and subtitles.
+- [`@zealakit/media-audio`](https://github.com/zealakit/media/blob/main/docs/packages/audio/overview.en-US.md) — Audio inspection, resampling, EBU R128 normalization, speech enhancement, and STT chunking.
+- [`zealakit-media`](https://github.com/zealakit/media/blob/main/crates/zealakit-media/README.md) — Native Rust facade crate (`image`, `video`, `audio`, `avif`, `svg`).
+
+## Releases
+
+- [Changelog](https://github.com/zealakit/media/blob/main/CHANGELOG.md)
+
+---
+
+### 👉 [Read full documentation](https://github.com/zealakit/media/blob/main/docs/overview/overview.en-US.md)
+
+---
+
+## License
+
+MIT. See [LICENSE](https://github.com/zealakit/media/blob/main/LICENSE).

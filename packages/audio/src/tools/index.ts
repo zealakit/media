@@ -1,5 +1,6 @@
 import {
   analyzeAudioSegments,
+  compressAudio,
   convertAudio,
   detectSpeakerHints,
   enhanceSpeech,
@@ -10,6 +11,7 @@ import {
 } from "../api.js";
 import {
   MediaError,
+  type AudioCompressionPreset,
   type AudioOutputFormat,
   type MediaDomain,
   type MediaErrorCode,
@@ -348,6 +350,50 @@ export function createMediaToolExecutor(
             data: res as unknown as Readonly<Record<string, unknown>>,
           };
         }
+        case "media_audio_compress": {
+          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const res = await compressAudio(bytes, {
+            limits,
+            preset: args["preset"] as AudioCompressionPreset | undefined,
+            format: args["format"] as "wav" | "ogg" | undefined,
+            targetSampleRate:
+              typeof args["targetSampleRate"] === "number"
+                ? args["targetSampleRate"]
+                : undefined,
+            targetChannels:
+              args["targetChannels"] === 1 || args["targetChannels"] === 2
+                ? args["targetChannels"]
+                : undefined,
+            bitDepth:
+              args["bitDepth"] === 8 || args["bitDepth"] === 16
+                ? args["bitDepth"]
+                : undefined,
+            targetBitrateKbps:
+              typeof args["targetBitrateKbps"] === "number"
+                ? args["targetBitrateKbps"]
+                : undefined,
+            keepOriginalIfSmaller:
+              typeof args["keepOriginalIfSmaller"] === "boolean"
+                ? args["keepOriginalIfSmaller"]
+                : undefined,
+          });
+          const outputRef = await host.putBytes(res.bytes, res.mimeType);
+          return {
+            ok: true,
+            data: {
+              outputRef,
+              mimeType: res.mimeType,
+              sampleRate: res.sampleRate,
+              channels: res.channels,
+              originalSampleRate: res.originalSampleRate,
+              originalChannels: res.originalChannels,
+              originalBytes: res.originalBytes,
+              outputBytes: res.outputBytes,
+              status: res.status,
+              upscalePrevented: res.upscalePrevented,
+            },
+          };
+        }
         default:
           throw new MediaError(
             "MD1006_INVALID_TOOL_ARGS",
@@ -421,7 +467,7 @@ export function toMcpTools(
   return defs.map((t) => {
     const readOnlyHint =
       t.name === "media_audio_inspect" ||
-      t.name === "media_audio_detect_silence" ||
+      t.name === "media_audio_analyze_segments" ||
       t.name === "media_audio_speaker_hints";
     return {
       name: t.name,

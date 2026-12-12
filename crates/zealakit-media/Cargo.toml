@@ -27,9 +27,9 @@ video = ["dep:zealakit-media-video"]
 audio = ["dep:zealakit-media-audio"]
 
 [dependencies]
-zealakit-media-common = { version = "1.0.0-beta.3", path = "../media-common" }
-zealakit-media-image = { version = "1.0.0-beta.3", path = "../media-image-wasm", optional = true }
-zealakit-media-image-avif = { version = "1.0.0-beta.3", path = "../media-image-avif-wasm", optional = true }
-zealakit-media-image-svg = { version = "1.0.0-beta.3", path = "../media-image-svg-wasm", optional = true }
-zealakit-media-video = { version = "1.0.0-beta.3", path = "../media-video-wasm", optional = true }
-zealakit-media-audio = { version = "1.0.0-beta.3", path = "../media-audio-wasm", optional = true }
+zealakit-media-common = { version = "1.0.0-beta.4", path = "../media-common" }
+zealakit-media-image = { version = "1.0.0-beta.4", path = "../media-image-wasm", optional = true }
+zealakit-media-image-avif = { version = "1.0.0-beta.4", path = "../media-image-avif-wasm", optional = true }
+zealakit-media-image-svg = { version = "1.0.0-beta.4", path = "../media-image-svg-wasm", optional = true }
+zealakit-media-video = { version = "1.0.0-beta.4", path = "../media-video-wasm", optional = true }
+zealakit-media-audio = { version = "1.0.0-beta.4", path = "../media-audio-wasm", optional = true }

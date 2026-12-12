@@ -15,28 +15,25 @@ pub struct AudioProbeMeta {
 }
 
 pub fn probe_audio_bytes(data: &[u8]) -> Result<AudioProbeMeta, MediaWasmError> {
-    if data.len() < 12 {
-        return Err(MediaWasmError::empty_or_truncated(data.len()));
+    if data.len() > zealakit_media_common::AUDIO_MAX_BYTES {
+        return Err(MediaWasmError::input_too_large(
+            data.len() as u64,
+            zealakit_media_common::AUDIO_MAX_BYTES as u64,
+        ));
     }
-    if &data[0..4] == b"RIFF" && &data[8..12] == b"WAVE" {
-        return probe_wav(data);
+    match zealakit_media_common::sniff_format(data)? {
+        zealakit_media_common::MediaContainer::Wav => probe_wav(data),
+        zealakit_media_common::MediaContainer::Ogg => probe_ogg(data),
+        zealakit_media_common::MediaContainer::Flac => probe_flac(data),
+        zealakit_media_common::MediaContainer::WebM
+        | zealakit_media_common::MediaContainer::Mkv => probe_webm(data),
+        zealakit_media_common::MediaContainer::Mp3 => probe_mp3(data),
+        zealakit_media_common::MediaContainer::Mp4
+        | zealakit_media_common::MediaContainer::Mov => probe_isobmff(data),
+        _ => Err(MediaWasmError::unsupported_format(
+            "buffer is not a supported audio container",
+        )),
     }
-    if &data[0..4] == b"OggS" {
-        return probe_ogg(data);
-    }
-    if &data[0..4] == b"fLaC" {
-        return probe_flac(data);
-    }
-    if data[0..4] == [0x1A, 0x45, 0xDF, 0xA3] {
-        return probe_webm(data);
-    }
-    if &data[0..3] == b"ID3" || (data[0] == 0xFF && (data[1] & 0xE0) == 0xE0) {
-        return probe_mp3(data);
-    }
-    if data.len() >= 12 && &data[4..8] == b"ftyp" {
-        return probe_isobmff(data);
-    }
-    Err(MediaWasmError::invalid_audio("Unrecognized audio container."))
 }
 
 fn probe_flac(data: &[u8]) -> Result<AudioProbeMeta, MediaWasmError> {
@@ -149,7 +146,9 @@ fn find_box_in_traks<'a>(moov: &'a [u8], handler: &[u8; 4]) -> Option<&'a [u8]> 
 fn probe_isobmff(data: &[u8]) -> Result<AudioProbeMeta, MediaWasmError> {
     let ftyp_end = (read_u32_be(data, 0).unwrap_or(12) as usize).min(data.len());
     let is_m4a = data.get(8..12) == Some(b"M4A ")
-        || data[8..ftyp_end].windows(4).any(|w| w == b"M4A ");
+        || data
+            .get(8..ftyp_end)
+            .is_some_and(|s| s.windows(4).any(|w| w == b"M4A "));
     let moov = find_box(data, b"moov")
         .ok_or_else(|| MediaWasmError::invalid_audio("ISO-BMFF stream missing moov box."))?;
 

@@ -1,6 +1,7 @@
 import { MediaError } from "../types.js";
 import type {
   CompositeGridOptions,
+  CompressImageOptions,
   ImageAnalysisOptions,
   ImageRedactionRegion,
   ImageTransformOptions,
@@ -14,6 +15,7 @@ import {
   initImageWasm,
   runAnalyzeWasm,
   runCompositeGridWasm,
+  runCompressWasm,
   runDecodeRgbaWasm,
   runProbeWasm,
   runRasterizeSvgWasm,
@@ -35,6 +37,12 @@ export type ImageWorkerRequest =
       readonly bytes: Uint8Array;
       readonly overlayBytes: Uint8Array;
       readonly options: ImageTransformOptions;
+    }
+  | {
+      readonly type: "compress";
+      readonly jobId: number;
+      readonly bytes: Uint8Array;
+      readonly options: CompressImageOptions;
     }
   | {
       readonly type: "decodeRgba";
@@ -176,6 +184,10 @@ export async function handleImageWorkerRequest(
     }
     if (req.type === "analyze") {
       const result = await runAnalyzeWasm(req.bytes, req.options);
+      return { type: "result", jobId: req.jobId, data: result, transfer: [] };
+    }
+    if (req.type === "compress") {
+      const result = await runCompressWasm(req.bytes, req.options);
       return { type: "result", jobId: req.jobId, data: result, transfer: [] };
     }
     if (req.type === "rasterizeVector") {

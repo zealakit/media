@@ -1,6 +1,7 @@
 import { MediaError } from "../types.js";
 import {
   callAudAnalyzeSegments,
+  callAudCompress,
   callAudConvert,
   callAudDecodePcmF32,
   callAudDetectSilence,
@@ -65,6 +66,8 @@ export async function dispatchAudioWorkerOp(
         p["bytes"] as Uint8Array,
         p["options"] ?? {},
       );
+    case "compress":
+      return callAudCompress(p["bytes"] as Uint8Array, p["options"] ?? {});
     default:
       throw new MediaError(
         "MD1006_INVALID_TOOL_ARGS",

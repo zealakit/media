@@ -7,6 +7,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const expectedVersion = JSON.parse(
+  readFileSync(path.join(root, "package.json"), "utf8"),
+).version;
 const output = path.join(root, "artifacts");
 const packagesDir = path.join(root, "packages");
 
@@ -51,8 +54,10 @@ for (const file of readdirSync(output).filter((n) => n.endsWith(".tgz"))) {
     }
     const manifestPath = path.join(staging, "package", "package.json");
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-    if (manifest.version !== "1.0.0-beta.3") {
-      throw new Error(`Version drift in ${file}: ${manifest.version}`);
+    if (manifest.version !== expectedVersion) {
+      throw new Error(
+        `Version drift in ${file}: ${manifest.version} (expected ${expectedVersion})`,
+      );
     }
     delete manifest.devDependencies;
     const raw = JSON.stringify(manifest);

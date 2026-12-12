@@ -5,6 +5,7 @@ import {
   getImageWasmSources,
   runAnalyzeWasm,
   runCompositeGridWasm,
+  runCompressWasm,
   runDecodeRgbaWasm,
   runProbeWasm,
   runRasterizeSvgWasm,
@@ -99,7 +100,12 @@ function estimateRequestBytes(req: ImageWorkerRequest): number {
   const overlay =
     (req as { readonly overlayBytes?: Uint8Array }).overlayBytes?.byteLength ??
     0;
-  return bytes + overlay;
+  const images =
+    (req as { readonly images?: readonly Uint8Array[] }).images?.reduce(
+      (sum, img) => sum + img.byteLength,
+      0,
+    ) ?? 0;
+  return bytes + overlay + images;
 }
 
 function emitProgress(
@@ -434,7 +440,30 @@ function dispatchToWorker(pw: PooledWorker, job: PendingJob): void {
     job.signal.addEventListener("abort", job.abortHandler, { once: true });
   }
 
-  pw.handle.postMessage(job.req, job.transfer);
+  try {
+    pw.handle.postMessage(job.req, job.transfer);
+  } catch (err) {
+    if (!job.settled) {
+      job.settled = true;
+      cleanupJobTimers(job);
+      activeJobs.delete(job.jobId);
+      pw.busy = false;
+      pw.activeJobId = null;
+      releaseMemory(job.reservedBytes);
+      job.reject(
+        err instanceof MediaError
+          ? err
+          : new MediaError(
+              "MD1004_WASM_TRAP",
+              "runtime",
+              `Worker postMessage failed: ${err instanceof Error ? err.message : String(err)}`,
+              false,
+              { jobId: job.jobId, stage: job.req.type },
+            ),
+      );
+      pumpQueue();
+    }
+  }
 }
 
 async function runInProcess(
@@ -466,6 +495,9 @@ async function runInProcess(
   }
   if (req.type === "analyze") {
     return runAnalyzeWasm(req.bytes, req.options);
+  }
+  if (req.type === "compress") {
+    return runCompressWasm(req.bytes, req.options);
   }
   if (req.type === "rasterizeVector") {
     return runRasterizeSvgWasm(req.bytes, req.options);

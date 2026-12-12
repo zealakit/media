@@ -1,6 +1,6 @@
 {
   "name": "@zealakit/media-monorepo",
-  "version": "1.0.0-beta.3",
+  "version": "1.0.0-beta.4",
   "private": true,
   "description": "High-performance Rust/Wasm image, video, and audio processing toolkit for browsers, Node.js, Edge, AI agents, and native Rust.",
   "keywords": [
@@ -47,7 +47,7 @@
     "check:size-regression": "node scripts/check-size-regression.mjs",
     "size:baseline": "node scripts/check-size-regression.mjs --write",
     "check:local-engine": "node scripts/check-local-engine.mjs",
-    "check": "pnpm build && pnpm typecheck && pnpm test && pnpm test:step-1b && pnpm lint && pnpm format:check && pnpm check:deps && pnpm check:domains && pnpm check:dom-private && pnpm check:html-sinks && pnpm check:file-names && pnpm check:isolation && pnpm check:spec && pnpm check:size-regression && pnpm test:scripts",
+    "check": "pnpm build && pnpm typecheck && pnpm test && pnpm test:step-1b && pnpm lint && pnpm format:check && pnpm check:deps && pnpm check:domains && pnpm check:dom-private && pnpm check:html-sinks && pnpm check:file-names && pnpm check:isolation && pnpm check:spec && pnpm check:size-regression && pnpm readme:check && pnpm test:scripts",
     "clean": "pnpm -r exec rm -rf dist && rm -rf artifacts",
     "dev:node-ai": "pnpm --filter @zealakit/media-node-ai-example run start",
     "dev:nextjs": "pnpm --filter @zealakit/media-nextjs-example run dev",

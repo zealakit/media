@@ -2,9 +2,11 @@ import { MediaError } from "./types.js";
 import type {
   CompositeGridOptions,
   CompositeGridResult,
+  CompressImageOptions,
   GridTilePlacement,
   ImageAnalysisOptions,
   ImageAnalysisResult,
+  ImageCompressResult,
   ImageMetadataReport,
   ImageOperationVerification,
   ImageProbeResult,
@@ -59,6 +61,12 @@ type WasmImageExports = {
     optsLen: number,
   ) => number;
   readonly img_analyze: (
+    ptr: number,
+    len: number,
+    optsPtr: number,
+    optsLen: number,
+  ) => number;
+  readonly img_compress: (
     ptr: number,
     len: number,
     optsPtr: number,
@@ -833,5 +841,74 @@ export async function runRasterizeSvgWasm(
   } finally {
     svg.dealloc_bytes(inPtr, bytes.byteLength);
     svg.dealloc_bytes(optsPtr, optsBytes.byteLength);
+  }
+}
+
+export async function runCompressWasm(
+  bytes: Uint8Array,
+  options: CompressImageOptions = {},
+): Promise<ImageCompressResult> {
+  const core = await getCoreInstance();
+  const wasmOpts = {
+    preset: options.preset,
+    maxWidth: options.maxWidth,
+    maxHeight: options.maxHeight,
+    quality: options.quality,
+    format: options.format,
+    maxBytes: options.maxBytes,
+    keepOriginalIfSmaller: options.keepOriginalIfSmaller,
+    stripAll: options.stripMetadata,
+    limits: options.limits,
+  };
+  const optsBytes = TEXT_ENCODER.encode(JSON.stringify(wasmOpts));
+  const inPtr = writeToWasm(core, bytes);
+  const optsPtr = writeToWasm(core, optsBytes);
+  try {
+    const status = core.img_compress(
+      inPtr,
+      bytes.byteLength,
+      optsPtr,
+      optsBytes.byteLength,
+    );
+    const res = readResult(core);
+    if (status !== 0 || res.status !== 0) {
+      throwFromWasmMeta(res.metaText);
+    }
+    const meta = JSON.parse(res.metaText) as {
+      readonly originalWidth: number;
+      readonly originalHeight: number;
+      readonly targetWidth: number;
+      readonly targetHeight: number;
+      readonly originalBytes: number;
+      readonly outputBytes: number;
+      readonly mimeType: string;
+      readonly format: ImageCompressResult["format"];
+      readonly status: ImageCompressResult["status"];
+      readonly upscalePrevented: boolean;
+      readonly metadataStripped?: boolean | undefined;
+    };
+    const out = res.outBytes;
+    const origBytes = meta.originalBytes || bytes.byteLength;
+    const outBytes = out.byteLength;
+    return {
+      data: out,
+      bytes: out,
+      format: meta.format,
+      mimeType: meta.mimeType,
+      width: meta.targetWidth,
+      height: meta.targetHeight,
+      originalWidth: meta.originalWidth,
+      originalHeight: meta.originalHeight,
+      originalBytes: origBytes,
+      outputBytes: outBytes,
+      byteLength: outBytes,
+      compressionRatio: origBytes > 0 ? outBytes / origBytes : 1,
+      metadataStripped: meta.metadataStripped ?? false,
+      status: meta.status,
+      upscalePrevented: meta.upscalePrevented,
+    };
+  } finally {
+    core.dealloc_bytes(inPtr, bytes.byteLength);
+    core.dealloc_bytes(optsPtr, optsBytes.byteLength);
   }
 }

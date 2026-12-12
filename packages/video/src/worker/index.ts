@@ -8,6 +8,7 @@ import {
   runExportAnimationWasm,
   runFormatSubtitlesWasm,
   runParseSubtitlesWasm,
+  runPlanVideoCompressWasm,
   runRemapSubtitlesWasm,
   runSpliceVideoWasm,
   runValidateSubtitlesWasm,
@@ -49,6 +50,11 @@ export async function dispatchVideoWorkerOp(
       );
     case "splice":
       return runSpliceVideoWasm(p["bytes"] as Uint8Array, p["options"] ?? {});
+    case "planCompress":
+      return runPlanVideoCompressWasm(
+        p["bytes"] as Uint8Array,
+        (p["options"] as Record<string, unknown>) ?? {},
+      );
     case "parseSubtitles":
       return runParseSubtitlesWasm(
         p["text"] as string,

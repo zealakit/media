@@ -522,40 +522,43 @@ fn parse_stbl(
             }
             b"stts" => {
                 if payload.len() >= 8 {
-                    let count = read_u32_be(payload, 4)? as usize;
+                    let raw_count = read_u32_be(payload, 4)? as usize;
+                    let max_entries = ((payload.len() - 8) / 8)
+                        .min(zealakit_media_common::VIDEO_MAX_SAMPLES);
+                    let count = raw_count.min(max_entries);
                     for i in 0..count {
                         let off = 8 + i * 8;
-                        if off + 8 <= payload.len() {
-                            stts.push((
-                                read_u32_be(payload, off)?,
-                                read_u32_be(payload, off + 4)?,
-                            ));
-                        }
+                        stts.push((
+                            read_u32_be(payload, off)?,
+                            read_u32_be(payload, off + 4)?,
+                        ));
                     }
                 }
             }
             b"stss" => {
                 if payload.len() >= 8 {
-                    let count = read_u32_be(payload, 4)? as usize;
+                    let raw_count = read_u32_be(payload, 4)? as usize;
+                    let max_entries = ((payload.len() - 8) / 4)
+                        .min(zealakit_media_common::VIDEO_MAX_SAMPLES);
+                    let count = raw_count.min(max_entries);
                     for i in 0..count {
                         let off = 8 + i * 4;
-                        if off + 4 <= payload.len() {
-                            stss.push(read_u32_be(payload, off)?);
-                        }
+                        stss.push(read_u32_be(payload, off)?);
                     }
                 }
             }
             b"stsc" => {
                 if payload.len() >= 8 {
-                    let count = read_u32_be(payload, 4)? as usize;
+                    let raw_count = read_u32_be(payload, 4)? as usize;
+                    let max_entries = ((payload.len() - 8) / 12)
+                        .min(zealakit_media_common::VIDEO_MAX_SAMPLES);
+                    let count = raw_count.min(max_entries);
                     for i in 0..count {
                         let off = 8 + i * 12;
-                        if off + 12 <= payload.len() {
-                            stsc.push((
-                                read_u32_be(payload, off)?,
-                                read_u32_be(payload, off + 4)?,
-                            ));
-                        }
+                        stsc.push((
+                            read_u32_be(payload, off)?,
+                            read_u32_be(payload, off + 4)?,
+                        ));
                     }
                 }
             }
@@ -563,36 +566,42 @@ fn parse_stbl(
                 if payload.len() >= 12 {
                     let uniform = read_u32_be(payload, 4)?;
                     let count = read_u32_be(payload, 8)? as usize;
+                    if count > zealakit_media_common::VIDEO_MAX_SAMPLES {
+                        return Err(MediaWasmError::invalid_container(
+                            "stsz sample count exceeds limit",
+                        ));
+                    }
                     if uniform != 0 {
                         stsz.resize(count, uniform);
                     } else {
-                        for i in 0..count {
+                        let bounded = count.min((payload.len() - 12) / 4);
+                        for i in 0..bounded {
                             let off = 12 + i * 4;
-                            if off + 4 <= payload.len() {
-                                stsz.push(read_u32_be(payload, off)?);
-                            }
+                            stsz.push(read_u32_be(payload, off)?);
                         }
                     }
                 }
             }
             b"stco" => {
                 if payload.len() >= 8 {
-                    let count = read_u32_be(payload, 4)? as usize;
+                    let raw_count = read_u32_be(payload, 4)? as usize;
+                    let max_entries = ((payload.len() - 8) / 4)
+                        .min(zealakit_media_common::VIDEO_MAX_SAMPLES);
+                    let count = raw_count.min(max_entries);
                     for i in 0..count {
                         let off = 8 + i * 4;
-                        if off + 4 <= payload.len() {
-                            chunk_offsets.push(u64::from(read_u32_be(payload, off)?));
-                        }
+                        chunk_offsets.push(u64::from(read_u32_be(payload, off)?));
                     }
                 }
             }
             b"co64" if payload.len() >= 8 => {
-                let count = read_u32_be(payload, 4)? as usize;
+                let raw_count = read_u32_be(payload, 4)? as usize;
+                let max_entries = ((payload.len() - 8) / 8)
+                    .min(zealakit_media_common::VIDEO_MAX_SAMPLES);
+                let count = raw_count.min(max_entries);
                 for i in 0..count {
                     let off = 8 + i * 8;
-                    if off + 8 <= payload.len() {
-                        chunk_offsets.push(read_u64_be(payload, off)?);
-                    }
+                    chunk_offsets.push(read_u64_be(payload, off)?);
                 }
             }
             _ => {}
@@ -629,7 +638,19 @@ fn parse_moof(data: &[u8], tracks: &mut [ParsedTrack]) -> Result<(), MediaWasmEr
                     }
                 } else if &thdr.fourcc == b"trun" && tp.len() >= 8 {
                     let sample_count = read_u32_be(tp, 4)? as usize;
+                    if sample_count > zealakit_media_common::VIDEO_MAX_SAMPLES {
+                        return Err(MediaWasmError::invalid_container(
+                            "trun sample count exceeds limit",
+                        ));
+                    }
                     if let Some(trk) = tracks.iter_mut().find(|t| t.track_id == track_id) {
+                        if trk.samples.len().saturating_add(sample_count)
+                            > zealakit_media_common::VIDEO_MAX_SAMPLES
+                        {
+                            return Err(MediaWasmError::invalid_container(
+                                "cumulative moof sample count exceeds limit",
+                            ));
+                        }
                         let ts = f64::from(trk.timescale.max(1));
                         let mut cur_ms = trk
                             .samples

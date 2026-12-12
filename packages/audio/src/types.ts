@@ -343,3 +343,41 @@ export type AnalyzeAudioSegmentsResult = {
   readonly totalSpeechMs: number;
   readonly totalSilenceMs: number;
 };
+
+export type AudioCompressionStatus =
+  | "compressed"
+  | "clamped_no_upscale"
+  | "skipped_no_upscale"
+  | "kept_original_smaller";
+
+export type AudioCompressionPreset =
+  | "voice-low"
+  | "voice-standard"
+  | "music-medium"
+  | "archive"
+  | "custom";
+
+export type CompressAudioOptions = MediaCallOptions & {
+  readonly preset?: AudioCompressionPreset | undefined;
+  readonly format?: "wav" | "ogg" | "mp3" | "opus" | undefined;
+  readonly targetSampleRate?: number | undefined;
+  readonly targetChannels?: 1 | 2 | undefined;
+  readonly bitDepth?: 8 | 16 | undefined;
+  readonly targetBitrateKbps?: number | undefined;
+  readonly keepOriginalIfSmaller?: boolean | undefined;
+};
+
+export type AudioCompressResult = {
+  readonly data: Uint8Array;
+  readonly bytes: Uint8Array;
+  readonly mimeType: string;
+  readonly sampleRate: number;
+  readonly channels: number;
+  readonly originalSampleRate: number;
+  readonly originalChannels: number;
+  readonly originalBytes: number;
+  readonly outputBytes: number;
+  readonly byteLength: number;
+  readonly status: AudioCompressionStatus;
+  readonly upscalePrevented: boolean;
+};

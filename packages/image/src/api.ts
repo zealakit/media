@@ -3,12 +3,14 @@ import { MediaError } from "./types.js";
 import type {
   CompositeGridOptions,
   CompositeGridResult,
+  CompressImageOptions,
   CropRect,
   FingerprintComparison,
   ImageAnalysisOptions,
   ImageAnalysisResult,
   ImageCapabilities,
   ImageCodecAdapter,
+  ImageCompressResult,
   ImageFingerprints,
   ImageFormat,
   ImageProbeResult,
@@ -340,19 +342,43 @@ export async function convertImage(
 
 export async function compressImage(
   input: MediaInput,
-  options?: MediaCallOptions & {
-    readonly format?: ImageFormat | undefined;
-    readonly quality?: number | undefined;
-  },
-): Promise<ImageTransformResult> {
-  return transformImage(input, {
+  options?: CompressImageOptions,
+): Promise<ImageCompressResult> {
+  if (options?.signal?.aborted) {
+    throw new MediaError(
+      "MD1005_ABORTED",
+      "runtime",
+      "Operation aborted.",
+      true,
+    );
+  }
+  const bytes = await normalizeMediaInput(input);
+  const serializableOpts: CompressImageOptions = {
+    preset: options?.preset,
+    maxWidth: options?.maxWidth,
+    maxHeight: options?.maxHeight,
+    quality: options?.quality,
     format: options?.format,
-    quality: options?.quality ?? 78,
-    signal: options?.signal,
-    worker: options?.worker,
-    transferInput: options?.transferInput,
+    maxBytes: options?.maxBytes,
+    keepOriginalIfSmaller: options?.keepOriginalIfSmaller,
+    stripMetadata: options?.stripMetadata,
     limits: options?.limits,
-  });
+  };
+  return dispatchImageJob<ImageCompressResult>(
+    (jobId) => ({
+      type: "compress",
+      jobId,
+      bytes,
+      options: serializableOpts,
+    }),
+    {
+      worker: options?.worker,
+      signal: options?.signal,
+      onProgress: options?.onProgress,
+      timeoutMs: options?.timeoutMs,
+      transfer: options?.transferInput ? [bytes.buffer] : undefined,
+    },
+  );
 }
 
 export async function stripImageMetadata(

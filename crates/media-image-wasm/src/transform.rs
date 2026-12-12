@@ -98,7 +98,7 @@ pub fn apply_crop(rgba: &[u8], w: u32, h: u32, crop: &CropOpts) -> Result<(u32, 
 
 pub fn apply_resize(rgba: Vec<u8>, w: u32, h: u32, opts: &ResizeOpts) -> Result<(u32, u32, Vec<u8>), MediaWasmError> {
     let fit = opts.fit.as_deref().unwrap_or("inside");
-    let (tw, th) = match (opts.width, opts.height) {
+    let (mut tw, mut th) = match (opts.width, opts.height) {
         (None, None) => return Ok((w, h, rgba)),
         (Some(rw), None) => {
             let rh = ((f64::from(h) * f64::from(rw)) / f64::from(w)).round().max(1.0) as u32;
@@ -119,8 +119,34 @@ pub fn apply_resize(rgba: Vec<u8>, w: u32, h: u32, opts: &ResizeOpts) -> Result<
             _ => (rw.max(1), rh.max(1)),
         },
     };
-    if opts.without_enlargement.unwrap_or(false) && tw >= w && th >= h {
-        return Ok((w, h, rgba));
+    if opts.without_enlargement.unwrap_or(false) {
+        if tw >= w && th >= h {
+            return Ok((w, h, rgba));
+        }
+        if tw > w || th > h {
+            if fit == "inside" || fit == "contain" {
+                let clamp_scale = (f64::from(w) / f64::from(tw)).min(f64::from(h) / f64::from(th));
+                tw = ((f64::from(tw) * clamp_scale).floor().max(1.0) as u32).min(w);
+                th = ((f64::from(th) * clamp_scale).floor().max(1.0) as u32).min(h);
+            } else {
+                tw = tw.min(w);
+                th = th.min(h);
+            }
+            if tw == w && th == h {
+                return Ok((w, h, rgba));
+            }
+        }
+    }
+    if tw > zealakit_media_common::IMAGE_MAX_DIM
+        || th > zealakit_media_common::IMAGE_MAX_DIM
+        || u64::from(tw) * u64::from(th) > zealakit_media_common::IMAGE_MAX_PIXELS
+    {
+        return Err(MediaWasmError::dimensions_exceeded(
+            tw,
+            th,
+            zealakit_media_common::IMAGE_MAX_DIM,
+            zealakit_media_common::IMAGE_MAX_PIXELS,
+        ));
     }
     let filter = match opts.filter.as_deref() {
         Some("bilinear") => FilterType::Bilinear,

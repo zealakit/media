@@ -23,25 +23,41 @@ pub fn validate_sample_rate(sr: u32) -> Result<(), MediaWasmError> {
 }
 
 pub fn decode_audio_to_f32(data: &[u8]) -> Result<DecodedPcm, MediaWasmError> {
+    if data.len() > zealakit_media_common::AUDIO_MAX_BYTES {
+        return Err(MediaWasmError::input_too_large(
+            data.len() as u64,
+            zealakit_media_common::AUDIO_MAX_BYTES as u64,
+        ));
+    }
     if data.len() < 12 {
         return Err(MediaWasmError::empty_or_truncated(data.len()));
     }
+    let max_samples = zealakit_media_common::AUDIO_MAX_DECODED_SAMPLES;
     // Fast path for PCM WAV via hound
     if &data[0..4] == b"RIFF" && &data[8..12] == b"WAVE" {
         if let Ok(mut reader) = hound::WavReader::new(Cursor::new(data)) {
             let spec = reader.spec();
             validate_sample_rate(spec.sample_rate)?;
-            let samples: Vec<f32> = match spec.sample_format {
-                SampleFormat::Float => reader.samples::<f32>().filter_map(Result::ok).collect(),
+            let mut samples = Vec::new();
+            match spec.sample_format {
+                SampleFormat::Float => {
+                    for val in reader.samples::<f32>().flatten() {
+                        if samples.len() >= max_samples {
+                            return Err(MediaWasmError::invalid_audio("Decoded WAV exceeds sample limit."));
+                        }
+                        samples.push(val);
+                    }
+                }
                 SampleFormat::Int => {
                     let max_val = (1i64 << (spec.bits_per_sample.saturating_sub(1))) as f32;
-                    reader
-                        .samples::<i32>()
-                        .filter_map(Result::ok)
-                        .map(|s| (s as f32) / max_val.max(1.0))
-                        .collect()
+                    for val in reader.samples::<i32>().flatten() {
+                        if samples.len() >= max_samples {
+                            return Err(MediaWasmError::invalid_audio("Decoded WAV exceeds sample limit."));
+                        }
+                        samples.push((val as f32) / max_val.max(1.0));
+                    }
                 }
-            };
+            }
             return Ok(DecodedPcm {
                 samples_interleaved: samples,
                 sample_rate: spec.sample_rate,
@@ -95,6 +111,9 @@ pub fn decode_audio_to_f32(data: &[u8]) -> Result<DecodedPcm, MediaWasmError> {
         if let Ok(decoded) = decoder.decode(&packet) {
             frame_buf.clear();
             decoded.copy_to_vec_interleaved(&mut frame_buf);
+            if out_samples.len().saturating_add(frame_buf.len()) > max_samples {
+                return Err(MediaWasmError::invalid_audio("Decoded audio exceeds sample limit."));
+            }
             out_samples.extend_from_slice(&frame_buf);
         }
     }
@@ -153,7 +172,27 @@ pub fn resample_interleaved(
         return Ok(samples.to_vec());
     }
     let ch = usize::from(channels.max(1));
-    let in_frames = samples.len() / ch;
+    let filtered = if out_sr < in_sr {
+        // Single-pole RC low-pass anti-aliasing filter at ~0.45 * out_sr before decimation.
+        let cutoff = 0.45 * f64::from(out_sr);
+        let rc = 1.0 / (2.0 * std::f64::consts::PI * cutoff);
+        let dt = 1.0 / f64::from(in_sr);
+        let alpha = (dt / (rc + dt)) as f32;
+        let mut smoothed = samples.to_vec();
+        let mut prev = vec![0.0f32; ch];
+        for frame in smoothed.chunks_exact_mut(ch) {
+            for (c, sample) in frame.iter_mut().enumerate() {
+                let y = prev[c] + alpha * (*sample - prev[c]);
+                prev[c] = y;
+                *sample = y;
+            }
+        }
+        Some(smoothed)
+    } else {
+        None
+    };
+    let source = filtered.as_deref().unwrap_or(samples);
+    let in_frames = source.len() / ch;
     let out_frames =
         ((in_frames as f64) * (f64::from(out_sr) / f64::from(in_sr))).round() as usize;
     let mut out = Vec::with_capacity(out_frames * ch);
@@ -165,12 +204,46 @@ pub fn resample_interleaved(
         let idx1 = (idx0 + 1).min(in_frames.saturating_sub(1));
         let frac = (src_pos - idx0 as f64) as f32;
         for c in 0..ch {
-            let s0 = samples[idx0 * ch + c];
-            let s1 = samples[idx1 * ch + c];
+            let s0 = source[idx0 * ch + c];
+            let s1 = source[idx1 * ch + c];
             out.push(s0 + (s1 - s0) * frac);
         }
     }
     Ok(out)
+}
+
+pub fn encode_wav_bytes_with_depth(
+    samples: &[f32],
+    sample_rate: u32,
+    channels: u16,
+    bit_depth: u8,
+) -> Result<Vec<u8>, MediaWasmError> {
+    if bit_depth != 8 {
+        return encode_wav_bytes(samples, sample_rate, channels);
+    }
+    validate_sample_rate(sample_rate)?;
+    let spec = WavSpec {
+        channels: channels.max(1),
+        sample_rate,
+        bits_per_sample: 8,
+        sample_format: SampleFormat::Int,
+    };
+    let mut buf = Cursor::new(Vec::new());
+    {
+        let mut writer = WavWriter::new(&mut buf, spec)
+            .map_err(|e| MediaWasmError::invalid_audio(&format!("WAV writer init failed: {e}")))?;
+        for &s in samples {
+            let clamped = s.clamp(-1.0, 1.0);
+            let i8_val = (clamped * 127.0).round() as i8;
+            writer
+                .write_sample(i8_val)
+                .map_err(|e| MediaWasmError::invalid_audio(&format!("WAV write failed: {e}")))?;
+        }
+        writer
+            .finalize()
+            .map_err(|e| MediaWasmError::invalid_audio(&format!("WAV finalize failed: {e}")))?;
+    }
+    Ok(buf.into_inner())
 }
 
 pub fn encode_wav_bytes(

@@ -28,15 +28,15 @@ describe("@zealakit/media-image/tools", () => {
       getBytes: async () => MINIMAL_1X1_PNG,
       putBytes: async () => "out_1",
     });
-    assert.equal(exec.tools.length, 7);
+    assert.equal(exec.tools.length, 8);
     for (const def of exec.tools) {
       assert.equal(def.parameters["additionalProperties"], false);
       assert.equal(JSON.stringify(def.parameters).includes("$ref"), false);
     }
     assert.equal(toGeminiTools(exec.tools).length, 1);
-    assert.equal(toOpenAiTools(exec.tools).length, 7);
-    assert.equal(toAnthropicTools(exec.tools).length, 7);
-    assert.equal(toMcpTools(exec.tools).length, 7);
+    assert.equal(toOpenAiTools(exec.tools).length, 8);
+    assert.equal(toAnthropicTools(exec.tools).length, 8);
+    assert.equal(toMcpTools(exec.tools).length, 8);
   });
 
   it("[MD-TOOL-04] EC-MED-18: rejects __proto__ keys without polluting Object.prototype", async () => {

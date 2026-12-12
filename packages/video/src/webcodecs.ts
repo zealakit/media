@@ -1,11 +1,14 @@
 import {
   MediaError,
+  type CompressVideoOptions,
   type ExtractFramesOptions,
   type ExtractedFrame,
   type MediaCallOptions,
   type MediaInput,
   type VideoCapabilities,
   type VideoCodecAdapter,
+  type VideoCompressResult,
+  type VideoCompressionPlan,
   type VideoProbeResult,
   type VideoTrimOptions,
   type VideoTrimResult,
@@ -347,4 +350,26 @@ export async function encodeAudioForMp4Mux(
   } finally {
     await ctx.close().catch(() => undefined);
   }
+}
+
+export async function compressVideoWithAdapterOrFallback(
+  bytes: Uint8Array,
+  plan: VideoCompressionPlan,
+  options: CompressVideoOptions,
+): Promise<VideoCompressResult> {
+  if (registeredAdapter?.compressVideo !== undefined) {
+    return registeredAdapter.compressVideo(bytes, plan, options);
+  }
+  throw new MediaError(
+    "MD3004_WEBCODECS_UNAVAILABLE",
+    "video",
+    "Video transcoding requires a browser WebCodecs environment or a registered VideoCodecAdapter.compressVideo.",
+    true,
+    {
+      sourceWidth: plan.sourceWidth,
+      sourceHeight: plan.sourceHeight,
+      targetWidth: plan.targetWidth,
+      targetHeight: plan.targetHeight,
+    },
+  );
 }

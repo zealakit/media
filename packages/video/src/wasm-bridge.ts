@@ -9,6 +9,7 @@ import {
   type SubtitleCue,
   type SubtitleValidationOptions,
   type SubtitleValidationResult,
+  type VideoCompressionPlan,
   type VideoContactSheetResult,
   type VideoProbeResult,
   type WasmSource,
@@ -54,6 +55,12 @@ type WasmExports = {
     chunksLen: number,
     metaPtr: number,
     metaLen: number,
+  ) => number;
+  readonly vid_plan_compress: (
+    ptr: number,
+    len: number,
+    optsPtr: number,
+    optsLen: number,
   ) => number;
   readonly vid_scene_histogram_delta: (
     rgbaPtr: number,
@@ -769,4 +776,20 @@ export async function runBuildContactSheetWasm(
     byteLength: meta.byteLength ?? 0,
     tiles: meta.tiles ?? [],
   };
+}
+
+export async function runPlanVideoCompressWasm(
+  bytes: Uint8Array,
+  options: Record<string, unknown> = {},
+): Promise<VideoCompressionPlan> {
+  const exp = await ensureVideoWasm();
+  const optsBytes = textEncoder.encode(JSON.stringify(options));
+  let res: { readonly out: Uint8Array; readonly metaText: string } | undefined;
+  withAlloc(exp, bytes, (bPtr, bLen) => {
+    withAlloc(exp, optsBytes, (oPtr, oLen) => {
+      exp.vid_plan_compress(bPtr, bLen, oPtr, oLen);
+      res = readResult(exp);
+    });
+  });
+  return JSON.parse(res?.metaText ?? "{}") as VideoCompressionPlan;
 }

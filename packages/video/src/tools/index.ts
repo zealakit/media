@@ -1,6 +1,7 @@
 import {
   assignAudioToVideo,
   buildVideoContactSheet,
+  compressVideo,
   demuxAudioTrack,
   exportVideoAnimation,
   extractVideoFrames,
@@ -18,6 +19,7 @@ import {
   type FrameExtractStrategy,
   type MediaDomain,
   type MediaErrorCode,
+  type VideoCompressionPreset,
   type VideoFrameFormat,
   type VideoTimeSegment,
   type VideoTrimMode,
@@ -364,6 +366,51 @@ export function createMediaToolExecutor(
               height: res.height,
               byteLength: res.byteLength,
               tiles: res.tiles,
+            },
+          };
+        }
+        case "media_video_compress": {
+          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const res = await compressVideo(bytes, {
+            limits,
+            preset: args["preset"] as VideoCompressionPreset | undefined,
+            maxWidth:
+              typeof args["maxWidth"] === "number"
+                ? args["maxWidth"]
+                : undefined,
+            maxHeight:
+              typeof args["maxHeight"] === "number"
+                ? args["maxHeight"]
+                : undefined,
+            targetFps:
+              typeof args["targetFps"] === "number"
+                ? args["targetFps"]
+                : undefined,
+            targetBitrateBps:
+              typeof args["targetBitrateBps"] === "number"
+                ? args["targetBitrateBps"]
+                : undefined,
+            skipIfSmallerOrEqual:
+              typeof args["skipIfSmallerOrEqual"] === "boolean"
+                ? args["skipIfSmallerOrEqual"]
+                : undefined,
+          });
+          const outputRef = await host.putBytes(res.bytes, res.mimeType);
+          return {
+            ok: true,
+            data: {
+              outputRef,
+              mimeType: res.mimeType,
+              width: res.width,
+              height: res.height,
+              originalWidth: res.originalWidth,
+              originalHeight: res.originalHeight,
+              originalBytes: res.originalBytes,
+              outputBytes: res.outputBytes,
+              targetBitrateBps: res.targetBitrateBps,
+              status: res.status,
+              upscalePrevented: res.upscalePrevented,
+              transcoded: res.transcoded,
             },
           };
         }

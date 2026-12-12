@@ -81,8 +81,7 @@ const FORBIDDEN_PATTERNS: readonly RegExp[] = [
 ];
 
 function fail(message: string): never {
-  console.error(`npm-publish: ${message}`);
-  process.exit(1);
+  throw new Error(message);
 }
 
 function runInherited(command: string, args: readonly string[]): void {
@@ -341,4 +340,11 @@ function main(): void {
   console.log(`Published (${published.length}): ${published.join(", ")}`);
 }
 
-main();
+try {
+  main();
+} catch (err) {
+  console.error(
+    `npm-publish: ${err instanceof Error ? err.message : String(err)}`,
+  );
+  process.exit(1);
+}

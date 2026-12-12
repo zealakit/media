@@ -465,3 +465,46 @@ export type OptimizeForAiResult = ImageTransformResult & {
   readonly scaleApplied: number;
   readonly qualityUsed: number;
 };
+
+export type MediaCompressionStatus =
+  | "compressed"
+  | "clamped_no_upscale"
+  | "skipped_no_upscale"
+  | "kept_original_smaller";
+
+export type ImageCompressionPreset =
+  | "web-low"
+  | "web-medium"
+  | "web-high"
+  | "thumbnail"
+  | "archive"
+  | "custom";
+
+export type CompressImageOptions = MediaCallOptions & {
+  readonly preset?: ImageCompressionPreset | undefined;
+  readonly maxWidth?: number | undefined;
+  readonly maxHeight?: number | undefined;
+  readonly quality?: number | undefined;
+  readonly format?: ImageFormat | undefined;
+  readonly maxBytes?: number | undefined;
+  readonly keepOriginalIfSmaller?: boolean | undefined;
+  readonly stripMetadata?: boolean | undefined;
+};
+
+export type ImageCompressResult = {
+  readonly data: Uint8Array;
+  readonly bytes: Uint8Array;
+  readonly format: ImageFormat;
+  readonly mimeType: string;
+  readonly width: number;
+  readonly height: number;
+  readonly originalWidth: number;
+  readonly originalHeight: number;
+  readonly originalBytes: number;
+  readonly outputBytes: number;
+  readonly byteLength: number;
+  readonly compressionRatio: number;
+  readonly metadataStripped: boolean;
+  readonly status: MediaCompressionStatus;
+  readonly upscalePrevented: boolean;
+};
