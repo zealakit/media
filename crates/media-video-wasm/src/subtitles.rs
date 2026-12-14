@@ -130,17 +130,45 @@ fn format_ts(ms: f64, comma: bool) -> String {
     format!("{h:02}:{m:02}:{s:02}{sep}{rem:03}")
 }
 
+fn sanitize_cue_text(raw: &str, escape_arrows_html: bool) -> String {
+    let normalized = raw.replace("\r\n", "\n").replace('\r', "\n");
+    let mut collapsed = normalized;
+    while collapsed.contains("\n\n") {
+        collapsed = collapsed.replace("\n\n", "\n \n");
+    }
+    if escape_arrows_html {
+        collapsed.replace("-->", "--&gt;")
+    } else {
+        collapsed.replace("-->", "- ->")
+    }
+}
+
+fn sanitize_cue_id(raw: &str) -> String {
+    raw.replace(['\r', '\n'], " ").replace("-->", "- ->")
+}
+
 pub fn format_subtitles(cues: &[SubtitleCue], format: &str) -> Result<String, MediaWasmError> {
     match format {
         "vtt" => {
             let mut out = String::from("WEBVTT\n\n");
             for (i, cue) in cues.iter().enumerate() {
-                let id = cue.id.clone().unwrap_or_else(|| (i + 1).to_string());
+                let id = sanitize_cue_id(&cue.id.clone().unwrap_or_else(|| (i + 1).to_string()));
+                let body = sanitize_cue_text(&cue.text, true);
+                let voice_prefix = cue
+                    .voice
+                    .as_deref()
+                    .map(|v| {
+                        let clean_v: String = v
+                            .chars()
+                            .filter(|&c| c != '>' && c != '\n' && c != '\r')
+                            .collect();
+                        format!("<v {clean_v}>")
+                    })
+                    .unwrap_or_default();
                 out.push_str(&format!(
-                    "{id}\n{} --> {}\n{}\n\n",
+                    "{id}\n{} --> {}\n{voice_prefix}{body}\n\n",
                     format_ts(cue.start_ms, false),
                     format_ts(cue.end_ms, false),
-                    cue.text
                 ));
             }
             Ok(out)
@@ -148,12 +176,12 @@ pub fn format_subtitles(cues: &[SubtitleCue], format: &str) -> Result<String, Me
         "srt" => {
             let mut out = String::new();
             for (i, cue) in cues.iter().enumerate() {
+                let body = sanitize_cue_text(&cue.text, false);
                 out.push_str(&format!(
-                    "{}\n{} --> {}\n{}\n\n",
+                    "{}\n{} --> {}\n{body}\n\n",
                     i + 1,
                     format_ts(cue.start_ms, true),
                     format_ts(cue.end_ms, true),
-                    cue.text
                 ));
             }
             Ok(out)

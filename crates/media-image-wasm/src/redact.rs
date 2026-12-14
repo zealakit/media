@@ -271,32 +271,80 @@ pub fn apply_redactions(
                 }
             }
             _ => {
-                let radius = reg.radius_px.unwrap_or(10).clamp(1, 64) as isize;
-                let snap = rgba.to_vec();
-                for y in y0..y1 {
-                    for x in x0..x1 {
-                        if !contains_pixel(&shape, x, y) {
-                            continue;
-                        }
-                        let mut sum = [0u64; 4];
-                        let mut count = 0u64;
-                        let sy0 = (y as isize - radius).max(y0 as isize) as usize;
-                        let sy1 = (y as isize + radius).min(y1 as isize - 1) as usize;
-                        let sx0 = (x as isize - radius).max(x0 as isize) as usize;
-                        let sx1 = (x as isize + radius).min(x1 as isize - 1) as usize;
-                        for sy in sy0..=sy1 {
-                            for sx in sx0..=sx1 {
-                                let s_idx = sy * stride + sx * 4;
-                                for c in 0..4 {
-                                    sum[c] += u64::from(snap[s_idx + c]);
-                                }
-                                count += 1;
-                            }
-                        }
-                        let denom = count.max(1);
-                        let d_idx = y * stride + x * 4;
+                let radius = reg.radius_px.unwrap_or(10).clamp(1, 64) as usize;
+                let rw = x1 - x0;
+                let rh = y1 - y0;
+                let row_stride = rw * 4;
+                let mut horiz = vec![0u8; rw * rh * 4];
+                // Pass 1: horizontal 1D box blur cropped to [x0..x1, y0..y1]
+                for ly in 0..rh {
+                    let src_row_off = (y0 + ly) * stride + x0 * 4;
+                    let dst_row_off = ly * row_stride;
+                    let mut sum = [0u64; 4];
+                    let mut count = 0u64;
+                    let init_end = radius.min(rw - 1);
+                    for rx in 0..=init_end {
+                        let idx = src_row_off + rx * 4;
                         for c in 0..4 {
-                            rgba[d_idx + c] = (sum[c] / denom) as u8;
+                            sum[c] += u64::from(rgba[idx + c]);
+                        }
+                        count += 1;
+                    }
+                    for lx in 0..rw {
+                        if lx > radius {
+                            let rem_idx = src_row_off + (lx - radius - 1) * 4;
+                            for c in 0..4 {
+                                sum[c] -= u64::from(rgba[rem_idx + c]);
+                            }
+                            count -= 1;
+                        }
+                        if lx + radius < rw && lx > 0 {
+                            let add_idx = src_row_off + (lx + radius) * 4;
+                            for c in 0..4 {
+                                sum[c] += u64::from(rgba[add_idx + c]);
+                            }
+                            count += 1;
+                        }
+                        let d_idx = dst_row_off + lx * 4;
+                        let denom = count.max(1);
+                        for c in 0..4 {
+                            horiz[d_idx + c] = (sum[c] / denom) as u8;
+                        }
+                    }
+                }
+                // Pass 2: vertical 1D box blur over `horiz`, writing masked pixels to `rgba`
+                for lx in 0..rw {
+                    let mut sum = [0u64; 4];
+                    let mut count = 0u64;
+                    let init_end = radius.min(rh - 1);
+                    for ry in 0..=init_end {
+                        let idx = ry * row_stride + lx * 4;
+                        for c in 0..4 {
+                            sum[c] += u64::from(horiz[idx + c]);
+                        }
+                        count += 1;
+                    }
+                    for ly in 0..rh {
+                        if ly > radius {
+                            let rem_idx = (ly - radius - 1) * row_stride + lx * 4;
+                            for c in 0..4 {
+                                sum[c] -= u64::from(horiz[rem_idx + c]);
+                            }
+                            count -= 1;
+                        }
+                        if ly + radius < rh && ly > 0 {
+                            let add_idx = (ly + radius) * row_stride + lx * 4;
+                            for c in 0..4 {
+                                sum[c] += u64::from(horiz[add_idx + c]);
+                            }
+                            count += 1;
+                        }
+                        if contains_pixel(&shape, x0 + lx, y0 + ly) {
+                            let d_idx = (y0 + ly) * stride + (x0 + lx) * 4;
+                            let denom = count.max(1);
+                            for c in 0..4 {
+                                rgba[d_idx + c] = (sum[c] / denom) as u8;
+                            }
                         }
                     }
                 }

@@ -122,4 +122,11 @@ mod tests {
         let err = rasterize_svg(svg, &opts).expect_err("oversized SVG must be rejected");
         assert_eq!(err.code, "MD1003_INPUT_TOO_LARGE");
     }
+
+    #[test]
+    fn non_ascii_hex_color_does_not_panic() {
+        let svg = r##"<svg width="16" height="16"><rect width="16" height="16" fill="#€"/><rect width="8" height="8" fill="#€€"/></svg>"##.as_bytes();
+        let res = rasterize_svg(svg, &SvgRasterizeOpts::default()).expect("non-ascii hex color must not panic");
+        assert_eq!(res.width, 16);
+    }
 }

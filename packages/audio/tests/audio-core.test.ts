@@ -77,13 +77,26 @@ describe("@zealakit/media-audio core pipeline", () => {
     assert.equal(probe.sampleRate, 16_000);
     assert.ok(probe.durationMs > 3000);
 
-    const ogg = await convertAudio(wav, {
-      format: "ogg",
+    await assert.rejects(
+      () =>
+        convertAudio(wav, {
+          format: "ogg",
+          sampleRate: 16_000,
+          channels: 1,
+        }),
+      (err: unknown) =>
+        err instanceof Error &&
+        "code" in err &&
+        (err as { code: string }).code === "MD1002_UNSUPPORTED_FORMAT",
+    );
+
+    const wavConverted = await convertAudio(wav, {
+      format: "wav",
       sampleRate: 16_000,
       channels: 1,
     });
-    assert.equal(ogg.format, "ogg");
-    assert.ok(ogg.byteLength > 32);
+    assert.equal(wavConverted.format, "wav");
+    assert.ok(wavConverted.byteLength > 32);
 
     const silence = await detectSilence(wav);
     assert.equal(silence.silenceSegments.length, 1);
@@ -99,7 +112,7 @@ describe("@zealakit/media-audio core pipeline", () => {
       maxChunkDurationMs: 2500,
       lookbackWindowMs: 1500,
     });
-    assert.equal(stt.format, "ogg");
+    assert.equal(stt.format, "wav");
     assert.equal(stt.sampleRate, 16_000);
     assert.equal(stt.channels, 1);
     assert.equal(stt.chunks.length, 2);

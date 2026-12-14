@@ -1,5 +1,3 @@
-use fast_image_resize::images::TypedImage;
-use fast_image_resize::pixels::U8x4;
 use fast_image_resize::{FilterType, ResizeAlg, ResizeOptions as FirOptions, Resizer};
 use zealakit_media_common::error::MediaWasmError;
 use serde::Deserialize;
@@ -64,29 +62,63 @@ pub fn apply_orientation(rgba: &[u8], w: u32, h: u32, orientation: u8) -> (u32, 
 
 pub fn apply_crop(rgba: &[u8], w: u32, h: u32, crop: &CropOpts) -> Result<(u32, u32, Vec<u8>), MediaWasmError> {
     let is_norm = crop.unit.as_deref() == Some("normalized");
-    let (cx, cy, cw, ch) = if is_norm {
+    if !crop.x.is_finite()
+        || !crop.y.is_finite()
+        || !crop.width.is_finite()
+        || !crop.height.is_finite()
+    {
+        return Err(MediaWasmError::invalid_crop_rect(
+            "crop rectangle contains non-finite values",
+        ));
+    }
+    let (fx, fy, fw, fh) = if is_norm {
         (
-            (crop.x * f64::from(w)).round() as i64,
-            (crop.y * f64::from(h)).round() as i64,
-            (crop.width * f64::from(w)).round() as i64,
-            (crop.height * f64::from(h)).round() as i64,
+            (crop.x * f64::from(w)).round(),
+            (crop.y * f64::from(h)).round(),
+            (crop.width * f64::from(w)).round(),
+            (crop.height * f64::from(h)).round(),
         )
     } else {
         (
-            crop.x.round() as i64,
-            crop.y.round() as i64,
-            crop.width.round() as i64,
-            crop.height.round() as i64,
+            crop.x.round(),
+            crop.y.round(),
+            crop.width.round(),
+            crop.height.round(),
         )
     };
-    if cw <= 0 || ch <= 0 || cx < 0 || cy < 0 || cx + cw > i64::from(w) || cy + ch > i64::from(h) {
+    if !fx.is_finite()
+        || !fy.is_finite()
+        || !fw.is_finite()
+        || !fh.is_finite()
+        || fx < 0.0
+        || fy < 0.0
+        || fw <= 0.0
+        || fh <= 0.0
+        || fx > f64::from(w)
+        || fy > f64::from(h)
+        || fw > f64::from(w)
+        || fh > f64::from(h)
+    {
         return Err(MediaWasmError::invalid_crop_rect("crop rectangle out of image bounds"));
     }
-    let ux = cx as u32;
-    let uy = cy as u32;
-    let uw = cw as u32;
-    let uh = ch as u32;
-    let mut out = vec![0u8; (uw as usize) * (uh as usize) * 4];
+    let ux = fx as u32;
+    let uy = fy as u32;
+    let uw = fw as u32;
+    let uh = fh as u32;
+    let x_end = ux
+        .checked_add(uw)
+        .ok_or_else(|| MediaWasmError::invalid_crop_rect("crop rectangle width overflow"))?;
+    let y_end = uy
+        .checked_add(uh)
+        .ok_or_else(|| MediaWasmError::invalid_crop_rect("crop rectangle height overflow"))?;
+    if x_end > w || y_end > h {
+        return Err(MediaWasmError::invalid_crop_rect("crop rectangle out of image bounds"));
+    }
+    let out_bytes = (uw as usize)
+        .checked_mul(uh as usize)
+        .and_then(|px| px.checked_mul(4))
+        .ok_or_else(|| MediaWasmError::invalid_crop_rect("crop buffer size overflow"))?;
+    let mut out = vec![0u8; out_bytes];
     for row in 0..uh {
         let src_start = (((uy + row) * w + ux) * 4) as usize;
         let dst_start = (row * uw * 4) as usize;
@@ -153,23 +185,21 @@ pub fn apply_resize(rgba: Vec<u8>, w: u32, h: u32, opts: &ResizeOpts) -> Result<
         Some("catmullRom") => FilterType::CatmullRom,
         _ => FilterType::Lanczos3,
     };
-    let mut pixels: Vec<U8x4> = Vec::with_capacity((w as usize) * (h as usize));
-    for c in rgba.as_chunks::<4>().0 {
-        pixels.push(U8x4::new([c[0], c[1], c[2], c[3]]));
-    }
-    let src_img = TypedImage::from_pixels(w, h, pixels)
-        .map_err(|_| MediaWasmError::corrupt_image("resize src"))?;
-    let mut dst_img = TypedImage::<U8x4>::new(tw, th);
+    let src_img = fast_image_resize::images::ImageRef::new(
+        w,
+        h,
+        &rgba,
+        fast_image_resize::PixelType::U8x4,
+    )
+    .map_err(|_| MediaWasmError::corrupt_image("resize src"))?;
+    let mut dst_img =
+        fast_image_resize::images::Image::new(tw, th, fast_image_resize::PixelType::U8x4);
     let mut resizer = Resizer::new();
     let fir_opts = FirOptions::new().resize_alg(ResizeAlg::Convolution(filter));
     resizer
-        .resize_typed(&src_img, &mut dst_img, Some(&fir_opts))
+        .resize(&src_img, &mut dst_img, Some(&fir_opts))
         .map_err(|_| MediaWasmError::corrupt_image("resize exec"))?;
-    let mut out = Vec::with_capacity((tw as usize) * (th as usize) * 4);
-    for px in dst_img.pixels() {
-        out.extend_from_slice(&px.0);
-    }
-    Ok((tw, th, out))
+    Ok((tw, th, dst_img.into_vec()))
 }
 
 pub fn apply_flip(rgba: &[u8], w: u32, h: u32, horiz: bool, vert: bool) -> Vec<u8> {

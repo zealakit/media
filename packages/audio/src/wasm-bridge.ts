@@ -115,12 +115,30 @@ export async function normalizeAudioInput(
   const maxBytes = limits?.maxInputBytes ?? DEFAULT_MAX_AUDIO_BYTES;
   let bytes: Uint8Array;
   if (input instanceof Uint8Array) {
+    if (input.byteLength > maxBytes) {
+      throw new MediaError(
+        "MD1003_INPUT_TOO_LARGE",
+        "runtime",
+        `Audio byteLength ${input.byteLength} exceeds ${maxBytes}.`,
+        false,
+        { byteLength: input.byteLength, maxBytes },
+      );
+    }
     bytes = new Uint8Array(
       input.buffer,
       input.byteOffset,
       input.byteLength,
     ).slice();
   } else if (input instanceof ArrayBuffer) {
+    if (input.byteLength > maxBytes) {
+      throw new MediaError(
+        "MD1003_INPUT_TOO_LARGE",
+        "runtime",
+        `Audio byteLength ${input.byteLength} exceeds ${maxBytes}.`,
+        false,
+        { byteLength: input.byteLength, maxBytes },
+      );
+    }
     bytes = new Uint8Array(input).slice();
   } else if (typeof Blob !== "undefined" && input instanceof Blob) {
     if (input.size > maxBytes) {

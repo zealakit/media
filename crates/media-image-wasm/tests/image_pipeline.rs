@@ -84,3 +84,61 @@ fn decode_rgba_returns_tight_rgba_buffer() {
     assert_eq!(rgba.len(), 16);
     assert!(String::from_utf8(meta).unwrap().contains("\"width\":2"));
 }
+
+#[test]
+fn p0_crop_overflow_dual_sof_and_metadata_retained_fields_hardened() {
+    use zealakit_media_image::{
+        apply_crop, transform_image, CropOpts, MetadataPolicyOpts, TransformOpts,
+    };
+    let rgba = vec![255u8; 4 * 4 * 4];
+    let extreme_crop = CropOpts {
+        unit: Some("px".to_string()),
+        x: 1e30,
+        y: 0.0,
+        width: 2.0,
+        height: 2.0,
+    };
+    let crop_err = apply_crop(&rgba, 4, 4, &extreme_crop).unwrap_err();
+    assert_eq!(crop_err.code, "MD2005_INVALID_CROP_RECT");
+
+    // Dual-SOF JPEG bomb: first SOF0 claims 16384x16384, second SOF0 claims 1x1
+    let dual_sof = vec![
+        0xFF, 0xD8,
+        0xFF, 0xC0, 0x00, 0x0B, 8, 0x40, 0x00, 0x40, 0x00, 1, 1, 0x11, 0,
+        0xFF, 0xC0, 0x00, 0x0B, 8, 0x00, 0x01, 0x00, 0x01, 1, 1, 0x11, 0,
+        0xFF, 0xD9,
+    ];
+    let sof_err = probe_header(&dual_sof, &LimitsOpts::default()).unwrap_err();
+    assert_eq!(sof_err.code, "MD2004_CORRUPT_IMAGE");
+
+    // Raw "ispe" bytes outside meta->iprp->ipco must not spoof AVIF dimensions
+    let mut fake_avif = Vec::new();
+    fake_avif.extend_from_slice(&20u32.to_be_bytes());
+    fake_avif.extend_from_slice(b"ftypavif");
+    fake_avif.extend_from_slice(&[0u8; 8]);
+    fake_avif.extend_from_slice(&24u32.to_be_bytes());
+    fake_avif.extend_from_slice(b"freeispe");
+    fake_avif.extend_from_slice(&0u32.to_be_bytes());
+    fake_avif.extend_from_slice(&64u32.to_be_bytes());
+    fake_avif.extend_from_slice(&64u32.to_be_bytes());
+    let avif_err = probe_header(&fake_avif, &LimitsOpts::default()).unwrap_err();
+    assert_eq!(avif_err.code, "MD2004_CORRUPT_IMAGE");
+
+    // evaluate_metadata_policy derives retained_fields strictly from actual encoded output bytes
+    let png = make_2x2_png();
+    let res = transform_image(
+        &png,
+        None,
+        &TransformOpts {
+            metadata: Some(MetadataPolicyOpts {
+                strip_all: Some(false),
+                preserve_icc: Some(true),
+                strip_sensitive: Some(false),
+                retain_fields: Some(vec!["icc".to_string(), "copyright".to_string()]),
+            }),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(res.metadata_report.retained_fields.is_empty());
+}

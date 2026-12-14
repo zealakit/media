@@ -94,7 +94,13 @@ fn probe_jpeg(bytes: &[u8]) -> Result<(u32, u32, ExifSummary, bool), MediaWasmEr
 
         if matches!(marker, 0xC0 | 0xC1 | 0xC2 | 0xC3 | 0xC5 | 0xC6 | 0xC7 | 0xC9 | 0xCA | 0xCB) {
             if let (Some(h), Some(w)) = (read_be_u16(payload, 1), read_be_u16(payload, 3)) {
-                dims = Some((u32::from(w), u32::from(h)));
+                let next_dims = (u32::from(w), u32::from(h));
+                if let Some(prev) = dims {
+                    if prev != next_dims {
+                        return Err(MediaWasmError::corrupt_image("conflicting JPEG SOF dimensions"));
+                    }
+                }
+                dims = Some(next_dims);
             }
         } else if marker == 0xE1 && payload.starts_with(b"Exif\0\0") {
             exif = parse_exif_summary(&payload[6..]);
@@ -138,21 +144,109 @@ fn probe_webp(bytes: &[u8]) -> Result<(u32, u32, bool, bool), MediaWasmError> {
     Err(MediaWasmError::corrupt_image("unrecognized WebP chunk"))
 }
 
-fn probe_avif(bytes: &[u8]) -> Result<(u32, u32), MediaWasmError> {
-    for (idx, win) in bytes.windows(4).enumerate() {
-        if win == b"ispe" && idx + 16 <= bytes.len() {
-            let w = read_be_u32(bytes, idx + 8).unwrap_or(0);
-            let h = read_be_u32(bytes, idx + 12).unwrap_or(0);
-            if w > 0 && h > 0 {
-                return Ok((w, h));
+fn iter_bmff_boxes<'a>(
+    data: &'a [u8],
+    mut f: impl FnMut([u8; 4], &'a [u8]) -> Result<bool, MediaWasmError>,
+) -> Result<(), MediaWasmError> {
+    let mut pos = 0usize;
+    while pos + 8 <= data.len() {
+        let size32 = u32::from_be_bytes([data[pos], data[pos + 1], data[pos + 2], data[pos + 3]]);
+        let box_type = [data[pos + 4], data[pos + 5], data[pos + 6], data[pos + 7]];
+        let (header_len, total_len) = if size32 == 1 {
+            if pos + 16 > data.len() {
+                return Err(MediaWasmError::corrupt_image("truncated ISO-BMFF largesize box"));
             }
+            let size64 = u64::from_be_bytes([
+                data[pos + 8],
+                data[pos + 9],
+                data[pos + 10],
+                data[pos + 11],
+                data[pos + 12],
+                data[pos + 13],
+                data[pos + 14],
+                data[pos + 15],
+            ]);
+            let total = usize::try_from(size64)
+                .map_err(|_| MediaWasmError::corrupt_image("ISO-BMFF box size overflow"))?;
+            if total < 16 {
+                return Err(MediaWasmError::corrupt_image("invalid ISO-BMFF largesize box"));
+            }
+            (16usize, total)
+        } else if size32 == 0 {
+            (8usize, data.len() - pos)
+        } else {
+            let total = size32 as usize;
+            if total < 8 {
+                return Err(MediaWasmError::corrupt_image("invalid ISO-BMFF box size"));
+            }
+            (8usize, total)
+        };
+        let end = pos
+            .checked_add(total_len)
+            .ok_or_else(|| MediaWasmError::corrupt_image("ISO-BMFF box offset overflow"))?;
+        if end > data.len() {
+            return Err(MediaWasmError::corrupt_image("truncated ISO-BMFF box"));
         }
+        let payload = &data[pos + header_len..end];
+        if !f(box_type, payload)? {
+            break;
+        }
+        pos = end;
     }
-    Err(MediaWasmError::corrupt_image("missing AVIF ispe dimensions"))
+    Ok(())
+}
+
+fn probe_avif(bytes: &[u8]) -> Result<(u32, u32), MediaWasmError> {
+    let mut found: Option<(u32, u32)> = None;
+    iter_bmff_boxes(bytes, |box_type, payload| {
+        if &box_type == b"meta" && payload.len() >= 4 {
+            // `meta` is a FullBox (4-byte version+flags before child boxes).
+            let meta_children = &payload[4..];
+            iter_bmff_boxes(meta_children, |child_type, child_payload| {
+                if &child_type == b"iprp" {
+                    iter_bmff_boxes(child_payload, |iprp_type, iprp_payload| {
+                        if &iprp_type == b"ipco" {
+                            iter_bmff_boxes(iprp_payload, |prop_type, prop_payload| {
+                                if &prop_type == b"ispe" && prop_payload.len() >= 12 {
+                                    let w = read_be_u32(prop_payload, 4).unwrap_or(0);
+                                    let h = read_be_u32(prop_payload, 8).unwrap_or(0);
+                                    if w > 0 && h > 0 {
+                                        found = Some((w, h));
+                                        return Ok(false);
+                                    }
+                                }
+                                Ok(true)
+                            })?;
+                        }
+                        Ok(found.is_none())
+                    })?;
+                }
+                Ok(found.is_none())
+            })?;
+        }
+        Ok(found.is_none())
+    })?;
+    found.ok_or_else(|| MediaWasmError::corrupt_image("missing AVIF ispe dimensions"))
+}
+
+pub fn effective_limits(limits: &LimitsOpts) -> (usize, u32, u64) {
+    let max_bytes = limits
+        .max_input_bytes
+        .unwrap_or(IMAGE_MAX_BYTES)
+        .min(IMAGE_MAX_BYTES);
+    let max_dim = limits
+        .max_dimension
+        .unwrap_or(IMAGE_MAX_DIM)
+        .min(IMAGE_MAX_DIM);
+    let max_pixels = limits
+        .max_pixels
+        .unwrap_or(IMAGE_MAX_PIXELS)
+        .min(IMAGE_MAX_PIXELS);
+    (max_bytes, max_dim, max_pixels)
 }
 
 pub fn probe_header(bytes: &[u8], limits: &LimitsOpts) -> Result<ProbeMeta, MediaWasmError> {
-    let max_bytes = limits.max_input_bytes.unwrap_or(IMAGE_MAX_BYTES);
+    let (max_bytes, max_dim, max_pixels) = effective_limits(limits);
     if bytes.len() > max_bytes {
         return Err(MediaWasmError::input_too_large(bytes.len() as u64, max_bytes as u64));
     }
@@ -177,8 +271,6 @@ pub fn probe_header(bytes: &[u8], limits: &LimitsOpts) -> Result<ProbeMeta, Medi
         _ => return Err(MediaWasmError::unsupported_format("container is not an image")),
     };
 
-    let max_dim = limits.max_dimension.unwrap_or(IMAGE_MAX_DIM);
-    let max_pixels = limits.max_pixels.unwrap_or(IMAGE_MAX_PIXELS);
     let pixels = (width as u64).saturating_mul(height as u64);
     if width == 0 || height == 0 || width > max_dim || height > max_dim || pixels > max_pixels {
         return Err(MediaWasmError::dimensions_exceeded(width, height, max_dim, max_pixels));

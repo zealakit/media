@@ -270,3 +270,73 @@ fn scene_histogram_delta_keeps_cut_and_drops_duplicate() {
     assert!(r_cut.keep);
     assert!(r_cut.score > 0.15);
 }
+
+#[test]
+fn p0_p1_stss_stsc_100k_scaling_subtitles_and_webm_content_encoding() {
+    use zealakit_media_video::isobmff::{assemble_samples, make_box};
+    use zealakit_media_video::subtitles::{format_subtitles, SubtitleCue};
+
+    // 100k MP4 stss/stsc assembly must complete well under 50 ms
+    let count = 100_000usize;
+    let stsz = vec![512u32; count];
+    let stts = vec![(count as u32, 1000u32)];
+    let chunk_offsets: Vec<u64> = (0..count).map(|i| (i as u64) * 512).collect();
+    let stsc: Vec<(u32, u32)> = (0..10_000).map(|i| (i * 10 + 1, 1)).collect();
+    let stss: Vec<u32> = (1..=count as u32).step_by(30).collect();
+    let t0 = std::time::Instant::now();
+    let entries = assemble_samples(30_000, &stts, &stss, &stsc, &stsz, &chunk_offsets);
+    assert_eq!(entries.len(), count);
+    assert!(t0.elapsed().as_millis() < 50, "stss/stsc 100k took {:?}", t0.elapsed());
+
+    // Subtitle injection escaping & <v voice> preservation
+    let vtt = format_subtitles(
+        &[SubtitleCue {
+            id: Some("1".to_string()),
+            start_ms: 0.0,
+            end_ms: 1500.0,
+            text: "Hello\n\n00:00:02.000 --> 00:00:03.000\nInjected".to_string(),
+            voice: Some("Alice".to_string()),
+        }],
+        "vtt",
+    )
+    .unwrap();
+    assert!(vtt.contains("<v Alice>"));
+    assert!(!vtt.contains("\n\n00:00:02.000"));
+    assert!(!vtt.contains("00:00:02.000 --> 00:00:03.000"));
+
+    // WebM ContentCompression (0x5034) with ContentEncodingOrder (0x5031=0) and ContentEncodingType=0 (0x5033=0) allowed
+    let benign_ce = [
+        0xD7, 0x81, 0x01,
+        0x83, 0x81, 0x01,
+        0x86, 0x85, b'V', b'_', b'V', b'P', b'9',
+        0xE0, 0x86, 0xB0, 0x82, 0x01, 0x40, 0xBA, 0x81, 0xF0,
+        0x6D, 0x80, 0x8E, 0x62, 0x40, 0x8B, 0x50, 0x31, 0x81, 0x00, 0x50, 0x33, 0x81, 0x00, 0x50, 0x34, 0x80,
+    ];
+    let mut webm_ok = vec![0x1A, 0x45, 0xDF, 0xA3, 0x84, 0x42, 0x82, 0x84, b'w', b'e', b'b', b'm'];
+    webm_ok.extend_from_slice(&[0xAE, 0x80 | (benign_ce.len() as u8)]);
+    webm_ok.extend_from_slice(&benign_ce);
+    assert!(probe_video_buffer(&webm_ok).is_ok());
+
+    // Encrypted WebM (0x5035, 0x5033=1, 0x47E1=1, 0x47E2) must be rejected with MD3002_ENCRYPTED_MEDIA
+    let enc_cases: &[&[u8]] = &[
+        &[0x6D, 0x80, 0x85, 0x62, 0x40, 0x82, 0x50, 0x35, 0x80],
+        &[0x6D, 0x80, 0x86, 0x62, 0x40, 0x83, 0x50, 0x33, 0x81, 0x01],
+        &[0x6D, 0x80, 0x86, 0x62, 0x40, 0x83, 0x47, 0xE1, 0x81, 0x01],
+        &[0x6D, 0x80, 0x85, 0x62, 0x40, 0x82, 0x47, 0xE2, 0x80],
+    ];
+    for ce in enc_cases {
+        let mut entry = vec![
+            0xD7, 0x81, 0x01,
+            0x83, 0x81, 0x01,
+            0x86, 0x85, b'V', b'_', b'V', b'P', b'9',
+        ];
+        entry.extend_from_slice(ce);
+        let mut webm_enc = vec![0x1A, 0x45, 0xDF, 0xA3, 0x84, 0x42, 0x82, 0x84, b'w', b'e', b'b', b'm'];
+        webm_enc.extend_from_slice(&[0xAE, 0x80 | (entry.len() as u8)]);
+        webm_enc.extend_from_slice(&entry);
+        assert_eq!(probe_video_buffer(&webm_enc).unwrap_err().code, "MD3002_ENCRYPTED_MEDIA");
+    }
+
+    let small_box = make_box(b"free", b"abcd");
+    assert_eq!(&small_box[..4], &12u32.to_be_bytes());
+}

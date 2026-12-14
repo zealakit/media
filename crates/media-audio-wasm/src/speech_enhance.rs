@@ -83,7 +83,7 @@ pub fn enhance_speech(
         pcm.samples_interleaved
     };
     if pcm.channels != ch {
-        samples = convert_channels(&samples, pcm.channels, ch);
+        samples = convert_channels(&samples, pcm.channels, ch)?;
     }
 
     let mono = to_mono(&samples, ch);

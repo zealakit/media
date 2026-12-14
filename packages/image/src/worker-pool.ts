@@ -61,6 +61,7 @@ let runtimeConfig: MediaRuntimeConfig = {
   defaultTimeoutMs: 0,
 };
 let nextJobId = 1;
+let disposeEpoch = 0;
 let workersDisabledByCsp = false;
 let reservedMemoryBytes = 0;
 let spawningWorkers = 0;
@@ -266,7 +267,6 @@ function attachWorkerEvents(handle: WorkerHandle): PooledWorker {
       svg: sources.svg,
     });
   }
-  pool.push(pw);
   return pw;
 }
 
@@ -321,10 +321,30 @@ function pumpQueue(): void {
     if (pool.length + spawningWorkers < getMaxWorkers()) {
       const job = queue.shift();
       if (!job) return;
+      const epoch = disposeEpoch;
       spawningWorkers += 1;
       void spawnWorker()
         .then((pw) => {
           spawningWorkers = Math.max(0, spawningWorkers - 1);
+          if (epoch !== disposeEpoch) {
+            removeWorkerFromPool(pw);
+            void pw.handle.terminate();
+            if (!job.settled) {
+              job.settled = true;
+              cleanupJobTimers(job);
+              releaseMemory(job.reservedBytes);
+              job.reject(
+                new MediaError(
+                  "MD1005_ABORTED",
+                  "runtime",
+                  "Workers disposed.",
+                  true,
+                ),
+              );
+            }
+            return;
+          }
+          pool.push(pw);
           if (job.settled) {
             scheduleIdle(pw);
             return;
@@ -678,6 +698,7 @@ export async function dispatchImageJob<T>(
 }
 
 export async function disposeImageWorkers(): Promise<void> {
+  disposeEpoch += 1;
   while (queue.length > 0) {
     const job = queue.shift();
     if (job && !job.settled) {

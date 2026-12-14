@@ -21,8 +21,10 @@ pub fn compute_waveform_peaks(
     if !mono.is_empty() {
         let len = mono.len();
         for b in 0..buckets {
-            let start = (b * len) / buckets;
-            let end = (((b + 1) * len) / buckets).max(start + 1).min(len);
+            let start = ((b as u64 * len as u64) / buckets as u64) as usize;
+            let end = ((((b as u64 + 1) * len as u64) / buckets as u64) as usize)
+                .max(start + 1)
+                .min(len);
             let slice = &mono[start..end];
             let mut mn = f32::INFINITY;
             let mut mx = f32::NEG_INFINITY;

@@ -116,6 +116,14 @@ export type ImageWorkerResponse =
 
 const cancelledJobs = new Set<number>();
 
+function transferableFor(buf: Uint8Array): ArrayBuffer[] {
+  return buf.byteOffset === 0 &&
+    buf.byteLength === buf.buffer.byteLength &&
+    buf.buffer instanceof ArrayBuffer
+    ? [buf.buffer]
+    : [];
+}
+
 export async function handleImageWorkerRequest(
   req: ImageWorkerRequest,
 ): Promise<ImageWorkerResponse | null> {
@@ -176,11 +184,21 @@ export async function handleImageWorkerRequest(
         req.regions,
         req.options,
       );
-      return { type: "result", jobId: req.jobId, data: result, transfer: [] };
+      return {
+        type: "result",
+        jobId: req.jobId,
+        data: result,
+        transfer: transferableFor(result.data),
+      };
     }
     if (req.type === "compositeGrid") {
       const result = await runCompositeGridWasm(req.images, req.options);
-      return { type: "result", jobId: req.jobId, data: result, transfer: [] };
+      return {
+        type: "result",
+        jobId: req.jobId,
+        data: result,
+        transfer: transferableFor(result.data),
+      };
     }
     if (req.type === "analyze") {
       const result = await runAnalyzeWasm(req.bytes, req.options);
@@ -188,11 +206,21 @@ export async function handleImageWorkerRequest(
     }
     if (req.type === "compress") {
       const result = await runCompressWasm(req.bytes, req.options);
-      return { type: "result", jobId: req.jobId, data: result, transfer: [] };
+      return {
+        type: "result",
+        jobId: req.jobId,
+        data: result,
+        transfer: transferableFor(result.data),
+      };
     }
     if (req.type === "rasterizeVector") {
       const result = await runRasterizeSvgWasm(req.bytes, req.options);
-      return { type: "result", jobId: req.jobId, data: result, transfer: [] };
+      return {
+        type: "result",
+        jobId: req.jobId,
+        data: result,
+        transfer: transferableFor(result.data),
+      };
     }
     const rgbaRes = await runDecodeRgbaWasm(req.bytes, req.options);
     const transfer =

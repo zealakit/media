@@ -104,7 +104,7 @@ impl Biquad {
     }
 }
 
-fn compute_lufs_from_interleaved(samples: &[f32], sr: u32, channels: u16) -> LoudnessMeasurement {
+pub fn compute_lufs_from_interleaved(samples: &[f32], sr: u32, channels: u16) -> LoudnessMeasurement {
     let ch = usize::from(channels.max(1));
     let frames = samples.len() / ch;
     let duration_ms = if sr > 0 {
@@ -126,52 +126,53 @@ fn compute_lufs_from_interleaved(samples: &[f32], sr: u32, channels: u16) -> Lou
     let mut stage2: Vec<Biquad> = (0..ch).map(|_| Biquad::high_pass(sr_f, 38.0)).collect();
 
     let mut peak = 0.0f64;
-    let mut weighted = vec![0.0f64; frames * ch];
+    let step_len = ((sr_f * 0.1).round() as usize).max(1);
+    let block_len = ((sr_f * 0.4).round() as usize).max(1).min(frames);
+    let sub_steps = (block_len / step_len).max(1);
+    // Stream K-weighting and accumulate per-0.1s sub-block channel sum-of-squares without allocating an O(N) f64 buffer.
+    let mut sub_energies: Vec<f64> = Vec::with_capacity((frames / step_len) + 1);
+    let mut cur_ch_sum_sq = vec![0.0f64; ch];
+    let mut cur_count = 0usize;
+
+    let mut total_sum_sq = 0.0f64;
     for f in 0..frames {
         for c in 0..ch {
             let s = f64::from(samples[f * ch + c]);
             peak = peak.max(s.abs());
             let w1 = stage1[c].process(s);
             let w2 = stage2[c].process(w1);
-            weighted[f * ch + c] = w2;
+            let sq = w2 * w2;
+            cur_ch_sum_sq[c] += sq;
+            total_sum_sq += sq;
+        }
+        cur_count += 1;
+        if cur_count == step_len {
+            let step_energy: f64 = cur_ch_sum_sq.iter().sum();
+            sub_energies.push(step_energy);
+            cur_ch_sum_sq.fill(0.0);
+            cur_count = 0;
         }
     }
 
-    let block_len = ((sr_f * 0.4).round() as usize).max(1).min(frames);
-    let step_len = ((sr_f * 0.1).round() as usize).max(1);
     let mut block_energies = Vec::new();
-    let mut start = 0usize;
-    while start + block_len <= frames {
-        let mut energy = 0.0f64;
-        for c in 0..ch {
-            let mut sum_sq = 0.0f64;
-            for f in start..start + block_len {
-                let v = weighted[f * ch + c];
-                sum_sq += v * v;
+    if sub_energies.len() >= sub_steps {
+        let eff_block_len = (sub_steps * step_len) as f64;
+        for idx in sub_steps..=sub_energies.len() {
+            let window_sum: f64 = sub_energies[idx - sub_steps..idx].iter().sum();
+            let energy = window_sum / eff_block_len;
+            let lufs = if energy > 1e-12 {
+                -0.691 + 10.0 * energy.log10()
+            } else {
+                -70.0
+            };
+            if lufs > -70.0 {
+                block_energies.push((energy, lufs));
             }
-            energy += sum_sq / (block_len as f64);
         }
-        let lufs = if energy > 1e-12 {
-            -0.691 + 10.0 * energy.log10()
-        } else {
-            -70.0
-        };
-        if lufs > -70.0 {
-            block_energies.push((energy, lufs));
-        }
-        start += step_len;
     }
 
     if block_energies.is_empty() {
-        let mut energy = 0.0f64;
-        for c in 0..ch {
-            let mut sum_sq = 0.0f64;
-            for f in 0..frames {
-                let v = weighted[f * ch + c];
-                sum_sq += v * v;
-            }
-            energy += sum_sq / (frames as f64);
-        }
+        let energy = total_sum_sq / (frames as f64);
         let lufs = if energy > 1e-12 {
             -0.691 + 10.0 * energy.log10()
         } else {
@@ -255,7 +256,7 @@ pub fn normalize_audio(
     let ch = usize::from(pcm.channels.max(1));
     let frames = pcm.samples_interleaved.len() / ch;
     let sr_f = f64::from(pcm.sample_rate.max(8000));
-    let mut processed = pcm.samples_interleaved.clone();
+    let mut processed = pcm.samples_interleaved;
 
     if let Some(hp) = opts.high_pass_hz {
         if hp > 0.0 {

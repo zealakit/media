@@ -25,44 +25,87 @@ pub fn checked_pixel_bytes(width: u32, height: u32, channels: usize) -> Result<u
 }
 
 pub fn decode_image_rgba(bytes: &[u8], format: &str) -> Result<DecodedRgba, MediaWasmError> {
+    decode_image_rgba_with_limits(
+        bytes,
+        format,
+        zealakit_media_common::IMAGE_MAX_DIM,
+        zealakit_media_common::IMAGE_MAX_PIXELS,
+    )
+}
+
+pub fn decode_image_rgba_with_limits(
+    bytes: &[u8],
+    format: &str,
+    max_dim: u32,
+    max_pixels: u64,
+) -> Result<DecodedRgba, MediaWasmError> {
+    let clamped_dim = max_dim.min(zealakit_media_common::IMAGE_MAX_DIM);
+    let clamped_pixels = max_pixels.min(zealakit_media_common::IMAGE_MAX_PIXELS);
     match format {
-        "png" => decode_png(bytes),
-        "jpeg" => decode_jpeg(bytes),
-        "webp" => decode_webp(bytes),
+        "png" => decode_png(bytes, clamped_dim, clamped_pixels),
+        "jpeg" => decode_jpeg(bytes, clamped_dim, clamped_pixels),
+        "webp" => decode_webp(bytes, clamped_dim, clamped_pixels),
         _ => Err(MediaWasmError::unsupported_format("decode format unsupported in core wasm")),
     }
 }
 
-fn decode_png(bytes: &[u8]) -> Result<DecodedRgba, MediaWasmError> {
+fn check_decoded_dims(
+    width: u32,
+    height: u32,
+    max_dim: u32,
+    max_pixels: u64,
+) -> Result<(), MediaWasmError> {
+    let pixels = u64::from(width).saturating_mul(u64::from(height));
+    if width == 0 || height == 0 || width > max_dim || height > max_dim || pixels > max_pixels {
+        return Err(MediaWasmError::dimensions_exceeded(
+            width,
+            height,
+            max_dim,
+            max_pixels,
+        ));
+    }
+    Ok(())
+}
+
+fn decode_png(bytes: &[u8], max_dim: u32, max_pixels: u64) -> Result<DecodedRgba, MediaWasmError> {
     let mut decoder = png::Decoder::new(Cursor::new(bytes));
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
     let mut reader = decoder
         .read_info()
         .map_err(|_| MediaWasmError::corrupt_image("PNG header error"))?;
+    let (info_w, info_h) = {
+        let info = reader.info();
+        (info.width, info.height)
+    };
+    check_decoded_dims(info_w, info_h, max_dim, max_pixels)?;
     let buf_size = reader
         .output_buffer_size()
         .ok_or_else(|| MediaWasmError::corrupt_image("PNG output buffer size overflow"))?;
-    let max_rgba = usize::try_from(zealakit_media_common::IMAGE_MAX_PIXELS)
+    let max_rgba = usize::try_from(max_pixels)
         .unwrap_or(usize::MAX / 4)
         .saturating_mul(4);
     if buf_size > max_rgba {
-        let info = reader.info();
         return Err(MediaWasmError::dimensions_exceeded(
-            info.width,
-            info.height,
-            zealakit_media_common::IMAGE_MAX_DIM,
-            zealakit_media_common::IMAGE_MAX_PIXELS,
+            info_w,
+            info_h,
+            max_dim,
+            max_pixels,
         ));
     }
     let mut buf = vec![0u8; buf_size];
     let info = reader
         .next_frame(&mut buf)
         .map_err(|_| MediaWasmError::corrupt_image("PNG frame error"))?;
-    let raw = &buf[..info.buffer_size()];
-    let rgba = match info.color_type {
-        png::ColorType::Rgba => raw.to_vec(),
+    let out_len = info.buffer_size();
+    let (w, h, ct) = (info.width, info.height, info.color_type);
+    let rgba = match ct {
+        png::ColorType::Rgba => {
+            buf.truncate(out_len);
+            buf
+        }
         png::ColorType::Rgb => {
-            let cap = checked_pixel_bytes(info.width, info.height, 4)?;
+            let raw = &buf[..out_len];
+            let cap = checked_pixel_bytes(w, h, 4)?;
             let mut out = Vec::with_capacity(cap);
             for chunk in raw.as_chunks::<3>().0 {
                 out.extend_from_slice(&[chunk[0], chunk[1], chunk[2], 255]);
@@ -70,7 +113,8 @@ fn decode_png(bytes: &[u8]) -> Result<DecodedRgba, MediaWasmError> {
             out
         }
         png::ColorType::Grayscale => {
-            let cap = checked_pixel_bytes(info.width, info.height, 4)?;
+            let raw = &buf[..out_len];
+            let cap = checked_pixel_bytes(w, h, 4)?;
             let mut out = Vec::with_capacity(cap);
             for &g in raw {
                 out.extend_from_slice(&[g, g, g, 255]);
@@ -78,7 +122,8 @@ fn decode_png(bytes: &[u8]) -> Result<DecodedRgba, MediaWasmError> {
             out
         }
         png::ColorType::GrayscaleAlpha => {
-            let cap = checked_pixel_bytes(info.width, info.height, 4)?;
+            let raw = &buf[..out_len];
+            let cap = checked_pixel_bytes(w, h, 4)?;
             let mut out = Vec::with_capacity(cap);
             for chunk in raw.as_chunks::<2>().0 {
                 out.extend_from_slice(&[chunk[0], chunk[0], chunk[0], chunk[1]]);
@@ -90,32 +135,43 @@ fn decode_png(bytes: &[u8]) -> Result<DecodedRgba, MediaWasmError> {
         }
     };
     Ok(DecodedRgba {
-        width: info.width,
-        height: info.height,
+        width: w,
+        height: h,
         rgba,
     })
 }
 
-fn decode_jpeg(bytes: &[u8]) -> Result<DecodedRgba, MediaWasmError> {
-    let opts = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA);
+fn decode_jpeg(bytes: &[u8], max_dim: u32, max_pixels: u64) -> Result<DecodedRgba, MediaWasmError> {
+    let opts = DecoderOptions::default()
+        .jpeg_set_out_colorspace(ColorSpace::RGBA)
+        .set_max_width(max_dim as usize)
+        .set_max_height(max_dim as usize);
     let mut decoder = JpegDecoder::new_with_options(ZCursor::new(bytes), opts);
+    decoder
+        .decode_headers()
+        .map_err(|_| MediaWasmError::corrupt_image("JPEG header decode error"))?;
+    let info = decoder
+        .info()
+        .ok_or_else(|| MediaWasmError::corrupt_image("missing JPEG info after header decode"))?;
+    let w = u32::from(info.width);
+    let h = u32::from(info.height);
+    check_decoded_dims(w, h, max_dim, max_pixels)?;
+    let _ = checked_pixel_bytes(w, h, 4)?;
     let rgba = decoder
         .decode()
         .map_err(|_| MediaWasmError::corrupt_image("JPEG decode error"))?;
-    let info = decoder
-        .info()
-        .ok_or_else(|| MediaWasmError::corrupt_image("missing JPEG info after decode"))?;
     Ok(DecodedRgba {
-        width: u32::from(info.width),
-        height: u32::from(info.height),
+        width: w,
+        height: h,
         rgba,
     })
 }
 
-fn decode_webp(bytes: &[u8]) -> Result<DecodedRgba, MediaWasmError> {
+fn decode_webp(bytes: &[u8], max_dim: u32, max_pixels: u64) -> Result<DecodedRgba, MediaWasmError> {
     let mut decoder = WebPDecoder::new(Cursor::new(bytes))
         .map_err(|_| MediaWasmError::corrupt_image("WebP decode error"))?;
     let (width, height) = decoder.dimensions();
+    check_decoded_dims(width, height, max_dim, max_pixels)?;
     let has_alpha = decoder.has_alpha();
     let expected = if has_alpha {
         checked_pixel_bytes(width, height, 4)?
