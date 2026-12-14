@@ -1,3 +1,5 @@
+use fast_image_resize::images::TypedImage;
+use fast_image_resize::pixels::U8x4;
 use fast_image_resize::{FilterType, ResizeAlg, ResizeOptions as FirOptions, Resizer};
 use zealakit_media_common::error::MediaWasmError;
 use serde::Deserialize;
@@ -185,21 +187,23 @@ pub fn apply_resize(rgba: Vec<u8>, w: u32, h: u32, opts: &ResizeOpts) -> Result<
         Some("catmullRom") => FilterType::CatmullRom,
         _ => FilterType::Lanczos3,
     };
-    let src_img = fast_image_resize::images::ImageRef::new(
-        w,
-        h,
-        &rgba,
-        fast_image_resize::PixelType::U8x4,
-    )
-    .map_err(|_| MediaWasmError::corrupt_image("resize src"))?;
-    let mut dst_img =
-        fast_image_resize::images::Image::new(tw, th, fast_image_resize::PixelType::U8x4);
+    let mut pixels: Vec<U8x4> = Vec::with_capacity((w as usize) * (h as usize));
+    for c in rgba.as_chunks::<4>().0 {
+        pixels.push(U8x4::new([c[0], c[1], c[2], c[3]]));
+    }
+    let src_img = TypedImage::from_pixels(w, h, pixels)
+        .map_err(|_| MediaWasmError::corrupt_image("resize src"))?;
+    let mut dst_img = TypedImage::<U8x4>::new(tw, th);
     let mut resizer = Resizer::new();
     let fir_opts = FirOptions::new().resize_alg(ResizeAlg::Convolution(filter));
     resizer
-        .resize(&src_img, &mut dst_img, Some(&fir_opts))
+        .resize_typed(&src_img, &mut dst_img, Some(&fir_opts))
         .map_err(|_| MediaWasmError::corrupt_image("resize exec"))?;
-    Ok((tw, th, dst_img.into_vec()))
+    let mut out = Vec::with_capacity((tw as usize) * (th as usize) * 4);
+    for px in dst_img.pixels() {
+        out.extend_from_slice(&px.0);
+    }
+    Ok((tw, th, out))
 }
 
 pub fn apply_flip(rgba: &[u8], w: u32, h: u32, horiz: bool, vert: bool) -> Vec<u8> {
