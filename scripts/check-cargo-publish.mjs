@@ -74,7 +74,7 @@ if (failures.length > 0) {
 
 // Verify root leaf crate produces a complete .crate archive offline, and verify
 // all downstream crates resolve manifests & packaged file lists cleanly before
-// crates.io index publication of zealakit-media-common@1.0.0-beta.4.
+// crates.io index publication of zealakit-media-common@1.0.0-beta.5.
 const rootPkgRes = spawnSync(
   "cargo",
   [
