@@ -679,7 +679,7 @@ fn parse_moof(data: &[u8], tracks: &mut [ParsedTrack]) -> Result<(), MediaWasmEr
     Ok(())
 }
 
-fn assemble_samples(
+pub fn assemble_samples(
     timescale: u32,
     stts: &[(u32, u32)],
     stss: &[u32],
@@ -707,14 +707,21 @@ fn assemble_samples(
 
     let mut offsets = vec![0u64; count];
     let mut sample_idx = 0usize;
+    let mut stsc_idx = 0usize;
     for (chunk_idx, &chunk_off) in chunk_offsets.iter().enumerate() {
         let chunk_num = (chunk_idx + 1) as u32;
-        let spc = stsc
-            .iter()
-            .rev()
-            .find(|&&(first, _)| chunk_num >= first)
-            .map(|&(_, s)| s as usize)
-            .unwrap_or(1);
+        while stsc_idx + 1 < stsc.len() && chunk_num >= stsc[stsc_idx + 1].0 {
+            stsc_idx += 1;
+        }
+        let spc = if let Some(&(first, s)) = stsc.get(stsc_idx) {
+            if chunk_num >= first {
+                s as usize
+            } else {
+                1
+            }
+        } else {
+            1
+        };
         let mut cur_off = chunk_off;
         for _ in 0..spc {
             if sample_idx >= count {
@@ -726,10 +733,11 @@ fn assemble_samples(
         }
     }
 
+    let sync_set: std::collections::HashSet<u32> = stss.iter().copied().collect();
     let mut pts_ticks = 0u64;
     let mut out = Vec::with_capacity(count);
     for i in 0..count {
-        let is_sync = stss.is_empty() || stss.contains(&((i + 1) as u32));
+        let is_sync = sync_set.is_empty() || sync_set.contains(&((i + 1) as u32));
         let dur_ticks = durations[i];
         out.push(SampleEntry {
             offset: offsets[i],
@@ -912,7 +920,9 @@ where
     for (trk_idx, spec) in specs.iter().enumerate() {
         let mut offs = Vec::with_capacity(spec.samples.len());
         for s in &spec.samples {
-            offs.push(mdat_payload.len() as u32);
+            let off_u32 = u32::try_from(mdat_payload.len())
+                .map_err(|_| MediaWasmError::invalid_container("MP4 mdat payload exceeds 4 GiB stco limit"))?;
+            offs.push(off_u32);
             let bytes = read_sample(trk_idx, s);
             mdat_payload.extend_from_slice(&bytes);
         }
@@ -921,7 +931,30 @@ where
 
     let ftyp = make_box(b"ftyp", b"isom\x00\x00\x02\x00isomiso2mp41");
     let moov_probe = build_moov_box(mvhd_timescale, specs, &track_sample_offsets, 0);
-    let mdat_data_start = (ftyp.len() + moov_probe.len() + 8) as u32;
+    let mdat_hdr_len = if (mdat_payload.len() as u64)
+        .checked_add(8)
+        .is_none_or(|n| n > u64::from(u32::MAX))
+    {
+        16usize
+    } else {
+        8usize
+    };
+    let mdat_data_start = u32::try_from(
+        ftyp.len()
+            .checked_add(moov_probe.len())
+            .and_then(|n| n.checked_add(mdat_hdr_len))
+            .ok_or_else(|| MediaWasmError::invalid_container("MP4 moov header size overflow"))?,
+    )
+    .map_err(|_| MediaWasmError::invalid_container("MP4 moov header exceeds 4 GiB limit"))?;
+    for offs in &track_sample_offsets {
+        for &rel in offs {
+            if mdat_data_start.checked_add(rel).is_none() {
+                return Err(MediaWasmError::invalid_container(
+                    "MP4 chunk offset exceeds 4 GiB stco limit",
+                ));
+            }
+        }
+    }
     let moov = build_moov_box(mvhd_timescale, specs, &track_sample_offsets, mdat_data_start);
     let mdat = make_box(b"mdat", &mdat_payload);
 
@@ -1113,7 +1146,17 @@ fn build_stbl(
 }
 
 pub fn make_box(fourcc: &[u8; 4], payload: &[u8]) -> Vec<u8> {
-    let len = (8 + payload.len()) as u32;
+    let total_u64 = 8u64.saturating_add(payload.len() as u64);
+    if total_u64 > u64::from(u32::MAX) {
+        let large_total = 16u64.saturating_add(payload.len() as u64);
+        let mut out = Vec::with_capacity(16 + payload.len());
+        out.extend_from_slice(&1u32.to_be_bytes());
+        out.extend_from_slice(fourcc);
+        out.extend_from_slice(&large_total.to_be_bytes());
+        out.extend_from_slice(payload);
+        return out;
+    }
+    let len = total_u64 as u32;
     let mut out = Vec::with_capacity(len as usize);
     out.extend_from_slice(&len.to_be_bytes());
     out.extend_from_slice(fourcc);

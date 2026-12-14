@@ -9,8 +9,10 @@ use crate::sanitize::validate_svg_safety;
 const MAX_DIM: u32 = 8192;
 const MAX_PIXELS: u64 = 33_554_432;
 pub const SVG_MAX_BYTES: usize = 8 * 1024 * 1024;
-const MAX_STROKE_WIDTH: f64 = 1024.0;
+const MAX_STROKE_WIDTH: f64 = 128.0;
 const MIN_VIEWBOX_DIM: f64 = 1e-6;
+const MAX_SHAPES: usize = 4096;
+const MAX_VERTICES: usize = 4096;
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -78,6 +80,9 @@ fn parse_color(s: &str) -> Option<[u8; 4]> {
         return None;
     }
     if let Some(hex) = t.strip_prefix('#') {
+        if !hex.is_ascii() {
+            return None;
+        }
         if hex.len() == 6 {
             let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
             let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
@@ -506,7 +511,14 @@ pub fn rasterize_svg(bytes: &[u8], opts: &SvgRasterizeOpts) -> Result<Rasterized
     let map_pt = |x: f64, y: f64| -> (f64, f64) { ((x - vb_x) * sx, (y - vb_y) * sy) };
 
     let mut pos = 0usize;
+    let mut shape_count = 0usize;
     while let Some(rel_start) = text[pos..].find('<') {
+        shape_count += 1;
+        if shape_count > MAX_SHAPES {
+            return Err(MediaWasmError::svg_rasterize_unsafe(
+                "SVG exceeds maximum element count",
+            ));
+        }
         let start = pos + rel_start;
         let Some(rel_end) = text[start..].find('>') else {
             break;
@@ -608,7 +620,13 @@ pub fn rasterize_svg(bytes: &[u8], opts: &SvgRasterizeOpts) -> Result<Rasterized
             }
         } else if lower.starts_with("<polygon") || lower.starts_with("<polyline") {
             if let Some(pts_str) = parse_attr(tag, "points") {
-                let pts: Vec<(f64, f64)> = parse_points_list(&pts_str)
+                let raw_pts = parse_points_list(&pts_str);
+                if raw_pts.len() > MAX_VERTICES {
+                    return Err(MediaWasmError::svg_rasterize_unsafe(
+                        "SVG polygon exceeds maximum vertex count",
+                    ));
+                }
+                let pts: Vec<(f64, f64)> = raw_pts
                     .into_iter()
                     .map(|(x, y)| map_pt(x, y))
                     .collect();
@@ -625,7 +643,20 @@ pub fn rasterize_svg(bytes: &[u8], opts: &SvgRasterizeOpts) -> Result<Rasterized
             }
         } else if lower.starts_with("<path") {
             if let Some(d_str) = parse_attr(tag, "d") {
-                for (sub, closed) in parse_path_subpaths(&d_str) {
+                let subpaths = parse_path_subpaths(&d_str);
+                if subpaths.len() > MAX_SHAPES {
+                    return Err(MediaWasmError::svg_rasterize_unsafe(
+                        "SVG path exceeds maximum subpath count",
+                    ));
+                }
+                let mut total_verts = 0usize;
+                for (sub, closed) in subpaths {
+                    total_verts = total_verts.saturating_add(sub.len());
+                    if sub.len() > MAX_VERTICES || total_verts > MAX_VERTICES {
+                        return Err(MediaWasmError::svg_rasterize_unsafe(
+                            "SVG path exceeds maximum vertex count",
+                        ));
+                    }
                     let pts: Vec<(f64, f64)> = sub.into_iter().map(|(x, y)| map_pt(x, y)).collect();
                     if closed {
                         if let Some(fc) = fill_color {

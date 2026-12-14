@@ -214,19 +214,35 @@ fn probe_isobmff(data: &[u8]) -> Result<AudioProbeMeta, MediaWasmError> {
 }
 
 fn probe_wav(data: &[u8]) -> Result<AudioProbeMeta, MediaWasmError> {
-    let mut pos = 12usize;
+    let mut pos = 12u64;
+    let data_u64 = data.len() as u64;
     let mut sample_rate = 0u32;
     let mut channels = 0u16;
     let mut bit_depth = 16u16;
     let mut byte_rate = 0u32;
     let mut data_len = 0u32;
 
-    while pos + 8 <= data.len() {
-        let id = &data[pos..pos + 4];
-        let sz = u32::from_le_bytes([data[pos + 4], data[pos + 5], data[pos + 6], data[pos + 7]]);
-        let payload_start = pos + 8;
-        let payload_end = payload_start.saturating_add(sz as usize).min(data.len());
-        let p = &data[payload_start..payload_end];
+    while pos + 8 <= data_u64 {
+        let p_usize = usize::try_from(pos)
+            .map_err(|_| MediaWasmError::invalid_audio("WAV offset exceeds addressable range"))?;
+        let id = &data[p_usize..p_usize + 4];
+        let sz = u32::from_le_bytes([
+            data[p_usize + 4],
+            data[p_usize + 5],
+            data[p_usize + 6],
+            data[p_usize + 7],
+        ]);
+        let payload_start = pos
+            .checked_add(8)
+            .ok_or_else(|| MediaWasmError::invalid_audio("WAV chunk offset overflow"))?;
+        let payload_end = payload_start
+            .saturating_add(u64::from(sz))
+            .min(data_u64);
+        let ps = usize::try_from(payload_start)
+            .map_err(|_| MediaWasmError::invalid_audio("WAV payload offset overflow"))?;
+        let pe = usize::try_from(payload_end)
+            .map_err(|_| MediaWasmError::invalid_audio("WAV payload end overflow"))?;
+        let p = &data[ps..pe];
         if id == b"fmt " && p.len() >= 16 {
             channels = u16::from_le_bytes([p[2], p[3]]);
             sample_rate = u32::from_le_bytes([p[4], p[5], p[6], p[7]]);
@@ -235,7 +251,8 @@ fn probe_wav(data: &[u8]) -> Result<AudioProbeMeta, MediaWasmError> {
         } else if id == b"data" {
             data_len = sz;
         }
-        pos = payload_start.saturating_add((sz as usize).saturating_add((sz as usize) & 1));
+        let padded = u64::from(sz).saturating_add(u64::from(sz & 1));
+        pos = payload_start.saturating_add(padded);
     }
 
     if !(8_000..=192_000).contains(&sample_rate) {

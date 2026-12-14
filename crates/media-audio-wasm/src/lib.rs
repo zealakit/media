@@ -42,7 +42,7 @@ pub use zealakit_media_common::wasm_abi::{
 #[cfg(feature = "wasm-abi")]
 use serde_json::json;
 #[cfg(feature = "wasm-abi")]
-use zealakit_media_common::wasm_abi::{with_input_bytes, write_err, write_ok};
+use zealakit_media_common::wasm_abi::{try_with_input_bytes, with_input_bytes, write_err, write_ok};
 
 use serde::Deserialize;
 
@@ -68,7 +68,7 @@ fn parse_opts<T: serde::de::DeserializeOwned + Default>(
     ptr: u32,
     len: u32,
 ) -> Result<T, MediaWasmError> {
-    with_input_bytes(ptr, len, |raw| {
+    try_with_input_bytes(ptr, len, |raw| {
         if raw.is_empty() {
             Ok(T::default())
         } else {
@@ -82,7 +82,7 @@ fn parse_opts<T: serde::de::DeserializeOwned + Default>(
                 )
             })
         }
-    })
+    })?
 }
 
 /// Convert audio bytes between supported formats, sample rates, channel counts, and trim windows.
@@ -115,7 +115,7 @@ pub fn convert_audio_bytes(data: &[u8], opts: &ConvertAudioOpts) -> Result<Vec<u
         .clamp(start_f, total_frames);
 
     let sliced = &pcm.samples_interleaved[start_f * ch_in..end_f * ch_in];
-    let converted = resample::convert_channels(sliced, pcm.channels, target_ch);
+    let converted = resample::convert_channels(sliced, pcm.channels, target_ch)?;
     let resampled =
         resample::resample_interleaved(&converted, target_ch, pcm.sample_rate, target_sr)?;
 
@@ -514,7 +514,7 @@ pub fn compress_audio_bytes(
         ));
     }
 
-    let converted = resample::convert_channels(&pcm.samples_interleaved, pcm.channels, target_ch);
+    let converted = resample::convert_channels(&pcm.samples_interleaved, pcm.channels, target_ch)?;
     let resampled = resample::resample_interleaved(&converted, target_ch, pcm.sample_rate, target_sr)?;
     let out_bytes = match target_fmt {
         "ogg" => resample::encode_ogg_bytes(&resampled, target_sr, target_ch)?,

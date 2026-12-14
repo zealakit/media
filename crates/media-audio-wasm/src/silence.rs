@@ -155,7 +155,7 @@ pub fn trim_silence_pcm(
 ) -> Result<(Vec<f32>, u32, u16, SilenceDetectMeta), MediaWasmError> {
     let target_sr = opts.sample_rate.unwrap_or(pcm.sample_rate);
     let target_ch = opts.channels.unwrap_or(pcm.channels);
-    let converted = convert_channels(&pcm.samples_interleaved, pcm.channels, target_ch);
+    let converted = convert_channels(&pcm.samples_interleaved, pcm.channels, target_ch)?;
     let resampled = resample_interleaved(&converted, target_ch, pcm.sample_rate, target_sr)?;
     let mono = to_mono(&resampled, target_ch);
 

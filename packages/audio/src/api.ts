@@ -64,7 +64,7 @@ export async function getAudioCapabilities(): Promise<AudioCapabilities> {
       .OfflineAudioContext === "function";
   return {
     nativeDecodeFormats: ["wav", "mp3", "ogg", "flac", "m4a", "webm"],
-    nativeEncodeFormats: ["wav", "ogg"],
+    nativeEncodeFormats: ["wav"],
     webAudioDecode,
     customAdapterFormats: registeredCodecAdapter
       ? [...registeredCodecAdapter.formats]
@@ -176,7 +176,8 @@ async function resolveDspBytes(
 
 export async function initAudioWasm(source?: WasmSource): Promise<void> {
   setAudioWasmSource(source);
-  await runAudioOp("init", { source });
+  const serialized = source instanceof URL ? source.href : source;
+  await runAudioOp("init", { source: serialized });
 }
 
 export async function probeAudio(

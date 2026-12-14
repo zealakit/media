@@ -44,14 +44,14 @@ pub fn split_for_stt(
     pcm: &DecodedPcm,
     opts: &SplitForSttOpts,
 ) -> Result<(Vec<u8>, SplitForSttMeta), MediaWasmError> {
-    let format = opts.format.as_deref().unwrap_or("ogg").to_string();
+    let format = opts.format.as_deref().unwrap_or("wav").to_string();
     let sr = opts.sample_rate.unwrap_or(16_000);
     let ch = opts.channels.unwrap_or(1);
     let max_dur_ms = opts.max_chunk_duration_ms.unwrap_or(600_000.0).max(100.0);
     let max_bytes = opts.max_chunk_bytes.unwrap_or(24_000_000);
     let lookback_ms = opts.lookback_window_ms.unwrap_or(30_000.0).min(max_dur_ms * 0.8);
 
-    let converted = convert_channels(&pcm.samples_interleaved, pcm.channels, ch);
+    let converted = convert_channels(&pcm.samples_interleaved, pcm.channels, ch)?;
     let resampled = resample_interleaved(&converted, ch, pcm.sample_rate, sr)?;
     let mono = to_mono(&resampled, ch);
 

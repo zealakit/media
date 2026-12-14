@@ -378,9 +378,11 @@ export async function runProbeWasm(
 ): Promise<ImageProbeResult> {
   const core = await getCoreInstance();
   const optsBytes = TEXT_ENCODER.encode(JSON.stringify(limits ?? {}));
-  const inPtr = writeToWasm(core, bytes);
-  const optsPtr = writeToWasm(core, optsBytes);
+  let inPtr = 0;
+  let optsPtr = 0;
   try {
+    inPtr = writeToWasm(core, bytes);
+    optsPtr = writeToWasm(core, optsBytes);
     const status = core.img_probe(
       inPtr,
       bytes.byteLength,
@@ -393,8 +395,8 @@ export async function runProbeWasm(
     }
     return JSON.parse(res.metaText) as ImageProbeResult;
   } finally {
-    core.dealloc_bytes(inPtr, bytes.byteLength);
-    core.dealloc_bytes(optsPtr, optsBytes.byteLength);
+    if (inPtr !== 0) core.dealloc_bytes(inPtr, bytes.byteLength);
+    if (optsPtr !== 0) core.dealloc_bytes(optsPtr, optsBytes.byteLength);
   }
 }
 
@@ -434,9 +436,9 @@ export async function runTransformWasm(
     limits: options.limits,
   };
   const optsBytes = TEXT_ENCODER.encode(JSON.stringify(wasmOpts));
-  const inPtr = writeToWasm(core, bytes);
-  const ovPtr = writeToWasm(core, overlayBytes);
-  const optsPtr = writeToWasm(core, optsBytes);
+  let inPtr = 0;
+  let ovPtr = 0;
+  let optsPtr = 0;
   let outData: Uint8Array;
   let meta: {
     readonly format: ImageTransformResult["format"];
@@ -449,6 +451,9 @@ export async function runTransformWasm(
     readonly needsAvifEncode?: boolean | undefined;
   };
   try {
+    inPtr = writeToWasm(core, bytes);
+    ovPtr = writeToWasm(core, overlayBytes);
+    optsPtr = writeToWasm(core, optsBytes);
     const status = core.img_transform(
       inPtr,
       bytes.byteLength,
@@ -464,16 +469,17 @@ export async function runTransformWasm(
     outData = res.outBytes;
     meta = JSON.parse(res.metaText) as typeof meta;
   } finally {
-    core.dealloc_bytes(inPtr, bytes.byteLength);
-    core.dealloc_bytes(ovPtr, overlayBytes.byteLength);
-    core.dealloc_bytes(optsPtr, optsBytes.byteLength);
+    if (inPtr !== 0) core.dealloc_bytes(inPtr, bytes.byteLength);
+    if (ovPtr !== 0) core.dealloc_bytes(ovPtr, overlayBytes.byteLength);
+    if (optsPtr !== 0) core.dealloc_bytes(optsPtr, optsBytes.byteLength);
   }
 
   if (meta.needsAvifEncode === true) {
     const avif = await getAvifInstance();
     const rgbaLen = outData.byteLength;
-    const rgbaPtr = writeToWasm(avif, outData);
+    let rgbaPtr = 0;
     try {
+      rgbaPtr = writeToWasm(avif, outData);
       const avifStatus = avif.avif_encode_rgba(
         rgbaPtr,
         rgbaLen,
@@ -488,7 +494,7 @@ export async function runTransformWasm(
       }
       outData = avifRes.outBytes;
     } finally {
-      avif.dealloc_bytes(rgbaPtr, rgbaLen);
+      if (rgbaPtr !== 0) avif.dealloc_bytes(rgbaPtr, rgbaLen);
     }
   }
 
@@ -544,9 +550,11 @@ export async function runDecodeRgbaWasm(
 ): Promise<RawRgbaResult> {
   const core = await getCoreInstance();
   const optsBytes = TEXT_ENCODER.encode(JSON.stringify(options ?? {}));
-  const inPtr = writeToWasm(core, bytes);
-  const optsPtr = writeToWasm(core, optsBytes);
+  let inPtr = 0;
+  let optsPtr = 0;
   try {
+    inPtr = writeToWasm(core, bytes);
+    optsPtr = writeToWasm(core, optsBytes);
     const status = core.img_decode_rgba(
       inPtr,
       bytes.byteLength,
@@ -568,8 +576,8 @@ export async function runDecodeRgbaWasm(
     );
     return { rgba, width: meta.width, height: meta.height };
   } finally {
-    core.dealloc_bytes(inPtr, bytes.byteLength);
-    core.dealloc_bytes(optsPtr, optsBytes.byteLength);
+    if (inPtr !== 0) core.dealloc_bytes(inPtr, bytes.byteLength);
+    if (optsPtr !== 0) core.dealloc_bytes(optsPtr, optsBytes.byteLength);
   }
 }
 
@@ -588,9 +596,11 @@ export async function runRedactImageWasm(
       limits: options?.limits,
     }),
   );
-  const inPtr = writeToWasm(core, bytes);
-  const optsPtr = writeToWasm(core, optsBytes);
+  let inPtr = 0;
+  let optsPtr = 0;
   try {
+    inPtr = writeToWasm(core, bytes);
+    optsPtr = writeToWasm(core, optsBytes);
     const status = core.img_redact(
       inPtr,
       bytes.byteLength,
@@ -640,8 +650,8 @@ export async function runRedactImageWasm(
       },
     };
   } finally {
-    core.dealloc_bytes(inPtr, bytes.byteLength);
-    core.dealloc_bytes(optsPtr, optsBytes.byteLength);
+    if (inPtr !== 0) core.dealloc_bytes(inPtr, bytes.byteLength);
+    if (optsPtr !== 0) core.dealloc_bytes(optsPtr, optsBytes.byteLength);
   }
 }
 
@@ -673,9 +683,11 @@ export async function runCompositeGridWasm(
       limits: options?.limits,
     }),
   );
-  const inPtr = writeToWasm(core, packed);
-  const optsPtr = writeToWasm(core, optsBytes);
+  let inPtr = 0;
+  let optsPtr = 0;
   try {
+    inPtr = writeToWasm(core, packed);
+    optsPtr = writeToWasm(core, optsBytes);
     const status = core.img_composite_grid(
       inPtr,
       packed.byteLength,
@@ -706,8 +718,8 @@ export async function runCompositeGridWasm(
       tiles: meta.tiles,
     };
   } finally {
-    core.dealloc_bytes(inPtr, packed.byteLength);
-    core.dealloc_bytes(optsPtr, optsBytes.byteLength);
+    if (inPtr !== 0) core.dealloc_bytes(inPtr, packed.byteLength);
+    if (optsPtr !== 0) core.dealloc_bytes(optsPtr, optsBytes.byteLength);
   }
 }
 
@@ -724,9 +736,11 @@ export async function runAnalyzeWasm(
       limits: options?.limits,
     }),
   );
-  const inPtr = writeToWasm(core, bytes);
-  const optsPtr = writeToWasm(core, optsBytes);
+  let inPtr = 0;
+  let optsPtr = 0;
   try {
+    inPtr = writeToWasm(core, bytes);
+    optsPtr = writeToWasm(core, optsBytes);
     const status = core.img_analyze(
       inPtr,
       bytes.byteLength,
@@ -770,8 +784,8 @@ export async function runAnalyzeWasm(
       fingerprints: parsed.fingerprints,
     };
   } finally {
-    core.dealloc_bytes(inPtr, bytes.byteLength);
-    core.dealloc_bytes(optsPtr, optsBytes.byteLength);
+    if (inPtr !== 0) core.dealloc_bytes(inPtr, bytes.byteLength);
+    if (optsPtr !== 0) core.dealloc_bytes(optsPtr, optsBytes.byteLength);
   }
 }
 
@@ -791,9 +805,11 @@ export async function runRasterizeSvgWasm(
       limits: options?.limits,
     }),
   );
-  const inPtr = writeToWasm(svg, bytes);
-  const optsPtr = writeToWasm(svg, optsBytes);
+  let inPtr = 0;
+  let optsPtr = 0;
   try {
+    inPtr = writeToWasm(svg, bytes);
+    optsPtr = writeToWasm(svg, optsBytes);
     const status = svg.img_rasterize_svg(
       inPtr,
       bytes.byteLength,
@@ -839,8 +855,8 @@ export async function runRasterizeSvgWasm(
       },
     };
   } finally {
-    svg.dealloc_bytes(inPtr, bytes.byteLength);
-    svg.dealloc_bytes(optsPtr, optsBytes.byteLength);
+    if (inPtr !== 0) svg.dealloc_bytes(inPtr, bytes.byteLength);
+    if (optsPtr !== 0) svg.dealloc_bytes(optsPtr, optsBytes.byteLength);
   }
 }
 
@@ -861,9 +877,11 @@ export async function runCompressWasm(
     limits: options.limits,
   };
   const optsBytes = TEXT_ENCODER.encode(JSON.stringify(wasmOpts));
-  const inPtr = writeToWasm(core, bytes);
-  const optsPtr = writeToWasm(core, optsBytes);
+  let inPtr = 0;
+  let optsPtr = 0;
   try {
+    inPtr = writeToWasm(core, bytes);
+    optsPtr = writeToWasm(core, optsBytes);
     const status = core.img_compress(
       inPtr,
       bytes.byteLength,
@@ -908,7 +926,7 @@ export async function runCompressWasm(
       upscalePrevented: meta.upscalePrevented,
     };
   } finally {
-    core.dealloc_bytes(inPtr, bytes.byteLength);
-    core.dealloc_bytes(optsPtr, optsBytes.byteLength);
+    if (inPtr !== 0) core.dealloc_bytes(inPtr, bytes.byteLength);
+    if (optsPtr !== 0) core.dealloc_bytes(optsPtr, optsBytes.byteLength);
   }
 }

@@ -51,7 +51,7 @@ pub use zealakit_media_common::wasm_abi::{
 #[cfg(feature = "wasm-abi")]
 use serde_json::json;
 #[cfg(feature = "wasm-abi")]
-use zealakit_media_common::wasm_abi::{with_input_bytes, write_err, write_ok};
+use zealakit_media_common::wasm_abi::{try_with_input_bytes, with_input_bytes, write_err, write_ok};
 
 /// Probe an MP4/MOV/M4A (ISO-BMFF) or WebM/MKV (EBML) buffer.
 pub fn probe_video(data: &[u8]) -> Result<VideoProbeMeta, MediaError> {
@@ -287,7 +287,7 @@ pub extern "C" fn vid_trim_keyframe(
     opts_ptr: u32,
     opts_len: u32,
 ) -> u32 {
-    let opts: trim_mux::VideoTrimOpts = match with_input_bytes(opts_ptr, opts_len, |raw| {
+    let opts: trim_mux::VideoTrimOpts = match try_with_input_bytes(opts_ptr, opts_len, |raw| {
         serde_json::from_slice(raw).map_err(|e| {
             MediaWasmError::new(
                 "MD1006_INVALID_TOOL_ARGS",
@@ -298,8 +298,8 @@ pub extern "C" fn vid_trim_keyframe(
             )
         })
     }) {
-        Ok(o) => o,
-        Err(e) => return write_err(&e),
+        Ok(Ok(o)) => o,
+        Ok(Err(e)) | Err(e) => return write_err(&e),
     };
 
     with_input_bytes(ptr, len, |data| match trim_mux::trim_mp4_buffer(data, &opts) {
@@ -319,7 +319,7 @@ pub extern "C" fn vid_build_trimmed_mp4(
     opts_ptr: u32,
     opts_len: u32,
 ) -> u32 {
-    let opts: trim_mux::VideoTrimOpts = match with_input_bytes(opts_ptr, opts_len, |raw| {
+    let opts: trim_mux::VideoTrimOpts = match try_with_input_bytes(opts_ptr, opts_len, |raw| {
         serde_json::from_slice(raw).map_err(|e| {
             MediaWasmError::new(
                 "MD1006_INVALID_TOOL_ARGS",
@@ -330,8 +330,8 @@ pub extern "C" fn vid_build_trimmed_mp4(
             )
         })
     }) {
-        Ok(o) => o,
-        Err(e) => return write_err(&e),
+        Ok(Ok(o)) => o,
+        Ok(Err(e)) | Err(e) => return write_err(&e),
     };
     with_input_bytes(moov_ptr, moov_len, |moov| {
         with_input_bytes(mdat_slice_ptr, mdat_slice_len, |mdat_slice| {
@@ -370,7 +370,7 @@ pub extern "C" fn vid_assign_audio(
     opts_ptr: u32,
     opts_len: u32,
 ) -> u32 {
-    let opts: assign_audio::AssignAudioOpts = match with_input_bytes(opts_ptr, opts_len, |raw| {
+    let opts: assign_audio::AssignAudioOpts = match try_with_input_bytes(opts_ptr, opts_len, |raw| {
         if raw.is_empty() {
             Ok(assign_audio::AssignAudioOpts::default())
         } else {
@@ -385,8 +385,8 @@ pub extern "C" fn vid_assign_audio(
             })
         }
     }) {
-        Ok(o) => o,
-        Err(e) => return write_err(&e),
+        Ok(Ok(o)) => o,
+        Ok(Err(e)) | Err(e) => return write_err(&e),
     };
     with_input_bytes(vid_ptr, vid_len, |vid_data| {
         with_input_bytes(aud_ptr, aud_len, |aud_data| {
@@ -407,7 +407,7 @@ pub extern "C" fn vid_mux_mp4_from_chunks(
     meta_ptr: u32,
     meta_len: u32,
 ) -> u32 {
-    let opts: trim_mux::MuxMp4Opts = match with_input_bytes(meta_ptr, meta_len, |raw| {
+    let opts: trim_mux::MuxMp4Opts = match try_with_input_bytes(meta_ptr, meta_len, |raw| {
         serde_json::from_slice(raw).map_err(|e| {
             MediaWasmError::new(
                 "MD1006_INVALID_TOOL_ARGS",
@@ -418,8 +418,8 @@ pub extern "C" fn vid_mux_mp4_from_chunks(
             )
         })
     }) {
-        Ok(o) => o,
-        Err(e) => return write_err(&e),
+        Ok(Ok(o)) => o,
+        Ok(Err(e)) | Err(e) => return write_err(&e),
     };
     with_input_bytes(chunks_ptr, chunks_len, |buf| {
         match trim_mux::mux_mp4_from_chunks(buf, &opts) {
@@ -443,13 +443,16 @@ pub extern "C" fn vid_scene_histogram_delta(
     let threshold = f64::from(threshold_milli) / 1000.0;
     with_input_bytes(rgba_ptr, rgba_len, |rgba| {
         let prev_opt: Option<Vec<f32>> = if prev_hist_ptr != 0 {
-            with_input_bytes(prev_hist_ptr, 64 * 4, |raw| {
+            match try_with_input_bytes(prev_hist_ptr, 64 * 4, |raw| {
                 let mut v = Vec::with_capacity(64);
                 for chunk in raw.as_chunks::<4>().0 {
                     v.push(f32::from_le_bytes(*chunk));
                 }
                 Some(v)
-            })
+            }) {
+                Ok(v) => v,
+                Err(e) => return write_err(&e),
+            }
         } else {
             None
         };
@@ -467,7 +470,7 @@ pub extern "C" fn vid_splice_keyframe(
     opts_ptr: u32,
     opts_len: u32,
 ) -> u32 {
-    let opts: splice::SpliceVideoOpts = match with_input_bytes(opts_ptr, opts_len, |raw| {
+    let opts: splice::SpliceVideoOpts = match try_with_input_bytes(opts_ptr, opts_len, |raw| {
         serde_json::from_slice(raw).map_err(|e| {
             MediaWasmError::new(
                 "MD1006_INVALID_TOOL_ARGS",
@@ -478,8 +481,8 @@ pub extern "C" fn vid_splice_keyframe(
             )
         })
     }) {
-        Ok(o) => o,
-        Err(e) => return write_err(&e),
+        Ok(Ok(o)) => o,
+        Ok(Err(e)) | Err(e) => return write_err(&e),
     };
     with_input_bytes(ptr, len, |data| match splice::splice_video_keyframe(data, &opts) {
         Ok((bytes, meta)) => write_ok(bytes, serde_json::to_vec(&meta).unwrap_or_default()),
@@ -501,13 +504,16 @@ pub extern "C" fn vid_parse_subtitles(
     struct SubOpts {
         format: Option<String>,
     }
-    let opts: SubOpts = with_input_bytes(opts_ptr, opts_len, |raw| {
+    let opts: SubOpts = match try_with_input_bytes(opts_ptr, opts_len, |raw| {
         if raw.is_empty() {
             SubOpts::default()
         } else {
             serde_json::from_slice(raw).unwrap_or_default()
         }
-    });
+    }) {
+        Ok(o) => o,
+        Err(e) => return write_err(&e),
+    };
     with_input_bytes(ptr, len, |raw| {
         let text = String::from_utf8_lossy(raw);
         match subtitles::parse_subtitles(&text, opts.format.as_deref()) {
@@ -531,13 +537,16 @@ pub extern "C" fn vid_format_subtitles(
     struct FmtOpts {
         format: Option<String>,
     }
-    let opts: FmtOpts = with_input_bytes(opts_ptr, opts_len, |raw| {
+    let opts: FmtOpts = match try_with_input_bytes(opts_ptr, opts_len, |raw| {
         if raw.is_empty() {
             FmtOpts::default()
         } else {
             serde_json::from_slice(raw).unwrap_or_default()
         }
-    });
+    }) {
+        Ok(o) => o,
+        Err(e) => return write_err(&e),
+    };
     with_input_bytes(ptr, len, |raw| {
         let cues: Vec<subtitles::SubtitleCue> = match serde_json::from_slice(raw) {
             Ok(c) => c,
@@ -591,13 +600,16 @@ pub extern "C" fn vid_export_animation(
     opts_ptr: u32,
     opts_len: u32,
 ) -> u32 {
-    let opts: anim::ExportAnimOpts = with_input_bytes(opts_ptr, opts_len, |raw| {
+    let opts: anim::ExportAnimOpts = match try_with_input_bytes(opts_ptr, opts_len, |raw| {
         if raw.is_empty() {
             anim::ExportAnimOpts::default()
         } else {
             serde_json::from_slice(raw).unwrap_or_default()
         }
-    });
+    }) {
+        Ok(o) => o,
+        Err(e) => return write_err(&e),
+    };
     with_input_bytes(frames_ptr, frames_len, |frames| {
         match anim::export_animation_from_rgba(frames, width, height, &opts) {
             Ok((bytes, meta)) => write_ok(bytes, meta),
@@ -610,13 +622,16 @@ pub extern "C" fn vid_export_animation(
 #[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn vid_validate_subtitles(ptr: u32, len: u32, opts_ptr: u32, opts_len: u32) -> u32 {
-    let opts: subtitles::SubtitleValidationOpts = with_input_bytes(opts_ptr, opts_len, |raw| {
+    let opts: subtitles::SubtitleValidationOpts = match try_with_input_bytes(opts_ptr, opts_len, |raw| {
         if raw.is_empty() {
             subtitles::SubtitleValidationOpts::default()
         } else {
             serde_json::from_slice(raw).unwrap_or_default()
         }
-    });
+    }) {
+        Ok(o) => o,
+        Err(e) => return write_err(&e),
+    };
     with_input_bytes(ptr, len, |raw| {
         let cues: Vec<subtitles::SubtitleCue> = match serde_json::from_slice(raw) {
             Ok(c) => c,
@@ -642,13 +657,16 @@ pub extern "C" fn vid_evaluate_frame_quality(
     opts_ptr: u32,
     opts_len: u32,
 ) -> u32 {
-    let opts: frame_quality::FrameQualityFilterOpts = with_input_bytes(opts_ptr, opts_len, |raw| {
+    let opts: frame_quality::FrameQualityFilterOpts = match try_with_input_bytes(opts_ptr, opts_len, |raw| {
         if raw.is_empty() {
             frame_quality::FrameQualityFilterOpts::default()
         } else {
             serde_json::from_slice(raw).unwrap_or_default()
         }
-    });
+    }) {
+        Ok(o) => o,
+        Err(e) => return write_err(&e),
+    };
     with_input_bytes(ptr, len, |rgba| {
         let metrics = frame_quality::evaluate_frame_quality(rgba, width, height, &opts);
         write_ok(Vec::new(), serde_json::to_vec(&metrics).unwrap_or_default())
@@ -664,13 +682,16 @@ pub extern "C" fn vid_build_contact_sheet(
     opts_ptr: u32,
     opts_len: u32,
 ) -> u32 {
-    let opts: contact_sheet::ContactSheetOpts = with_input_bytes(opts_ptr, opts_len, |raw| {
+    let opts: contact_sheet::ContactSheetOpts = match try_with_input_bytes(opts_ptr, opts_len, |raw| {
         if raw.is_empty() {
             contact_sheet::ContactSheetOpts::default()
         } else {
             serde_json::from_slice(raw).unwrap_or_default()
         }
-    });
+    }) {
+        Ok(o) => o,
+        Err(e) => return write_err(&e),
+    };
     with_input_bytes(ptr, len, |packed| {
         match contact_sheet::build_contact_sheet(packed, &opts) {
             Ok((bytes, width, height, tiles)) => {

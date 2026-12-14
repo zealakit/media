@@ -24,10 +24,16 @@ pub fn encode_rgba_to_avif(
     quality: u8,
     lossless: bool,
 ) -> Result<Vec<u8>, MediaError> {
+    let max_dim = zealakit_media_common::IMAGE_MAX_DIM;
+    let max_pixels = zealakit_media_common::IMAGE_MAX_PIXELS;
+    let pixels_total = u64::from(width).saturating_mul(u64::from(height));
+    if width == 0 || height == 0 || width > max_dim || height > max_dim || pixels_total > max_pixels {
+        return Err(MediaError::dimensions_exceeded(width, height, max_dim, max_pixels));
+    }
     let expected_len = (width as usize)
         .checked_mul(height as usize)
         .and_then(|px| px.checked_mul(4))
-        .ok_or_else(|| MediaError::dimensions_exceeded(width, height, 16_384, 100_000_000))?;
+        .ok_or_else(|| MediaError::dimensions_exceeded(width, height, max_dim, max_pixels))?;
     if rgba.len() != expected_len || width == 0 || height == 0 {
         return Err(MediaError::new(
             "MD2004_CORRUPT_IMAGE",

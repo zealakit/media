@@ -166,8 +166,11 @@ pub fn export_animation_from_rgba(
     height: u32,
     opts: &ExportAnimOpts,
 ) -> Result<(Vec<u8>, Vec<u8>), MediaWasmError> {
-    if width == 0 || height == 0 {
-        return Err(MediaWasmError::invalid_crop_rect("animation dimensions must be positive"));
+    let max_dim = zealakit_media_common::VIDEO_MAX_DIM;
+    let max_pixels = zealakit_media_common::IMAGE_MAX_PIXELS;
+    let total_pixels = u64::from(width).saturating_mul(u64::from(height));
+    if width == 0 || height == 0 || width > max_dim || height > max_dim || total_pixels > max_pixels {
+        return Err(MediaWasmError::dimensions_exceeded(width, height, max_dim, max_pixels));
     }
     let frame_len = usize::try_from(
         u64::from(width)

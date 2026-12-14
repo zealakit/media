@@ -16,10 +16,10 @@ pub use analyze::{
     analyze_image, ImageAnalysisOpts, ImageAnalysisResult, ImageFingerprints, ImagePlaceholder,
     PaletteColor,
 };
-pub use codec::{decode_image_rgba, encode_image_rgba, DecodedRgba};
+pub use codec::{decode_image_rgba, decode_image_rgba_with_limits, encode_image_rgba, DecodedRgba};
 pub use grid::{composite_image_grid, CompositeGridOpts, GridTilePlacement};
 pub use metadata::{evaluate_metadata_policy, ImageMetadataReport, MetadataPolicyOpts};
-pub use probe::{probe_header, LimitsOpts, ProbeMeta};
+pub use probe::{effective_limits, probe_header, LimitsOpts, ProbeMeta};
 pub use redact::{apply_redactions, ImagePolygonPoint, ImageRedactionMask, ImageRedactionRegion};
 pub use transform::{
     apply_crop, apply_flip, apply_orientation, apply_resize, apply_rotate, apply_watermark,
@@ -103,8 +103,11 @@ pub fn transform_image(
     overlay_bytes: Option<&[u8]>,
     opts: &TransformOpts,
 ) -> Result<TransformedImage, MediaError> {
-    let probe = probe_header(bytes, opts.limits.as_ref().unwrap_or(&LimitsOpts::default()))?;
-    let decoded = decode_image_rgba(bytes, probe.format)?;
+    let default_limits = LimitsOpts::default();
+    let limits = opts.limits.as_ref().unwrap_or(&default_limits);
+    let (_, max_dim, max_pixels) = effective_limits(limits);
+    let probe = probe_header(bytes, limits)?;
+    let decoded = decode_image_rgba_with_limits(bytes, probe.format, max_dim, max_pixels)?;
     let (mut w, mut h, mut rgba) = if opts.auto_orient.unwrap_or(true) {
         apply_orientation(&decoded.rgba, decoded.width, decoded.height, probe.orientation)
     } else {
@@ -162,16 +165,16 @@ pub fn transform_image(
         retain_fields: None,
     };
     let effective_policy = opts.metadata.as_ref().unwrap_or(&legacy_policy);
-    let metadata_report = evaluate_metadata_policy(
-        probe.has_exif,
-        probe.has_gps,
-        probe.has_icc,
-        Some(effective_policy),
-        has_redactions,
-    );
-
     let out_fmt = opts.format.as_deref().unwrap_or(probe.format);
     if out_fmt == "avif" {
+        let metadata_report = evaluate_metadata_policy(
+            probe.has_exif,
+            probe.has_gps,
+            probe.has_icc,
+            Some(effective_policy),
+            has_redactions,
+            None,
+        );
         return Ok(TransformedImage {
             data: rgba,
             format: "avif".to_string(),
@@ -188,6 +191,14 @@ pub fn transform_image(
     let quality = opts.quality.unwrap_or(82);
     let bg = opts.background.unwrap_or([255, 255, 255, 255]);
     let (out_bytes, mime) = encode_image_rgba(&rgba, w, h, out_fmt, quality, bg)?;
+    let metadata_report = evaluate_metadata_policy(
+        probe.has_exif,
+        probe.has_gps,
+        probe.has_icc,
+        Some(effective_policy),
+        has_redactions,
+        Some(&out_bytes),
+    );
     Ok(TransformedImage {
         data: out_bytes,
         format: out_fmt.to_string(),
@@ -203,8 +214,11 @@ pub fn transform_image(
 
 /// Decode an image to tightly-packed RGBA8 pixels with optional EXIF auto-orient and downscaling.
 pub fn decode_rgba(bytes: &[u8], opts: &DecodeRgbaOpts) -> Result<DecodedRgba, MediaError> {
-    let probe = probe_header(bytes, opts.limits.as_ref().unwrap_or(&LimitsOpts::default()))?;
-    let decoded = decode_image_rgba(bytes, probe.format)?;
+    let default_limits = LimitsOpts::default();
+    let limits = opts.limits.as_ref().unwrap_or(&default_limits);
+    let (_, max_dim, max_pixels) = effective_limits(limits);
+    let probe = probe_header(bytes, limits)?;
+    let decoded = decode_image_rgba_with_limits(bytes, probe.format, max_dim, max_pixels)?;
     let (mut w, mut h, mut rgba) = if opts.auto_orient.unwrap_or(true) {
         apply_orientation(&decoded.rgba, decoded.width, decoded.height, probe.orientation)
     } else {
@@ -231,24 +245,28 @@ pub fn decode_rgba(bytes: &[u8], opts: &DecodeRgbaOpts) -> Result<DecodedRgba, M
 
 /// Permanently redact regions of an image and re-encode with metadata stripped.
 pub fn redact_image(bytes: &[u8], opts: &RedactOpts) -> Result<TransformedImage, MediaError> {
-    let probe = probe_header(bytes, opts.limits.as_ref().unwrap_or(&LimitsOpts::default()))?;
-    let decoded = decode_image_rgba(bytes, probe.format)?;
+    let default_limits = LimitsOpts::default();
+    let limits = opts.limits.as_ref().unwrap_or(&default_limits);
+    let (_, max_dim, max_pixels) = effective_limits(limits);
+    let probe = probe_header(bytes, limits)?;
+    let decoded = decode_image_rgba_with_limits(bytes, probe.format, max_dim, max_pixels)?;
     let (w, h, mut rgba) = if opts.auto_orient.unwrap_or(true) {
         apply_orientation(&decoded.rgba, decoded.width, decoded.height, probe.orientation)
     } else {
         (decoded.width, decoded.height, decoded.rgba)
     };
     apply_redactions(&mut rgba, w, h, &opts.regions)?;
+    let out_fmt = opts.format.as_deref().unwrap_or(probe.format);
+    let quality = opts.quality.unwrap_or(85);
+    let (out_bytes, mime) = encode_image_rgba(&rgba, w, h, out_fmt, quality, [255, 255, 255, 255])?;
     let metadata_report = evaluate_metadata_policy(
         probe.has_exif,
         probe.has_gps,
         probe.has_icc,
         None,
         true,
+        Some(&out_bytes),
     );
-    let out_fmt = opts.format.as_deref().unwrap_or(probe.format);
-    let quality = opts.quality.unwrap_or(85);
-    let (out_bytes, mime) = encode_image_rgba(&rgba, w, h, out_fmt, quality, [255, 255, 255, 255])?;
     Ok(TransformedImage {
         data: out_bytes,
         format: out_fmt.to_string(),

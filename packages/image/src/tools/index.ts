@@ -203,6 +203,14 @@ export function createMediaToolExecutor(
             signal: options?.signal,
             limits: policy?.limits,
           });
+          if (grid.byteLength > maxOutputBytes) {
+            throw new MediaError(
+              "MD1003_INPUT_TOO_LARGE",
+              "runtime",
+              `Output exceeds ${maxOutputBytes} bytes.`,
+              false,
+            );
+          }
           const outputRef = await host.putBytes(grid.data, {
             mimeType: grid.mimeType,
             byteLength: grid.byteLength,
@@ -234,6 +242,14 @@ export function createMediaToolExecutor(
             signal: options?.signal,
             limits: policy?.limits,
           });
+          if (res.byteLength > maxOutputBytes) {
+            throw new MediaError(
+              "MD1003_INPUT_TOO_LARGE",
+              "runtime",
+              `Output exceeds ${maxOutputBytes} bytes.`,
+              false,
+            );
+          }
           const outputRef = await host.putBytes(res.data, {
             mimeType: res.mimeType,
             byteLength: res.byteLength,
@@ -466,7 +482,16 @@ export function createMediaToolExecutor(
             format: sanitized["format"] as "webp" | "png" | "jpeg" | undefined,
             quality: sanitized["quality"] as number | undefined,
             signal: options?.signal,
+            limits: policy?.limits,
           });
+          if (res.byteLength > maxOutputBytes) {
+            throw new MediaError(
+              "MD1003_INPUT_TOO_LARGE",
+              "runtime",
+              `Output exceeds ${maxOutputBytes} bytes.`,
+              false,
+            );
+          }
           const outputRef = await host.putBytes(res.data, {
             mimeType: res.mimeType,
             byteLength: res.byteLength,

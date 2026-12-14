@@ -38,6 +38,7 @@ pub fn decode_audio_to_f32(data: &[u8]) -> Result<DecodedPcm, MediaWasmError> {
         if let Ok(mut reader) = hound::WavReader::new(Cursor::new(data)) {
             let spec = reader.spec();
             validate_sample_rate(spec.sample_rate)?;
+            validate_channels(spec.channels)?;
             let mut samples = Vec::new();
             match spec.sample_format {
                 SampleFormat::Float => {
@@ -97,6 +98,7 @@ pub fn decode_audio_to_f32(data: &[u8]) -> Result<DecodedPcm, MediaWasmError> {
         .map(|c| c.count() as u16)
         .unwrap_or(1);
     validate_sample_rate(sr)?;
+    validate_channels(ch)?;
 
     let mut decoder = symphonia::default::get_codecs()
         .make_audio_decoder(&audio_params, &AudioDecoderOptions::default())
@@ -142,22 +144,48 @@ pub fn to_mono(interleaved: &[f32], channels: u16) -> Vec<f32> {
     mono
 }
 
-pub fn convert_channels(interleaved: &[f32], in_ch: u16, out_ch: u16) -> Vec<f32> {
+pub const MAX_AUDIO_CHANNELS: u16 = 16;
+
+pub fn validate_channels(ch: u16) -> Result<(), MediaWasmError> {
+    if ch == 0 || ch > MAX_AUDIO_CHANNELS {
+        return Err(MediaWasmError::invalid_audio(&format!(
+            "Channel count {ch} out of supported range 1..={MAX_AUDIO_CHANNELS}"
+        )));
+    }
+    Ok(())
+}
+
+pub fn convert_channels(
+    interleaved: &[f32],
+    in_ch: u16,
+    out_ch: u16,
+) -> Result<Vec<f32>, MediaWasmError> {
+    validate_channels(out_ch)?;
     if in_ch == out_ch {
-        return interleaved.to_vec();
+        return Ok(interleaved.to_vec());
     }
     let mono = to_mono(interleaved, in_ch);
     if out_ch <= 1 {
-        return mono;
+        return Ok(mono);
     }
     let ch = usize::from(out_ch);
-    let mut out = Vec::with_capacity(mono.len() * ch);
+    let total_samples = (mono.len() as u64)
+        .checked_mul(ch as u64)
+        .ok_or_else(|| MediaWasmError::invalid_audio("Channel conversion sample count overflow"))?;
+    if total_samples > zealakit_media_common::AUDIO_MAX_DECODED_SAMPLES as u64 {
+        return Err(MediaWasmError::invalid_audio(
+            "Channel conversion exceeds maximum decoded sample limit.",
+        ));
+    }
+    let cap = usize::try_from(total_samples)
+        .map_err(|_| MediaWasmError::invalid_audio("Channel conversion buffer size overflow"))?;
+    let mut out = Vec::with_capacity(cap);
     for s in mono {
         for _ in 0..ch {
             out.push(s);
         }
     }
-    out
+    Ok(out)
 }
 
 pub fn resample_interleaved(
@@ -168,6 +196,7 @@ pub fn resample_interleaved(
 ) -> Result<Vec<f32>, MediaWasmError> {
     validate_sample_rate(in_sr)?;
     validate_sample_rate(out_sr)?;
+    validate_channels(channels)?;
     if in_sr == out_sr || samples.is_empty() {
         return Ok(samples.to_vec());
     }
@@ -193,9 +222,24 @@ pub fn resample_interleaved(
     };
     let source = filtered.as_deref().unwrap_or(samples);
     let in_frames = source.len() / ch;
-    let out_frames =
-        ((in_frames as f64) * (f64::from(out_sr) / f64::from(in_sr))).round() as usize;
-    let mut out = Vec::with_capacity(out_frames * ch);
+    let out_frames_f64 = ((in_frames as f64) * (f64::from(out_sr) / f64::from(in_sr))).round();
+    if !out_frames_f64.is_finite() || out_frames_f64 < 0.0 {
+        return Err(MediaWasmError::invalid_audio("Invalid resampled frame count."));
+    }
+    let out_frames_u64 = out_frames_f64 as u64;
+    let total_out_samples = out_frames_u64
+        .checked_mul(ch as u64)
+        .ok_or_else(|| MediaWasmError::invalid_audio("Resampled output sample count overflow."))?;
+    if total_out_samples > zealakit_media_common::AUDIO_MAX_DECODED_SAMPLES as u64 {
+        return Err(MediaWasmError::invalid_audio(
+            "Resampled audio exceeds maximum decoded sample limit.",
+        ));
+    }
+    let out_frames = usize::try_from(out_frames_u64)
+        .map_err(|_| MediaWasmError::invalid_audio("Resampled frame count exceeds addressable range."))?;
+    let cap = usize::try_from(total_out_samples)
+        .map_err(|_| MediaWasmError::invalid_audio("Resampled buffer size overflow."))?;
+    let mut out = Vec::with_capacity(cap);
     let ratio = f64::from(in_sr) / f64::from(out_sr);
 
     for i in 0..out_frames {
@@ -277,78 +321,11 @@ pub fn encode_wav_bytes(
 }
 
 pub fn encode_ogg_bytes(
-    samples: &[f32],
-    sample_rate: u32,
-    channels: u16,
+    _samples: &[f32],
+    _sample_rate: u32,
+    _channels: u16,
 ) -> Result<Vec<u8>, MediaWasmError> {
-    validate_sample_rate(sample_rate)?;
-    let ch = channels.max(1);
-    let total_frames = samples.len() / usize::from(ch);
-    let granule_48k = ((total_frames as u64) * 48_000) / u64::from(sample_rate);
-
-    let mut out = Vec::new();
-    // Page 0: OpusHead
-    let mut head = Vec::with_capacity(19);
-    head.extend_from_slice(b"OpusHead");
-    head.push(1);
-    head.push(ch as u8);
-    head.extend_from_slice(&0u16.to_le_bytes());
-    head.extend_from_slice(&sample_rate.to_le_bytes());
-    head.extend_from_slice(&0u16.to_le_bytes());
-    head.push(0);
-    write_ogg_page(&mut out, 0x02, 0, 1, 0, &head);
-
-    // Page 1: OpusTags
-    let mut tags = Vec::new();
-    tags.extend_from_slice(b"OpusTags");
-    tags.extend_from_slice(&8u32.to_le_bytes());
-    tags.extend_from_slice(b"zealakit");
-    tags.extend_from_slice(&0u32.to_le_bytes());
-    write_ogg_page(&mut out, 0x00, 0, 1, 1, &tags);
-
-    // Page 2: Compact PCM-payload frame inside Ogg page (self-contained)
-    let mut audio_pkt = Vec::with_capacity(samples.len() * 2);
-    for &s in samples {
-        let q = (s.clamp(-1.0, 1.0) * 32767.0).round() as i16;
-        audio_pkt.extend_from_slice(&q.to_le_bytes());
-    }
-    let chunk_size = audio_pkt.len().min(60_000);
-    if chunk_size == 0 {
-        write_ogg_page(&mut out, 0x04, granule_48k, 1, 2, &[0u8; 4]);
-    } else {
-        for (seq, (idx, chunk)) in (2u32..).zip(audio_pkt.chunks(60_000).enumerate()) {
-            let is_last = (idx + 1) * 60_000 >= audio_pkt.len();
-            let flag = if is_last { 0x04 } else { 0x00 };
-            write_ogg_page(&mut out, flag, granule_48k, 1, seq, chunk);
-        }
-    }
-    Ok(out)
-}
-
-fn write_ogg_page(
-    dst: &mut Vec<u8>,
-    header_type: u8,
-    granule: u64,
-    serial: u32,
-    seq: u32,
-    body: &[u8],
-) {
-    let mut segs = Vec::new();
-    let mut rem = body.len();
-    while rem >= 255 {
-        segs.push(255u8);
-        rem -= 255;
-    }
-    segs.push(rem as u8);
-
-    dst.extend_from_slice(b"OggS");
-    dst.push(0);
-    dst.push(header_type);
-    dst.extend_from_slice(&granule.to_le_bytes());
-    dst.extend_from_slice(&serial.to_le_bytes());
-    dst.extend_from_slice(&seq.to_le_bytes());
-    dst.extend_from_slice(&0u32.to_le_bytes());
-    dst.push(segs.len() as u8);
-    dst.extend_from_slice(&segs);
-    dst.extend_from_slice(body);
+    Err(MediaWasmError::unsupported_format(
+        "ogg/opus encoding not implemented in core wasm build",
+    ))
 }

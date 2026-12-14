@@ -55,13 +55,38 @@ pub extern "C" fn dealloc_bytes(ptr: *mut u8, len: u32) {
     }
 }
 
-pub fn with_input_bytes<R>(ptr: u32, len: u32, f: impl FnOnce(&[u8]) -> R) -> R {
+pub fn try_with_input_bytes<R>(
+    ptr: u32,
+    len: u32,
+    f: impl FnOnce(&[u8]) -> R,
+) -> Result<R, MediaWasmError> {
     if len == 0 || ptr == 0 {
-        return f(&[]);
+        return Ok(f(&[]));
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let mem_bytes = (core::arch::wasm32::memory_size(0) as u64).saturating_mul(65_536);
+        let end = u64::from(ptr).checked_add(u64::from(len));
+        if end.is_none_or(|e| e > mem_bytes) {
+            return Err(MediaWasmError::new(
+                "MD1004_WASM_TRAP",
+                crate::error::MediaDomain::Runtime,
+                false,
+                "Wasm FFI input pointer/length out of linear memory bounds.",
+                serde_json::json!({ "ptr": ptr, "len": len, "memBytes": mem_bytes }),
+            ));
+        }
     }
     let slice = core::ptr::slice_from_raw_parts(ptr as *const u8, len as usize);
-    // SAFETY: `slice` is valid for `len` bytes for the duration of this synchronous FFI call.
-    f(unsafe { &*slice })
+    // SAFETY: `slice` is bounds-checked against linear memory and valid for `len` bytes.
+    Ok(f(unsafe { &*slice }))
+}
+
+pub fn with_input_bytes(ptr: u32, len: u32, f: impl FnOnce(&[u8]) -> u32) -> u32 {
+    match try_with_input_bytes(ptr, len, f) {
+        Ok(code) => code,
+        Err(err) => write_err(&err),
+    }
 }
 
 pub fn write_ok(out: Vec<u8>, meta: Vec<u8>) -> u32 {

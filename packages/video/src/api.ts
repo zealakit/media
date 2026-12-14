@@ -56,7 +56,8 @@ export { configureVideoRuntime, disposeVideoWorkers };
 
 export async function initVideoWasm(source?: WasmSource): Promise<void> {
   setVideoWasmSource(source);
-  await runVideoOp("init", { source });
+  const serialized = source instanceof URL ? source.href : source;
+  await runVideoOp("init", { source: serialized });
 }
 
 export function registerVideoCodecAdapter(

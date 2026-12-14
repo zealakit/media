@@ -119,7 +119,7 @@ fn splits_for_stt_at_silence_valley_and_enforces_max_bytes() {
     let (packed, meta) = split_for_stt(
         &pcm,
         &SplitForSttOpts {
-            format: Some("ogg".to_string()),
+            format: Some("wav".to_string()),
             max_chunk_duration_ms: Some(2500.0),
             lookback_window_ms: Some(1500.0),
             ..Default::default()
@@ -156,4 +156,34 @@ fn computes_waveform_peaks_f32_triples() {
     let first_max = f32::from_le_bytes([bytes[64 * 4], bytes[64 * 4 + 1], bytes[64 * 4 + 2], bytes[64 * 4 + 3]]);
     let first_rms = f32::from_le_bytes([bytes[128 * 4], bytes[128 * 4 + 1], bytes[128 * 4 + 2], bytes[128 * 4 + 3]]);
     assert!(first_min <= 0.0 && first_max >= 0.0 && first_rms >= 0.0);
+}
+
+#[test]
+fn p0_audio_channel_resample_peaks_and_ogg_hardening() {
+    // 65535 channels rejected cleanly
+    let ch_err = zealakit_media_audio::resample::convert_channels(&[0.1, 0.2], 1, 65_535).unwrap_err();
+    assert_eq!(ch_err.code, "MD4001_INVALID_AUDIO");
+
+    // 8 kHz -> 192 kHz resample exceeding AUDIO_MAX_DECODED_SAMPLES rejected before allocation
+    let big_8k = vec![0.0f32; 5_000_000];
+    let rs_err = zealakit_media_audio::resample::resample_interleaved(&big_8k, 1, 8_000, 192_000).unwrap_err();
+    assert_eq!(rs_err.code, "MD4001_INVALID_AUDIO");
+
+    // >89s at 48 kHz (4_500_000 samples) with 16_384 buckets does not overflow u32/usize
+    let long_mono = vec![0.25f32; 4_500_000];
+    let (peak_bytes, peak_meta) = compute_waveform_peaks(&long_mono, 48_000, 16_384);
+    assert_eq!(peak_meta.buckets, 16_384);
+    assert_eq!(peak_bytes.len(), 16_384 * 3 * 4);
+
+    // Ogg/Opus encode returns explicit UnsupportedFormat error
+    let ogg_err = zealakit_media_audio::resample::encode_ogg_bytes(&[0.0; 160], 16_000, 1).unwrap_err();
+    assert_eq!(ogg_err.code, "MD1002_UNSUPPORTED_FORMAT");
+
+    // 0.25s clip (4000 samples at 16 kHz) LUFS uses full-clip energy, not just the 0.05s remainder
+    let mut clip_025s: Vec<f32> = (0..3200)
+        .map(|i| 0.5 * (2.0 * std::f32::consts::PI * 1000.0 * (i as f32) / 16_000.0).sin())
+        .collect();
+    clip_025s.extend_from_slice(&vec![0.0f32; 800]);
+    let lufs = zealakit_media_audio::dsp::compute_lufs_from_interleaved(&clip_025s, 16_000, 1);
+    assert!(lufs.integrated_lufs > -20.0, "0.25s clip LUFS should reflect 0.2s active energy, got {}", lufs.integrated_lufs);
 }

@@ -77,10 +77,14 @@ pub fn probe_ebml(data: &[u8]) -> Result<VideoProbeMeta, MediaWasmError> {
             return Err(MediaWasmError::invalid_container("Truncated EBML element size."));
         };
         let payload_end = match size_opt {
-            Some(sz) => payload_start
-                .checked_add(sz as usize)
-                .filter(|&e| e <= data.len())
-                .ok_or_else(|| MediaWasmError::invalid_container("EBML element exceeds EOF."))?,
+            Some(sz) => {
+                let sz_usize = usize::try_from(sz)
+                    .map_err(|_| MediaWasmError::invalid_container("EBML element exceeds addressable range."))?;
+                payload_start
+                    .checked_add(sz_usize)
+                    .filter(|&e| e <= data.len())
+                    .ok_or_else(|| MediaWasmError::invalid_container("EBML element exceeds EOF."))?
+            }
             None => data.len(),
         };
         let payload = &data[payload_start..payload_end];
@@ -115,10 +119,10 @@ pub fn probe_ebml(data: &[u8]) -> Result<VideoProbeMeta, MediaWasmError> {
                     keyframe_timestamps_ms.push((t as f64 * timecode_scale_ns as f64) / 1_000_000.0);
                 }
             }
-            0x5035 => {
+            0x5035 | 0x47E2 => {
                 check_ebml_drm(id, None)?;
             }
-            0x5031 => {
+            0x5033 | 0x47E1 => {
                 check_ebml_drm(id, Some(read_uint(payload)))?;
             }
             _ => {}
@@ -175,22 +179,22 @@ fn parse_track_entry(
         let Some((Some(sz), pstart)) = read_vint_size(data, after_id) else {
             break;
         };
-        let pend = pstart.saturating_add(sz as usize).min(data.len());
+        let Ok(sz_usize) = usize::try_from(sz) else {
+            return Err(MediaWasmError::invalid_container("EBML track element exceeds addressable range."));
+        };
+        let pend = pstart.saturating_add(sz_usize).min(data.len());
         let p = &data[pstart..pend];
         match id {
             0xD7 => track_id = read_uint(p) as u32,
             0x83 => track_type = read_uint(p),
             0x86 => codec = String::from_utf8_lossy(p).into_owned(),
-            0xE0 | 0xE1 | 0x6D80 | 0x6240 => {
-                // Video/Audio/ContentEncodings/ContentEncoding container
-                if id == 0x6240 {
-                    check_ebml_drm(0x5035, None)?;
-                }
+            0xE0 | 0xE1 | 0x6D80 | 0x6240 | 0x5034 => {
+                // Video/Audio/ContentEncodings/ContentEncoding/ContentCompression container: recurse into children
                 pos = pstart;
                 continue;
             }
-            0x5035 => check_ebml_drm(id, None)?,
-            0x5031 => check_ebml_drm(id, Some(read_uint(p)))?,
+            0x5035 | 0x47E2 => check_ebml_drm(id, None)?,
+            0x5033 | 0x47E1 => check_ebml_drm(id, Some(read_uint(p)))?,
             0xB0 => width = read_uint(p) as u32,
             0xBA => height = read_uint(p) as u32,
             0xB5 => sample_rate = read_float(p).round() as u32,
@@ -237,7 +241,8 @@ fn parse_cue_time(data: &[u8]) -> Option<u64> {
         let (Some(sz), pstart) = read_vint_size(data, after_id)? else {
             return None;
         };
-        let pend = pstart.saturating_add(sz as usize).min(data.len());
+        let sz_usize = usize::try_from(sz).ok()?;
+        let pend = pstart.saturating_add(sz_usize).min(data.len());
         if id == 0xB3 {
             return Some(read_uint(&data[pstart..pend]));
         }

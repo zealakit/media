@@ -39,6 +39,7 @@ export type MediaToolHost = {
 
 export type MediaToolPolicy = {
   readonly maxInputBytes?: number | undefined;
+  readonly maxOutputBytes?: number | undefined;
 };
 
 export type MediaToolResult =
@@ -94,10 +95,33 @@ export function createMediaToolExecutor(
   host: MediaToolHost,
   policy?: MediaToolPolicy,
 ) {
-  const limits =
-    policy?.maxInputBytes !== undefined
-      ? { maxInputBytes: policy.maxInputBytes }
-      : undefined;
+  const maxInputBytes = policy?.maxInputBytes;
+  const maxOutputBytes = policy?.maxOutputBytes;
+  const limits = maxInputBytes !== undefined ? { maxInputBytes } : undefined;
+  const checkOutputBytes = (byteLength: number): void => {
+    if (maxOutputBytes !== undefined && byteLength > maxOutputBytes) {
+      throw new MediaError(
+        "MD1003_INPUT_TOO_LARGE",
+        "runtime",
+        `Tool output exceeds ${maxOutputBytes} bytes.`,
+        false,
+        { byteLength, maxOutputBytes },
+      );
+    }
+  };
+  const readInput = async (ref: string): Promise<Uint8Array> => {
+    const bytes = await host.getBytes(ref);
+    if (maxInputBytes !== undefined && bytes.byteLength > maxInputBytes) {
+      throw new MediaError(
+        "MD1003_INPUT_TOO_LARGE",
+        "runtime",
+        `Tool input exceeds ${maxInputBytes} bytes.`,
+        false,
+        { byteLength: bytes.byteLength, maxInputBytes },
+      );
+    }
+    return bytes;
+  };
 
   return async function executeMediaTool(
     toolName: string,
@@ -116,12 +140,12 @@ export function createMediaToolExecutor(
 
       switch (toolName) {
         case "media_video_inspect": {
-          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const bytes = await readInput(String(args["fileRef"] ?? ""));
           const data = await probeVideo(bytes, { limits });
           return { ok: true, data };
         }
         case "media_video_trim": {
-          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const bytes = await readInput(String(args["fileRef"] ?? ""));
           const res = await trimVideo(bytes, {
             limits,
             startMs: Number(args["startMs"] ?? 0),
@@ -132,6 +156,7 @@ export function createMediaToolExecutor(
                 ? args["includeAudio"]
                 : undefined,
           });
+          checkOutputBytes(res.byteLength);
           const outputRef = await host.putBytes(res.data, "video/mp4");
           return {
             ok: true,
@@ -146,7 +171,7 @@ export function createMediaToolExecutor(
           };
         }
         case "media_video_extract_frames": {
-          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const bytes = await readInput(String(args["fileRef"] ?? ""));
           const frames = await extractVideoFrames(bytes, {
             limits,
             strategy: String(
@@ -172,7 +197,10 @@ export function createMediaToolExecutor(
             format: args["format"] as VideoFrameFormat | undefined,
           });
           const outFrames = [];
+          let totalFrameBytes = 0;
           for (const f of frames) {
+            totalFrameBytes += f.byteLength;
+            checkOutputBytes(totalFrameBytes);
             const mime =
               f.format === "raw-rgba"
                 ? "application/octet-stream"
@@ -190,7 +218,7 @@ export function createMediaToolExecutor(
           return { ok: true, data: { frames: outFrames } };
         }
         case "media_video_demux_audio": {
-          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const bytes = await readInput(String(args["fileRef"] ?? ""));
           const res = await demuxAudioTrack(bytes, {
             limits,
             trackIndex:
@@ -198,6 +226,7 @@ export function createMediaToolExecutor(
                 ? args["trackIndex"]
                 : undefined,
           });
+          checkOutputBytes(res.byteLength);
           const outputRef = await host.putBytes(res.data, "audio/mp4");
           return {
             ok: true,
@@ -213,7 +242,7 @@ export function createMediaToolExecutor(
           };
         }
         case "media_video_splice": {
-          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const bytes = await readInput(String(args["fileRef"] ?? ""));
           const res = await spliceVideo(bytes, {
             limits,
             keepSegments: args["keepSegments"] as
@@ -227,6 +256,7 @@ export function createMediaToolExecutor(
                 ? args["includeAudio"]
                 : undefined,
           });
+          checkOutputBytes(res.byteLength);
           const outputRef = await host.putBytes(res.data, "video/mp4");
           return {
             ok: true,
@@ -239,7 +269,7 @@ export function createMediaToolExecutor(
           };
         }
         case "media_video_export_animation": {
-          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const bytes = await readInput(String(args["fileRef"] ?? ""));
           const res = await exportVideoAnimation(bytes, {
             limits,
             format: args["format"] as "webp" | "gif" | undefined,
@@ -249,6 +279,7 @@ export function createMediaToolExecutor(
                 ? args["maxBytes"]
                 : undefined,
           });
+          checkOutputBytes(res.byteLength);
           const outputRef = await host.putBytes(res.data, res.mimeType);
           return {
             ok: true,
@@ -264,10 +295,10 @@ export function createMediaToolExecutor(
           };
         }
         case "media_video_assign_audio": {
-          const videoBytes = await host.getBytes(
+          const videoBytes = await readInput(
             String(args["videoFileRef"] ?? ""),
           );
-          const audioBytes = await host.getBytes(
+          const audioBytes = await readInput(
             String(args["audioFileRef"] ?? ""),
           );
           const res = await assignAudioToVideo(videoBytes, audioBytes, {
@@ -291,6 +322,7 @@ export function createMediaToolExecutor(
                 ? args["language"]
                 : undefined,
           });
+          checkOutputBytes(res.byteLength);
           const outputRef = await host.putBytes(res.data, "video/mp4");
           return {
             ok: true,
@@ -310,6 +342,16 @@ export function createMediaToolExecutor(
         }
         case "media_video_subtitles": {
           const text = String(args["text"] ?? "");
+          const textBytes = new TextEncoder().encode(text).byteLength;
+          if (maxInputBytes !== undefined && textBytes > maxInputBytes) {
+            throw new MediaError(
+              "MD1003_INPUT_TOO_LARGE",
+              "runtime",
+              `Subtitle text exceeds ${maxInputBytes} bytes.`,
+              false,
+              { byteLength: textBytes, maxInputBytes },
+            );
+          }
           const cues = await parseSubtitles(text);
           const validation = validateSubtitles(cues, {
             durationMs:
@@ -339,7 +381,7 @@ export function createMediaToolExecutor(
           };
         }
         case "media_video_contact_sheet": {
-          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const bytes = await readInput(String(args["fileRef"] ?? ""));
           const res = await buildVideoContactSheet(bytes, {
             limits,
             count:
@@ -355,6 +397,7 @@ export function createMediaToolExecutor(
                 ? args["showTimestamps"]
                 : undefined,
           });
+          checkOutputBytes(res.byteLength);
           const outputRef = await host.putBytes(res.data, res.mimeType);
           return {
             ok: true,
@@ -370,7 +413,7 @@ export function createMediaToolExecutor(
           };
         }
         case "media_video_compress": {
-          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const bytes = await readInput(String(args["fileRef"] ?? ""));
           const res = await compressVideo(bytes, {
             limits,
             preset: args["preset"] as VideoCompressionPreset | undefined,
@@ -395,6 +438,7 @@ export function createMediaToolExecutor(
                 ? args["skipIfSmallerOrEqual"]
                 : undefined,
           });
+          checkOutputBytes(res.outputBytes);
           const outputRef = await host.putBytes(res.bytes, res.mimeType);
           return {
             ok: true,

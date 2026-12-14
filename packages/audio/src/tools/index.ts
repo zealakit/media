@@ -98,10 +98,33 @@ export function createMediaToolExecutor(
   host: MediaToolHost,
   policy?: MediaToolPolicy,
 ) {
-  const limits =
-    policy?.maxInputBytes !== undefined
-      ? { maxInputBytes: policy.maxInputBytes }
-      : undefined;
+  const maxInputBytes = policy?.maxInputBytes;
+  const maxOutputBytes = policy?.maxOutputBytes;
+  const limits = maxInputBytes !== undefined ? { maxInputBytes } : undefined;
+  const checkOutputBytes = (byteLength: number): void => {
+    if (maxOutputBytes !== undefined && byteLength > maxOutputBytes) {
+      throw new MediaError(
+        "MD1003_INPUT_TOO_LARGE",
+        "runtime",
+        `Tool output exceeds ${maxOutputBytes} bytes.`,
+        false,
+        { byteLength, maxOutputBytes },
+      );
+    }
+  };
+  const readInput = async (ref: string): Promise<Uint8Array> => {
+    const bytes = await host.getBytes(ref);
+    if (maxInputBytes !== undefined && bytes.byteLength > maxInputBytes) {
+      throw new MediaError(
+        "MD1003_INPUT_TOO_LARGE",
+        "runtime",
+        `Tool input exceeds ${maxInputBytes} bytes.`,
+        false,
+        { byteLength: bytes.byteLength, maxInputBytes },
+      );
+    }
+    return bytes;
+  };
 
   return async function executeMediaTool(
     toolName: string,
@@ -120,12 +143,12 @@ export function createMediaToolExecutor(
 
       switch (toolName) {
         case "media_audio_inspect": {
-          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const bytes = await readInput(String(args["fileRef"] ?? ""));
           const data = await probeAudio(bytes, { limits });
           return { ok: true, data };
         }
         case "media_audio_convert": {
-          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const bytes = await readInput(String(args["fileRef"] ?? ""));
           const format = String(args["format"] ?? "wav") as AudioOutputFormat;
           const res = await convertAudio(bytes, {
             limits,
@@ -143,6 +166,7 @@ export function createMediaToolExecutor(
             endMs:
               typeof args["endMs"] === "number" ? args["endMs"] : undefined,
           });
+          checkOutputBytes(res.byteLength);
           const outputRef = await host.putBytes(
             res.data,
             mimeForFormat(res.format),
@@ -160,7 +184,7 @@ export function createMediaToolExecutor(
           };
         }
         case "media_audio_trim_silence": {
-          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const bytes = await readInput(String(args["fileRef"] ?? ""));
           const before = await probeAudio(bytes, { limits });
           const res = await trimSilence(bytes, {
             limits,
@@ -182,6 +206,7 @@ export function createMediaToolExecutor(
                 : undefined,
             format: args["format"] as AudioOutputFormat | undefined,
           });
+          checkOutputBytes(res.byteLength);
           const outputRef = await host.putBytes(
             res.data,
             mimeForFormat(res.format),
@@ -197,7 +222,7 @@ export function createMediaToolExecutor(
           };
         }
         case "media_audio_split_for_stt": {
-          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const bytes = await readInput(String(args["fileRef"] ?? ""));
           const res = await splitAudioForStt(bytes, {
             limits,
             format: args["format"] as AudioOutputFormat | undefined,
@@ -216,7 +241,10 @@ export function createMediaToolExecutor(
           });
           const mime = mimeForFormat(res.format);
           const outChunks = [];
+          let totalChunkBytes = 0;
           for (const c of res.chunks) {
+            totalChunkBytes += c.byteLength;
+            checkOutputBytes(totalChunkBytes);
             const outputRef = await host.putBytes(c.data, mime);
             outChunks.push({
               index: c.index,
@@ -233,7 +261,7 @@ export function createMediaToolExecutor(
           };
         }
         case "media_audio_normalize": {
-          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const bytes = await readInput(String(args["fileRef"] ?? ""));
           const res = await normalizeAudio(bytes, {
             limits,
             targetLufs:
@@ -258,6 +286,7 @@ export function createMediaToolExecutor(
                 : undefined,
             format: args["format"] as AudioOutputFormat | undefined,
           });
+          checkOutputBytes(res.byteLength);
           const outputRef = await host.putBytes(
             res.data,
             mimeForFormat(res.format),
@@ -273,7 +302,7 @@ export function createMediaToolExecutor(
           };
         }
         case "media_audio_speaker_hints": {
-          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const bytes = await readInput(String(args["fileRef"] ?? ""));
           const hints = await detectSpeakerHints(bytes, {
             limits,
             minTurnMs:
@@ -291,7 +320,7 @@ export function createMediaToolExecutor(
           };
         }
         case "media_audio_enhance_speech": {
-          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const bytes = await readInput(String(args["fileRef"] ?? ""));
           const res = await enhanceSpeech(bytes, {
             limits,
             targetLufs:
@@ -312,6 +341,7 @@ export function createMediaToolExecutor(
                 ? args["sampleRate"]
                 : undefined,
           });
+          checkOutputBytes(res.byteLength);
           const outputRef = await host.putBytes(
             res.data,
             mimeForFormat(res.format),
@@ -329,7 +359,7 @@ export function createMediaToolExecutor(
           };
         }
         case "media_audio_analyze_segments": {
-          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const bytes = await readInput(String(args["fileRef"] ?? ""));
           const res = await analyzeAudioSegments(bytes, {
             limits,
             thresholdDb:
@@ -351,7 +381,7 @@ export function createMediaToolExecutor(
           };
         }
         case "media_audio_compress": {
-          const bytes = await host.getBytes(String(args["fileRef"] ?? ""));
+          const bytes = await readInput(String(args["fileRef"] ?? ""));
           const res = await compressAudio(bytes, {
             limits,
             preset: args["preset"] as AudioCompressionPreset | undefined,
@@ -377,6 +407,7 @@ export function createMediaToolExecutor(
                 ? args["keepOriginalIfSmaller"]
                 : undefined,
           });
+          checkOutputBytes(res.outputBytes);
           const outputRef = await host.putBytes(res.bytes, res.mimeType);
           return {
             ok: true,

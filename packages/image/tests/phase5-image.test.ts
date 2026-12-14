@@ -48,10 +48,7 @@ describe("@zealakit/media-image Phase 5 features", () => {
     assert.equal(res.verification.outputWidth, 16);
     assert.equal(res.verification.outputHeight, 16);
     assert.equal(res.verification.gpsStripped, true);
-    assert.deepEqual(res.verification.retainedMetadataFields, [
-      "copyright",
-      "orientation",
-    ]);
+    assert.deepEqual(res.verification.retainedMetadataFields, []);
   });
 
   it("[MD-IMG-13] analyzeImage extracts palette, ThumbHash/LQIP, and perceptual fingerprints", async () => {

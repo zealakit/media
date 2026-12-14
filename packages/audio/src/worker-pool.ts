@@ -34,12 +34,130 @@ export function getAudioRuntimeConfig(): MediaRuntimeConfig {
   return runtimeConfig;
 }
 
+type AudioWorkerResponse =
+  | { readonly id: number; readonly ok: true; readonly result: unknown }
+  | {
+      readonly id: number;
+      readonly ok: false;
+      readonly error: {
+        readonly code?: string | undefined;
+        readonly domain?: string | undefined;
+        readonly message?: string | undefined;
+        readonly recoverable?: boolean | undefined;
+        readonly details?: Readonly<Record<string, unknown>> | undefined;
+      };
+    };
+
+type BrowserWorkerInstance = {
+  postMessage: (msg: unknown, transfer?: Transferable[]) => void;
+  terminate: () => void;
+  onmessage: ((ev: { readonly data: AudioWorkerResponse }) => void) | null;
+  onerror: ((ev: unknown) => void) | null;
+};
+
+let activeWorker: BrowserWorkerInstance | null = null;
+let workersDisabledByCsp = false;
+let lastInitSource: unknown;
+const pendingWorkerRpcs = new Map<
+  number,
+  {
+    readonly resolve: (val: unknown) => void;
+    readonly reject: (err: unknown) => void;
+  }
+>();
+
+function serializeInitPayload(payload: unknown): unknown {
+  if (payload && typeof payload === "object" && "source" in payload) {
+    const src = (payload as { readonly source?: unknown }).source;
+    if (src instanceof URL) {
+      return { ...(payload as Record<string, unknown>), source: src.href };
+    }
+  }
+  return payload;
+}
+
+function getOrSpawnBrowserWorker(): BrowserWorkerInstance | null {
+  if (runtimeConfig.worker === false || workersDisabledByCsp) return null;
+  const ctor = (
+    globalThis as {
+      readonly Worker?: new (
+        url: URL | string,
+        opts?: { readonly type: "module" },
+      ) => BrowserWorkerInstance;
+    }
+  ).Worker;
+  if (typeof ctor !== "function") return null;
+  if (activeWorker !== null) return activeWorker;
+  const url =
+    runtimeConfig.workerUrl ??
+    new URL("./worker/browser-worker.js", import.meta.url);
+  let w: BrowserWorkerInstance;
+  try {
+    w = new ctor(url, { type: "module" });
+  } catch {
+    workersDisabledByCsp = true;
+    return null;
+  }
+  w.onmessage = (ev) => {
+    const msg = ev.data;
+    const pending = pendingWorkerRpcs.get(msg.id);
+    if (!pending) return;
+    pendingWorkerRpcs.delete(msg.id);
+    if (msg.ok) {
+      pending.resolve(msg.result);
+    } else {
+      pending.reject(
+        new MediaError(
+          (msg.error?.code as MediaError["code"]) ?? "MD1004_WASM_TRAP",
+          (msg.error?.domain as MediaError["domain"]) ?? "audio",
+          msg.error?.message ?? "Audio worker error.",
+          msg.error?.recoverable ?? false,
+          msg.error?.details ?? {},
+        ),
+      );
+    }
+  };
+  w.onerror = () => {
+    const err = new MediaError(
+      "MD1004_WASM_TRAP",
+      "audio",
+      "Audio worker crashed.",
+      false,
+    );
+    for (const [id, pending] of pendingWorkerRpcs.entries()) {
+      pendingWorkerRpcs.delete(id);
+      pending.reject(err);
+    }
+    w.terminate();
+    if (activeWorker === w) activeWorker = null;
+  };
+  activeWorker = w;
+  if (lastInitSource !== undefined) {
+    w.postMessage({ id: 0, op: "init", payload: { source: lastInitSource } });
+  }
+  return w;
+}
+
 export async function disposeAudioWorkers(): Promise<void> {
   while (waitQueue.length > 0) {
     const item = waitQueue.shift();
     item?.cancel(
       new MediaError("MD1005_ABORTED", "runtime", "Workers disposed.", true),
     );
+  }
+  const abortErr = new MediaError(
+    "MD1005_ABORTED",
+    "runtime",
+    "Workers disposed.",
+    true,
+  );
+  for (const [id, pending] of pendingWorkerRpcs.entries()) {
+    pendingWorkerRpcs.delete(id);
+    pending.reject(abortErr);
+  }
+  if (activeWorker !== null) {
+    activeWorker.terminate();
+    activeWorker = null;
   }
 }
 
@@ -192,7 +310,24 @@ export async function runAudioOp<T>(
         true,
       );
     }
-    const work = dispatchAudioWorkerOp(op, payload);
+    const serializedPayload =
+      op === "init" ? serializeInitPayload(payload) : payload;
+    if (
+      op === "init" &&
+      serializedPayload &&
+      typeof serializedPayload === "object"
+    ) {
+      lastInitSource = (serializedPayload as { readonly source?: unknown })
+        .source;
+    }
+    const worker = getOrSpawnBrowserWorker();
+    const work =
+      worker !== null
+        ? new Promise<unknown>((resolve, reject) => {
+            pendingWorkerRpcs.set(jobId, { resolve, reject });
+            worker.postMessage({ id: jobId, op, payload: serializedPayload });
+          })
+        : dispatchAudioWorkerOp(op, serializedPayload);
     const result =
       timeoutMs > 0
         ? await Promise.race([
@@ -230,6 +365,7 @@ export async function runAudioOp<T>(
     return result as T;
   } finally {
     if (timer !== undefined) clearTimeout(timer);
+    pendingWorkerRpcs.delete(jobId);
     activeCount = Math.max(0, activeCount - 1);
     reservedMemoryBytes = Math.max(0, reservedMemoryBytes - payloadBytes);
     const next = waitQueue.shift();
