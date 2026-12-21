@@ -6,7 +6,7 @@
 
 ຊຸດເຄື່ອງມື **Rust + WebAssembly** ຄວາມໄວສູງ ບໍ່ມີການເພິ່ງພາພາຍນອກ ສຳລັບການປະມວນຜົນ **ຮູບພາບ, ວິດີໂອ ແລະ ສຽງ** ໂດຍກົງໃນບຣາວເຊີ, Node.js, Edge/Workers, ເຄື່ອງມື AI agent ຫຼື Rust ແທ້.
 
-ສະຖານະ: **`1.0.0-beta.5` — ລຸ້ນ beta ກ່ອນປ່ອຍຈິງ; API ອາດປ່ຽນແປງໄດ້ຈົນເຖິງ `1.0.0`.** ສະພາບແວດລ້ອມ: Node `>=20`, ບຣາວເຊີທັນສະໄໝ, Web Workers, Rust ແທ້. ໃບອະນຸຍາດ: MIT (`nqhed - Huy Ed. Nguyen`).
+ສະຖານະ: **`1.0.0` — ລຸ້ນສະຖຽນ.** ສະພາບແວດລ້ອມ: Node `>=20`, ບຣາວເຊີທັນສະໄໝ, Web Workers, Rust ແທ້. ໃບອະນຸຍາດ: MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > ບໍ່ຕ້ອງຕິດຕັ້ງ `ffmpeg`, ບໍ່ຕ້ອງຄອມພາຍ C++ (`node-gyp`), ບໍ່ຕ້ອງອັບໂຫຼດຜ່ານເຄືອຂ່າຍ, ແລະ ແກນ Rust ທີ່ແນ່ນອນອັນດຽວກັນທຳງານໄດ້ທັງໃນບຣາວເຊີ, ເຊີບເວີ ແລະ binary ແທ້.
@@ -50,7 +50,7 @@ const clean = await runImagePipeline(input, {
     { op: "resize", options: { width: 1200, fit: "inside" } },
     {
       op: "metadata",
-      policy: { stripSensitive: true, retainFields: ["copyright", "orientation"] },
+      policy: { stripAll: true },
     },
     { op: "encode", format: "webp", quality: 82 },
   ],
@@ -103,8 +103,8 @@ const trimmed = await trimVideo(mp4, {
 await writeFile("clip-trimmed.mp4", trimmed.data);
 
 // 3. Remap subtitles to match kept segments
-const cues = parseSubtitles("1\n00:00:06,000 --> 00:00:08,500\nHello world!\n");
-const shifted = remapSubtitles(cues, [{ startMs: 5_000, endMs: 15_000 }]);
+const cues = await parseSubtitles("1\n00:00:06,000 --> 00:00:08,500\nHello world!\n");
+const shifted = await remapSubtitles(cues, [{ startMs: 5_000, endMs: 15_000 }]);
 const vttText = formatSubtitles(shifted, "vtt");
 
 // 4. Grab 4 uniform WebP frames (in Node without WebCodecs, use strategy: "keyframes" or a codec adapter)
@@ -194,7 +194,7 @@ console.log(result);
 
 ```toml
 [dependencies]
-zealakit-media = "1.0.0-beta.5"
+zealakit-media = "1.0.0"
 ```
 
 ```rust

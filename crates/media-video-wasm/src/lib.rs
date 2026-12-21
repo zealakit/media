@@ -335,7 +335,16 @@ pub extern "C" fn vid_build_trimmed_mp4(
     };
     with_input_bytes(moov_ptr, moov_len, |moov| {
         with_input_bytes(mdat_slice_ptr, mdat_slice_len, |mdat_slice| {
-            let mut combined = Vec::with_capacity(moov.len() + mdat_slice.len() + 24);
+            let Some(cap) = moov
+                .len()
+                .checked_add(mdat_slice.len())
+                .and_then(|n| n.checked_add(24))
+            else {
+                return write_err(&MediaWasmError::invalid_container(
+                    "Trimmed MP4 size overflow.",
+                ));
+            };
+            let mut combined = Vec::with_capacity(cap);
             combined.extend_from_slice(&isobmff::make_box(b"ftyp", b"isom\x00\x00\x02\x00isom"));
             combined.extend_from_slice(moov);
             combined.extend_from_slice(mdat_slice);

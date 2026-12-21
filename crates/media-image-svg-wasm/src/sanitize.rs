@@ -18,9 +18,12 @@ const FORBIDDEN_PATTERNS: &[(&str, &str)] = &[
     ("vbscript:", "SVG contains vbscript: URI"),
     ("data:text/html", "SVG contains data:text/html URI"),
     ("data:text/xml", "SVG contains data:text/xml URI"),
+    ("data:application/xhtml+xml", "SVG contains data:application/xhtml+xml URI"),
     ("data:image/svg", "SVG contains nested data:image/svg URI"),
+    ("blob:", "SVG contains blob: URI"),
     ("http://", "SVG contains external http:// reference"),
     ("https://", "SVG contains external https:// reference"),
+    ("ftp://", "SVG contains external ftp:// reference"),
     ("file://", "SVG contains external file:// reference"),
 ];
 

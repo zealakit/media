@@ -6,7 +6,7 @@
 
 Bộ công cụ **Rust + WebAssembly** tốc độ cao, không phụ thuộc thư viện ngoài để xử lý **ảnh, video và âm thanh** trực tiếp trên trình duyệt, Node.js, Edge/Workers, chuỗi công cụ AI agent hoặc Rust thuần.
 
-Trạng thái: **`1.0.0-beta.5` — bản beta tiền phát hành; API có thể thay đổi cho đến `1.0.0`.** Môi trường: Node `>=20`, trình duyệt hiện đại, Web Workers, Rust native. Giấy phép: MIT (`nqhed - Huy Ed. Nguyen`).
+Trạng thái: **`1.0.0` — bản phát hành ổn định.** Môi trường: Node `>=20`, trình duyệt hiện đại, Web Workers, Rust native. Giấy phép: MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > Không cần cài `ffmpeg`, không cần biên dịch C++ (`node-gyp`), không cần tải tệp lên server, và cùng một lõi Rust ổn định chạy trên trình duyệt, server và binary native.
@@ -50,7 +50,7 @@ const clean = await runImagePipeline(input, {
     { op: "resize", options: { width: 1200, fit: "inside" } },
     {
       op: "metadata",
-      policy: { stripSensitive: true, retainFields: ["copyright", "orientation"] },
+      policy: { stripAll: true },
     },
     { op: "encode", format: "webp", quality: 82 },
   ],
@@ -103,8 +103,8 @@ const trimmed = await trimVideo(mp4, {
 await writeFile("clip-trimmed.mp4", trimmed.data);
 
 // 3. Remap subtitles to match kept segments
-const cues = parseSubtitles("1\n00:00:06,000 --> 00:00:08,500\nHello world!\n");
-const shifted = remapSubtitles(cues, [{ startMs: 5_000, endMs: 15_000 }]);
+const cues = await parseSubtitles("1\n00:00:06,000 --> 00:00:08,500\nHello world!\n");
+const shifted = await remapSubtitles(cues, [{ startMs: 5_000, endMs: 15_000 }]);
 const vttText = formatSubtitles(shifted, "vtt");
 
 // 4. Grab 4 uniform WebP frames (in Node without WebCodecs, use strategy: "keyframes" or a codec adapter)
@@ -194,7 +194,7 @@ Tổng cộng có **24 AI tools** tích hợp sẵn: **7 Image** + **9 Video** +
 
 ```toml
 [dependencies]
-zealakit-media = "1.0.0-beta.5"
+zealakit-media = "1.0.0"
 ```
 
 ```rust

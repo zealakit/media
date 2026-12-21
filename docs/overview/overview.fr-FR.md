@@ -6,7 +6,7 @@
 
 Boîte à outils **Rust + WebAssembly** rapide et sans dépendance pour traiter **images, vidéos et audio** directement dans le navigateur, Node.js, Edge/Workers, les chaînes d'outils d'agents IA ou en Rust natif.
 
-Statut : **`1.0.0-beta.5` — pré-version bêta ; les API peuvent évoluer jusqu'à `1.0.0`.** Environnement : Node `>=20`, navigateurs modernes, Web Workers, Rust natif. Licence : MIT (`nqhed - Huy Ed. Nguyen`).
+Statut : **`1.0.0` — version stable.** Environnement : Node `>=20`, navigateurs modernes, Web Workers, Rust natif. Licence : MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > Aucun binaire `ffmpeg` à installer, aucune compilation C++ native (`node-gyp`), aucun envoi réseau requis, et le même cœur Rust déterministe s'exécute dans les navigateurs, les serveurs et les binaires natifs.
@@ -50,7 +50,7 @@ const clean = await runImagePipeline(input, {
     { op: "resize", options: { width: 1200, fit: "inside" } },
     {
       op: "metadata",
-      policy: { stripSensitive: true, retainFields: ["copyright", "orientation"] },
+      policy: { stripAll: true },
     },
     { op: "encode", format: "webp", quality: 82 },
   ],
@@ -103,8 +103,8 @@ const trimmed = await trimVideo(mp4, {
 await writeFile("clip-trimmed.mp4", trimmed.data);
 
 // 3. Remap subtitles to match kept segments
-const cues = parseSubtitles("1\n00:00:06,000 --> 00:00:08,500\nHello world!\n");
-const shifted = remapSubtitles(cues, [{ startMs: 5_000, endMs: 15_000 }]);
+const cues = await parseSubtitles("1\n00:00:06,000 --> 00:00:08,500\nHello world!\n");
+const shifted = await remapSubtitles(cues, [{ startMs: 5_000, endMs: 15_000 }]);
 const vttText = formatSubtitles(shifted, "vtt");
 
 // 4. Grab 4 uniform WebP frames (in Node without WebCodecs, use strategy: "keyframes" or a codec adapter)
@@ -194,7 +194,7 @@ La suite comprend **24 outils IA intégrés** : **7 Image** + **9 Video** + **8 
 
 ```toml
 [dependencies]
-zealakit-media = "1.0.0-beta.5"
+zealakit-media = "1.0.0"
 ```
 
 ```rust

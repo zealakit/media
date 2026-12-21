@@ -4,7 +4,7 @@
 
 Cœur de traitement d'images Rust + WebAssembly sans dépendance pour navigateurs, Node.js, Workers et agents IA.
 
-Statut : **`1.0.0-beta.5` — pré-version bêta ; les API peuvent évoluer jusqu'à `1.0.0`.** Formats : JPEG, PNG, WebP (lecture/écriture), AVIF (encodage via sidecar différé), SVG (rastérisation statique SVG 1.1 sûre via sidecar différé), plus codecs personnalisés via `registerImageCodecAdapter`. Environnement Node : `>=20` (`"dependencies": {}`). Licence : MIT (`nqhed - Huy Ed. Nguyen`).
+Statut : **`1.0.0` — version stable.** Formats : JPEG, PNG, WebP (lecture/écriture), AVIF (encodage via sidecar différé), SVG (rastérisation statique SVG 1.1 sûre via sidecar différé), plus codecs personnalisés via `registerImageCodecAdapter`. Environnement Node : `>=20` (`"dependencies": {}`). Licence : MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > `@zealakit/media-image` est livré avec `"dependencies": {}` et `"peerDependencies": {}`. Le SVG brut est intentionnellement rejeté par `probeImage` et `transformImage` (`MD2002_VECTOR_SVG_NOT_ALLOWED`) ; appelez `rasterizeVector()` pour valider et rastériser un SVG 1.1 statique en toute sécurité.
@@ -45,7 +45,7 @@ const out = await runImagePipeline(input, {
     { op: "resize", options: { width: 1200, fit: "inside" } },
     {
       op: "metadata",
-      policy: { stripSensitive: true, retainFields: ["copyright", "orientation"] },
+      policy: { stripAll: true },
     },
     { op: "encode", format: "webp", quality: 82 },
   ],
@@ -115,7 +115,7 @@ const raster = await rasterizeVector(svg, { format: "png", width: 256 });
 | Fonction | Description |
 | --- | --- |
 | `runImagePipeline(input, { steps, ... })` | Exécute des opérations d'image ordonnées (`orient`, `crop`, `resize`, `adjust`, `redact`, `watermark`, `metadata`, `encode`, `optimizeForAi`) |
-| `runImageBatch(inputs, fn, options?)` | Traite plusieurs fichiers avec `concurrency` bornée, `failFast`, `backpressureStrategy` et callbacks de progression |
+| `runImageBatch(inputs, options?)` | Traite plusieurs fichiers avec `concurrency` bornée, `failFast`, `backpressureStrategy` et callbacks de progression |
 | `initImageWasm(source?)` / `initImageSvgWasm(source?)` | Précharge le Wasm principal ou SVG depuis une URL personnalisée, un `BufferSource` ou un `WebAssembly.Module` |
 | `configureImageRuntime(config)` | Configure `worker` (`true` \| `false` \| `"auto"`), `maxWorkers`, `maxConcurrency`, `maxQueuedJobs`, `maxMemoryBytes`, `defaultTimeoutMs` |
 | `disposeImageWorkers()` | Termine proprement les worker threads/Web Workers actifs |

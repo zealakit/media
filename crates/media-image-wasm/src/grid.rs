@@ -2,7 +2,7 @@ use zealakit_media_common::error::MediaWasmError;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::codec::{decode_image_rgba, encode_image_rgba};
+use crate::codec::encode_image_rgba;
 use crate::probe::{probe_header, LimitsOpts};
 use crate::transform::{apply_orientation, apply_resize, ResizeOpts};
 
@@ -92,9 +92,17 @@ pub fn composite_image_grid(
     }
 
     let mut tiles = Vec::with_capacity(images.len());
+    let default_limits = LimitsOpts::default();
+    let eff_limits = opts.limits.as_ref().unwrap_or(&default_limits);
+    let (_, eff_max_dim, eff_max_pixels) = crate::probe::effective_limits(eff_limits);
     for (idx, raw) in images.iter().enumerate() {
-        let probe = probe_header(raw, opts.limits.as_ref().unwrap_or(&LimitsOpts::default()))?;
-        let decoded = decode_image_rgba(raw, probe.format)?;
+        let probe = probe_header(raw, eff_limits)?;
+        let decoded = crate::codec::decode_image_rgba_with_limits(
+            raw,
+            probe.format,
+            eff_max_dim,
+            eff_max_pixels,
+        )?;
         let (ow, oh, orient_rgba) =
             apply_orientation(&decoded.rgba, decoded.width, decoded.height, probe.orientation);
         let resize = ResizeOpts {

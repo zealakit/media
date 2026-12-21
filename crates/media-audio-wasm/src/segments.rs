@@ -3,7 +3,7 @@ use zealakit_media_common::error::MediaWasmError;
 
 use crate::resample::{decode_audio_to_f32, to_mono};
 use crate::silence::{detect_silence, SilenceDetectOpts};
-use crate::speaker_hints::{detect_speaker_hints, DetectSpeakerHintsOpts};
+use crate::speaker_hints::{detect_speaker_hints_from_pcm, DetectSpeakerHintsOpts};
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -62,14 +62,13 @@ pub fn analyze_audio_segments(
         },
     );
 
-    let speaker_hints = detect_speaker_hints(
-        data,
+    let speaker_hints = detect_speaker_hints_from_pcm(
+        &pcm,
         &DetectSpeakerHintsOpts {
             min_turn_ms: opts.min_turn_ms,
             sensitivity: opts.sensitivity,
         },
-    )
-    .unwrap_or_default();
+    );
 
     let mut raw_segments: Vec<(&'static str, f64, f64)> = Vec::new();
     for s in &silence_res.speech_segments {

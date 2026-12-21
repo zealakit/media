@@ -11,7 +11,7 @@ members = [
 ]
 
 [workspace.package]
-version = "1.0.0-beta.5"
+version = "1.0.0"
 edition = "2021"
 license = "MIT"
 authors = ["nqhed - Huy Ed. Nguyen"]
@@ -20,7 +20,7 @@ homepage = "https://github.com/zealakit/media"
 rust-version = "1.88"
 
 [workspace.dependencies]
-serde = { version = "1.0", default-features = false, features = [
+serde = { version = "1.0.230", default-features = false, features = [
   "derive",
   "alloc",
 ] }

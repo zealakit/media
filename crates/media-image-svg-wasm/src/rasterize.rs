@@ -276,11 +276,14 @@ fn draw_line(
     }
 }
 
+const MAX_PATH_TOKENS: usize = 16_384;
+
 fn parse_points_list(s: &str) -> Vec<(f64, f64)> {
     let nums: Vec<f64> = s
         .split(|c: char| c == ',' || c.is_ascii_whitespace())
         .filter(|tok| !tok.is_empty())
         .filter_map(|tok| tok.parse::<f64>().ok())
+        .take(MAX_PATH_TOKENS)
         .collect();
     nums.as_chunks::<2>().0.iter().map(|c| (c[0], c[1])).collect()
 }
@@ -292,9 +295,15 @@ fn parse_path_subpaths(d: &str) -> Vec<(Vec<(f64, f64)>, bool)> {
     let mut tokens: Vec<String> = Vec::new();
     let mut buf = String::new();
     for ch in d.chars() {
+        if tokens.len() >= MAX_PATH_TOKENS {
+            break;
+        }
         if ch.is_ascii_alphabetic() {
             if !buf.is_empty() {
                 tokens.push(core::mem::take(&mut buf));
+                if tokens.len() >= MAX_PATH_TOKENS {
+                    break;
+                }
             }
             tokens.push(ch.to_string());
         } else if ch == ',' || ch.is_ascii_whitespace() {
@@ -308,7 +317,7 @@ fn parse_path_subpaths(d: &str) -> Vec<(Vec<(f64, f64)>, bool)> {
             buf.push(ch);
         }
     }
-    if !buf.is_empty() {
+    if !buf.is_empty() && tokens.len() < MAX_PATH_TOKENS {
         tokens.push(buf);
     }
 

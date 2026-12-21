@@ -4,7 +4,7 @@
 
 Núcleo de procesamiento de imágenes en Rust + WebAssembly sin dependencias para navegadores, Node.js, Workers y agentes de IA.
 
-Estado: **`1.0.0-beta.5` — prelanzamiento beta; las API pueden cambiar hasta `1.0.0`.** Formatos: JPEG, PNG, WebP (lectura/escritura), AVIF (codificación mediante sidecar diferido), SVG (rasterización segura de SVG 1.1 estático mediante sidecar diferido), además de códecs personalizados vía `registerImageCodecAdapter`. Entorno Node: `>=20` (`"dependencies": {}`). Licencia: MIT (`nqhed - Huy Ed. Nguyen`).
+Estado: **`1.0.0` — versión estable.** Formatos: JPEG, PNG, WebP (lectura/escritura), AVIF (codificación mediante sidecar diferido), SVG (rasterización segura de SVG 1.1 estático mediante sidecar diferido), además de códecs personalizados vía `registerImageCodecAdapter`. Entorno Node: `>=20` (`"dependencies": {}`). Licencia: MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > `@zealakit/media-image` incluye `"dependencies": {}` y `"peerDependencies": {}`. `probeImage` y `transformImage` rechazan SVG sin procesar intencionadamente (`MD2002_VECTOR_SVG_NOT_ALLOWED`); llama a `rasterizeVector()` para validar y rasterizar SVG 1.1 estático de forma segura.
@@ -45,7 +45,7 @@ const out = await runImagePipeline(input, {
     { op: "resize", options: { width: 1200, fit: "inside" } },
     {
       op: "metadata",
-      policy: { stripSensitive: true, retainFields: ["copyright", "orientation"] },
+      policy: { stripAll: true },
     },
     { op: "encode", format: "webp", quality: 82 },
   ],
@@ -115,7 +115,7 @@ const raster = await rasterizeVector(svg, { format: "png", width: 256 });
 | Función | Descripción |
 | --- | --- |
 | `runImagePipeline(input, { steps, ... })` | Ejecuta operaciones de imagen ordenadas (`orient`, `crop`, `resize`, `adjust`, `redact`, `watermark`, `metadata`, `encode`, `optimizeForAi`) |
-| `runImageBatch(inputs, fn, options?)` | Procesa múltiples archivos con `concurrency` acotada, `failFast`, `backpressureStrategy` y callbacks de progreso |
+| `runImageBatch(inputs, options?)` | Procesa múltiples archivos con `concurrency` acotada, `failFast`, `backpressureStrategy` y callbacks de progreso |
 | `initImageWasm(source?)` / `initImageSvgWasm(source?)` | Precarga Wasm principal o SVG desde una URL personalizada, `BufferSource` o `WebAssembly.Module` |
 | `configureImageRuntime(config)` | Configura `worker` (`true` \| `false` \| `"auto"`), `maxWorkers`, `maxConcurrency`, `maxQueuedJobs`, `maxMemoryBytes`, `defaultTimeoutMs` |
 | `disposeImageWorkers()` | Finaliza limpiamente los worker threads/Web Workers activos |

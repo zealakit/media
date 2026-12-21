@@ -320,7 +320,8 @@ export async function runAudioOp<T>(
       lastInitSource = (serializedPayload as { readonly source?: unknown })
         .source;
     }
-    const worker = getOrSpawnBrowserWorker();
+    const useWorker = options?.worker !== false;
+    const worker = useWorker ? getOrSpawnBrowserWorker() : null;
     const work =
       worker !== null
         ? new Promise<unknown>((resolve, reject) => {
@@ -334,6 +335,21 @@ export async function runAudioOp<T>(
             work,
             new Promise<never>((_, reject) => {
               timer = setTimeout(() => {
+                if (worker !== null && activeWorker === worker) {
+                  const timeoutErr = new MediaError(
+                    "MD1009_OPERATION_TIMEOUT",
+                    "runtime",
+                    `Audio job ${jobId} timed out after ${timeoutMs} ms.`,
+                    true,
+                    { jobId, timeoutMs, stage: op },
+                  );
+                  for (const [id, pending] of pendingWorkerRpcs.entries()) {
+                    pendingWorkerRpcs.delete(id);
+                    pending.reject(timeoutErr);
+                  }
+                  worker.terminate();
+                  activeWorker = null;
+                }
                 reject(
                   new MediaError(
                     "MD1009_OPERATION_TIMEOUT",

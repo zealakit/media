@@ -896,7 +896,7 @@ export async function rasterizeVector(
   input: MediaInput,
   options?: SvgRasterizeOptions,
 ): Promise<ImageTransformResult> {
-  const raw = await normalizeMediaInput(input);
+  const raw = await normalizeMediaInput(input, options?.limits);
   const { bytes, transfer } = toTransferableBytes(
     raw,
     options?.transferInput ?? false,
@@ -913,6 +913,7 @@ export async function rasterizeVector(
         background: options?.background,
         format: options?.format,
         quality: options?.quality,
+        limits: options?.limits,
       },
     }),
     {

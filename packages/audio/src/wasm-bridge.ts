@@ -124,11 +124,7 @@ export async function normalizeAudioInput(
         { byteLength: input.byteLength, maxBytes },
       );
     }
-    bytes = new Uint8Array(
-      input.buffer,
-      input.byteOffset,
-      input.byteLength,
-    ).slice();
+    bytes = new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
   } else if (input instanceof ArrayBuffer) {
     if (input.byteLength > maxBytes) {
       throw new MediaError(
@@ -139,7 +135,7 @@ export async function normalizeAudioInput(
         { byteLength: input.byteLength, maxBytes },
       );
     }
-    bytes = new Uint8Array(input).slice();
+    bytes = new Uint8Array(input);
   } else if (typeof Blob !== "undefined" && input instanceof Blob) {
     if (input.size > maxBytes) {
       throw new MediaError(
@@ -293,12 +289,22 @@ function readResult(exp: WasmExports): {
       : new Uint8Array(0);
   const metaText = textDecoder.decode(metaBytes);
   if (status !== 0) {
-    const parsed = JSON.parse(metaText) as WasmErrPayload;
+    let parsed: WasmErrPayload;
+    try {
+      parsed = JSON.parse(metaText) as WasmErrPayload;
+    } catch {
+      throw new MediaError(
+        "MD1004_WASM_TRAP",
+        "audio",
+        "Audio Wasm operation failed with malformed error metadata.",
+        false,
+      );
+    }
     throw new MediaError(
-      parsed.code,
-      parsed.domain,
-      parsed.message,
-      parsed.recoverable,
+      parsed.code ?? "MD1004_WASM_TRAP",
+      parsed.domain ?? "audio",
+      parsed.message ?? "Audio Wasm operation failed.",
+      parsed.recoverable ?? false,
       parsed.details ?? {},
     );
   }
@@ -362,7 +368,11 @@ export async function callAudDecodePcmF32(bytes: Uint8Array): Promise<{
     readonly channels: number;
   };
   return {
-    pcm: new Float32Array(res.out.slice().buffer),
+    pcm: new Float32Array(
+      res.out.buffer,
+      res.out.byteOffset,
+      Math.floor(res.out.byteLength / 4),
+    ),
     sampleRate: meta.sampleRate,
     channels: meta.channels,
   };

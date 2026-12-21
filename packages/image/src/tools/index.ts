@@ -192,6 +192,15 @@ export function createMediaToolExecutor(
               true,
             );
           }
+          if (refs.length > 256) {
+            throw new MediaError(
+              "MD1006_INVALID_TOOL_ARGS",
+              "runtime",
+              "media_image_composite_grid fileRefs exceeds maximum limit of 256.",
+              true,
+              { count: refs.length, max: 256 },
+            );
+          }
           const imgs = await Promise.all(refs.map((r) => readInput(String(r))));
           const grid = await compositeImageGrid(imgs, {
             columns: sanitized["columns"] as number | undefined,

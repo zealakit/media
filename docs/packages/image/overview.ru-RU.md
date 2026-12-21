@@ -4,7 +4,7 @@
 
 Ядро обработки изображений на Rust + WebAssembly без зависимостей для браузеров, Node.js, Workers и ИИ-агентов.
 
-Статус: **`1.0.0-beta.5` — бета-предрелиз; API могут меняться до `1.0.0`.** Форматы: JPEG, PNG, WebP (чтение/запись), AVIF (кодирование через ленивый sidecar), SVG (безопасная растеризация статического SVG 1.1 через ленивый sidecar), плюс пользовательские кодеки через `registerImageCodecAdapter`. Среда Node: `>=20` (`"dependencies": {}`). Лицензия: MIT (`nqhed - Huy Ed. Nguyen`).
+Статус: **`1.0.0` — стабильный релиз.** Форматы: JPEG, PNG, WebP (чтение/запись), AVIF (кодирование через ленивый sidecar), SVG (безопасная растеризация статического SVG 1.1 через ленивый sidecar), плюс пользовательские кодеки через `registerImageCodecAdapter`. Среда Node: `>=20` (`"dependencies": {}`). Лицензия: MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > `@zealakit/media-image` поставляется с `"dependencies": {}` и `"peerDependencies": {}`. Сырой SVG намеренно отклоняется `probeImage` и `transformImage` (`MD2002_VECTOR_SVG_NOT_ALLOWED`); вызывайте `rasterizeVector()` для безопасной проверки и растеризации статического SVG 1.1.
@@ -45,7 +45,7 @@ const out = await runImagePipeline(input, {
     { op: "resize", options: { width: 1200, fit: "inside" } },
     {
       op: "metadata",
-      policy: { stripSensitive: true, retainFields: ["copyright", "orientation"] },
+      policy: { stripAll: true },
     },
     { op: "encode", format: "webp", quality: 82 },
   ],
@@ -115,7 +115,7 @@ const raster = await rasterizeVector(svg, { format: "png", width: 256 });
 | Функция | Описание |
 | --- | --- |
 | `runImagePipeline(input, { steps, ... })` | Выполнение упорядоченных операций (`orient`, `crop`, `resize`, `adjust`, `redact`, `watermark`, `metadata`, `encode`, `optimizeForAi`) |
-| `runImageBatch(inputs, fn, options?)` | Пакетная обработка с ограничением `concurrency`, `failFast`, `backpressureStrategy` и колбэками прогресса |
+| `runImageBatch(inputs, options?)` | Пакетная обработка с ограничением `concurrency`, `failFast`, `backpressureStrategy` и колбэками прогресса |
 | `initImageWasm(source?)` / `initImageSvgWasm(source?)` | Предзагрузка основного или SVG Wasm из URL, `BufferSource` или `WebAssembly.Module` |
 | `configureImageRuntime(config)` | Настройка `worker` (`true` \| `false` \| `"auto"`), `maxWorkers`, `maxConcurrency`, `maxQueuedJobs`, `maxMemoryBytes`, `defaultTimeoutMs` |
 | `disposeImageWorkers()` | Корректное завершение активных worker-потоков/Web Workers |

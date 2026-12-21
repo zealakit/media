@@ -4,7 +4,7 @@
 
 Núcleo en Rust + WebAssembly sin dependencias para inspección de vídeo, recorte por fotograma clave o preciso, empalme multisegmento, extracción de fotogramas, hojas de contacto, subtítulos y exportación a GIF/WebP animado.
 
-Estado: **`1.0.0-beta.5` — prelanzamiento beta; las API pueden cambiar hasta `1.0.0`.** Contenedores: MP4, MOV, WebM, MKV (sondeo); edición sin pérdidas en contenedores MP4/MOV; exportación GIF89a y WebP animado. Entorno Node: `>=20` (`"dependencies": {}`). Licencia: MIT (`nqhed - Huy Ed. Nguyen`).
+Estado: **`1.0.0` — versión estable.** Contenedores: MP4, MOV, WebM, MKV (sondeo); edición sin pérdidas en contenedores MP4/MOV; exportación GIF89a y WebP animado. Entorno Node: `>=20` (`"dependencies": {}`). Licencia: MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > En navegadores, `@zealakit/media-video` usa WebCodecs automáticamente cuando está disponible (`getVideoCapabilities()`) para recorte `accurate` y fotogramas `uniform`/`interval`/`scene-delta`. En Node o entornos headless sin WebCodecs, usa `mode: "keyframe"` / `strategy: "keyframes"`, pasa `fallbackToKeyframe: true` o conecta un decodificador personalizado mediante `registerVideoCodecAdapter()`.
@@ -60,10 +60,10 @@ const spliced = await spliceVideo(mp4, {
 
 // 4. Parse, validate overlaps, remap to kept segments, and export VTT
 const rawSrt = "1\n00:00:01,000 --> 00:00:03,500\nIntro scene\n";
-const cues = parseSubtitles(rawSrt);
+const cues = await parseSubtitles(rawSrt);
 const checked = validateSubtitles(cues, { durationMs: info.durationMs, autoResolveOverlaps: true });
-const shifted = remapSubtitles(checked.normalizedCues, [{ startMs: 10_000, endMs: 18_000 }]);
-const vtt = formatSubtitles(shifted, "vtt");
+const shifted = await remapSubtitles(checked.resolvedCues, [{ startMs: 10_000, endMs: 18_000 }]);
+const vtt = await formatSubtitles(shifted, "vtt");
 
 // 5. Extract representative keyframes (or uniform/scene-delta frames via WebCodecs or adapter)
 const frames = await extractVideoFrames(mp4, {
@@ -116,7 +116,7 @@ await writeFile("contact-sheet.webp", sheet.data);
 | `validateSubtitles(cues, options?)` | Detecta solapamientos, marcas invertidas y cues fuera de rango (autocorrección opcional) |
 | `remapSubtitles(cues, keptSegments)` | Recalcula tiempos de subtítulos tras recortar o empalmar segmentos de vídeo |
 | `formatSubtitles(cues, format)` | Serializa cues de vuelta a texto `"srt"` o `"vtt"` |
-| `burnSubtitlesOnFrame(rgba, width, height, cues, timestampMs, options?)` | Renderiza texto de subtítulo activo sobre un búfer RGBA sin procesar |
+| `burnSubtitlesOnFrame(rgba, width, height, text, options?)` | Renderiza texto de subtítulo activo sobre un búfer RGBA sin procesar |
 | `runVideoPipeline(input, steps, options?)` | Encadena pasos `trim`, `splice`, `assignAudio` y `muxSubtitles` con progreso y `AbortSignal` |
 | `runVideoBatch(inputs, fn, options?)` | Ejecución por lotes concurrente con contrapresión y aislamiento de fallos |
 | `initVideoWasm(source?)` / `configureVideoRuntime(config)` / `disposeVideoWorkers()` | Inicialización Wasm personalizada y controles del pool de workers |

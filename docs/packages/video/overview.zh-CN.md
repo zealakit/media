@@ -4,7 +4,7 @@
 
 零依赖的 Rust + WebAssembly 视频处理核心包，支持容器探测、关键帧与逐帧精确裁剪、多段拼接、抽帧、时间轴缩略图网格、字幕处理与 GIF/动态 WebP 导出。
 
-状态：**`1.0.0-beta.5` — beta 预发布版本；在 `1.0.0` 之前 API 可能调整。** 容器：MP4、MOV、WebM、MKV（探测）；MP4/MOV 无损容器编辑；GIF89a 与动态 WebP 导出。Node 运行时：`>=20`（`"dependencies": {}`）。协议：MIT (`nqhed - Huy Ed. Nguyen`)。
+状态：**`1.0.0` — 稳定版本。** 容器：MP4、MOV、WebM、MKV（探测）；MP4/MOV 无损容器编辑；GIF89a 与动态 WebP 导出。Node 运行时：`>=20`（`"dependencies": {}`）。协议：MIT (`nqhed - Huy Ed. Nguyen`)。
 
 > **Note**
 > 在支持 WebCodecs 的浏览器中，`@zealakit/media-video` 会自动使用 WebCodecs（`getVideoCapabilities()`）执行 `accurate` 裁剪及 `uniform`/`interval`/`scene-delta` 抽帧。在 Node 或无 WebCodecs 的无头环境中，请使用 `mode: "keyframe"` / `strategy: "keyframes"`、传入 `fallbackToKeyframe: true`，或通过 `registerVideoCodecAdapter()` 接入自定义解码器。
@@ -60,10 +60,10 @@ const spliced = await spliceVideo(mp4, {
 
 // 4. Parse, validate overlaps, remap to kept segments, and export VTT
 const rawSrt = "1\n00:00:01,000 --> 00:00:03,500\nIntro scene\n";
-const cues = parseSubtitles(rawSrt);
+const cues = await parseSubtitles(rawSrt);
 const checked = validateSubtitles(cues, { durationMs: info.durationMs, autoResolveOverlaps: true });
-const shifted = remapSubtitles(checked.normalizedCues, [{ startMs: 10_000, endMs: 18_000 }]);
-const vtt = formatSubtitles(shifted, "vtt");
+const shifted = await remapSubtitles(checked.resolvedCues, [{ startMs: 10_000, endMs: 18_000 }]);
+const vtt = await formatSubtitles(shifted, "vtt");
 
 // 5. Extract representative keyframes (or uniform/scene-delta frames via WebCodecs or adapter)
 const frames = await extractVideoFrames(mp4, {
@@ -116,7 +116,7 @@ await writeFile("contact-sheet.webp", sheet.data);
 | `validateSubtitles(cues, options?)` | 检测重叠、时间倒序与越界字幕（支持自动修复） |
 | `remapSubtitles(cues, keptSegments)` | 在裁剪或拼接视频片段后重新计算字幕时间轴 |
 | `formatSubtitles(cues, format)` | 将字幕提示条序列化回 `"srt"` 或 `"vtt"` 文本 |
-| `burnSubtitlesOnFrame(rgba, width, height, cues, timestampMs, options?)` | 将当前有效字幕文本渲染到原始 RGBA 帧缓冲区 |
+| `burnSubtitlesOnFrame(rgba, width, height, text, options?)` | 将当前有效字幕文本渲染到原始 RGBA 帧缓冲区 |
 | `runVideoPipeline(input, steps, options?)` | 串联 `trim`、`splice`、`assignAudio` 与 `muxSubtitles` 步骤并支持进度与 `AbortSignal` |
 | `runVideoBatch(inputs, fn, options?)` | 带背压与故障隔离的并发批处理 |
 | `initVideoWasm(source?)` / `configureVideoRuntime(config)` / `disposeVideoWorkers()` | 自定义 Wasm 初始化与 Worker 池控制 |

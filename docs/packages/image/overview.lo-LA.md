@@ -4,7 +4,7 @@
 
 ແກນປະມວນຜົນຮູບພາບ Rust + WebAssembly ແບບບໍ່ມີການເພິ່ງພາພາຍນອກ ສຳລັບບຣາວເຊີ, Node.js, Workers ແລະ AI agents.
 
-ສະຖານະ: **`1.0.0-beta.5` — ລຸ້ນ beta ກ່ອນປ່ອຍຈິງ; API ອາດປ່ຽນແປງໄດ້ຈົນເຖິງ `1.0.0`.** ຮູບແບບ: JPEG, PNG, WebP (ອ່ານ/ຂຽນ), AVIF (ເຂົ້າລະຫັດຜ່ານ sidecar ໂຫຼດຊ້າ), SVG (ແປງ SVG 1.1 ແບບຄົງທີ່ຢ່າງປອດໄພຜ່ານ sidecar ໂຫຼດຊ້າ), ພ້ອມ codec ກຳນົດເອງຜ່ານ `registerImageCodecAdapter`. ສະພາບແວດລ້ອມ Node: `>=20` (`"dependencies": {}`). ໃບອະນຸຍາດ: MIT (`nqhed - Huy Ed. Nguyen`).
+ສະຖານະ: **`1.0.0` — ລຸ້ນສະຖຽນ.** ຮູບແບບ: JPEG, PNG, WebP (ອ່ານ/ຂຽນ), AVIF (ເຂົ້າລະຫັດຜ່ານ sidecar ໂຫຼດຊ້າ), SVG (ແປງ SVG 1.1 ແບບຄົງທີ່ຢ່າງປອດໄພຜ່ານ sidecar ໂຫຼດຊ້າ), ພ້ອມ codec ກຳນົດເອງຜ່ານ `registerImageCodecAdapter`. ສະພາບແວດລ້ອມ Node: `>=20` (`"dependencies": {}`). ໃບອະນຸຍາດ: MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > `@zealakit/media-image` ມາພ້ອມ `"dependencies": {}` ແລະ `"peerDependencies": {}`. `probeImage` ແລະ `transformImage` ປະຕິເສດ SVG ດິບໂດຍເຈດຕະນາ (`MD2002_VECTOR_SVG_NOT_ALLOWED`); ໃຫ້ເອີ້ນ `rasterizeVector()` ເພື່ອກວດສອບ ແລະ ແປງ SVG 1.1 ແບບຄົງທີ່ຢ່າງປອດໄພ.
@@ -45,7 +45,7 @@ const out = await runImagePipeline(input, {
     { op: "resize", options: { width: 1200, fit: "inside" } },
     {
       op: "metadata",
-      policy: { stripSensitive: true, retainFields: ["copyright", "orientation"] },
+      policy: { stripAll: true },
     },
     { op: "encode", format: "webp", quality: 82 },
   ],
@@ -115,7 +115,7 @@ const raster = await rasterizeVector(svg, { format: "png", width: 256 });
 | ຟັງຊັນ | ຄຳອະທິບາຍ |
 | --- | --- |
 | `runImagePipeline(input, { steps, ... })` | ປະຕິບັດການດຳເນີນງານຮູບພາບຕາມລຳດັບ (`orient`, `crop`, `resize`, `adjust`, `redact`, `watermark`, `metadata`, `encode`, `optimizeForAi`) |
-| `runImageBatch(inputs, fn, options?)` | ປະມວນຜົນຫຼາຍໄຟລ໌ພ້ອມຂີດຈຳກັດ `concurrency`, `failFast`, `backpressureStrategy` ແລະ callback ຄວາມຄືບໜ້າ |
+| `runImageBatch(inputs, options?)` | ປະມວນຜົນຫຼາຍໄຟລ໌ພ້ອມຂີດຈຳກັດ `concurrency`, `failFast`, `backpressureStrategy` ແລະ callback ຄວາມຄືບໜ້າ |
 | `initImageWasm(source?)` / `initImageSvgWasm(source?)` | ໂຫຼດ Wasm ຫຼັກ ຫຼື SVG ລ່ວງໜ້າຈາກ URL, `BufferSource` ຫຼື `WebAssembly.Module` ກຳນົດເອງ |
 | `configureImageRuntime(config)` | ຕັ້ງຄ່າ `worker` (`true` \| `false` \| `"auto"`), `maxWorkers`, `maxConcurrency`, `maxQueuedJobs`, `maxMemoryBytes`, `defaultTimeoutMs` |
 | `disposeImageWorkers()` | ປິດ worker threads/Web Workers ທີ່ກຳລັງເຮັດວຽກຢ່າງສະອາດ |

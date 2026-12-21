@@ -6,7 +6,7 @@
 
 ブラウザ、Node.js、Edge/Workers、AIエージェントツールチェーン、ネイティブRust上で**画像・動画・音声**を直接処理するための高速・ゼロ依存な **Rust + WebAssembly** ツールキットです。
 
-ステータス: **`1.0.0-beta.5` — ベータプレリリース版；`1.0.0` までAPIが変更される可能性があります。** ランタイム: Node `>=20`、モダンブラウザ、Web Workers、ネイティブRust。ライセンス: MIT (`nqhed - Huy Ed. Nguyen`)。
+ステータス: **`1.0.0` — 安定版リリース。** ランタイム: Node `>=20`、モダンブラウザ、Web Workers、ネイティブRust。ライセンス: MIT (`nqhed - Huy Ed. Nguyen`)。
 
 > **Note**
 > `ffmpeg` バイナリのインストールやネイティブ C++ コンパイル (`node-gyp`)、ネットワークアップロードは不要で、同じ決定論的な Rust コアがブラウザ、サーバー、ネイティブバイナリで動作します。
@@ -50,7 +50,7 @@ const clean = await runImagePipeline(input, {
     { op: "resize", options: { width: 1200, fit: "inside" } },
     {
       op: "metadata",
-      policy: { stripSensitive: true, retainFields: ["copyright", "orientation"] },
+      policy: { stripAll: true },
     },
     { op: "encode", format: "webp", quality: 82 },
   ],
@@ -103,8 +103,8 @@ const trimmed = await trimVideo(mp4, {
 await writeFile("clip-trimmed.mp4", trimmed.data);
 
 // 3. Remap subtitles to match kept segments
-const cues = parseSubtitles("1\n00:00:06,000 --> 00:00:08,500\nHello world!\n");
-const shifted = remapSubtitles(cues, [{ startMs: 5_000, endMs: 15_000 }]);
+const cues = await parseSubtitles("1\n00:00:06,000 --> 00:00:08,500\nHello world!\n");
+const shifted = await remapSubtitles(cues, [{ startMs: 5_000, endMs: 15_000 }]);
 const vttText = formatSubtitles(shifted, "vtt");
 
 // 4. Grab 4 uniform WebP frames (in Node without WebCodecs, use strategy: "keyframes" or a codec adapter)
@@ -194,7 +194,7 @@ console.log(result);
 
 ```toml
 [dependencies]
-zealakit-media = "1.0.0-beta.5"
+zealakit-media = "1.0.0"
 ```
 
 ```rust

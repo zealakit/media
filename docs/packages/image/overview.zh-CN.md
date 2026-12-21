@@ -4,7 +4,7 @@
 
 零依赖的 Rust + WebAssembly 图像处理核心包，适用于浏览器、Node.js、Workers 与 AI Agent。
 
-状态：**`1.0.0-beta.5` — beta 预发布版本；在 `1.0.0` 之前 API 可能调整。** 支持格式：JPEG、PNG、WebP（读写）、AVIF（通过按需加载 sidecar 编码）、SVG（通过按需加载 sidecar 安全栅格化静态 SVG 1.1），并可通过 `registerImageCodecAdapter` 扩展自定义编解码器。Node 运行时：`>=20`（`"dependencies": {}`）。协议：MIT (`nqhed - Huy Ed. Nguyen`)。
+状态：**`1.0.0` — 稳定版本。** 支持格式：JPEG、PNG、WebP（读写）、AVIF（通过按需加载 sidecar 编码）、SVG（通过按需加载 sidecar 安全栅格化静态 SVG 1.1），并可通过 `registerImageCodecAdapter` 扩展自定义编解码器。Node 运行时：`>=20`（`"dependencies": {}`）。协议：MIT (`nqhed - Huy Ed. Nguyen`)。
 
 > **Note**
 > `@zealakit/media-image` 保持 `"dependencies": {}` 和 `"peerDependencies": {}`。`probeImage` 与 `transformImage` 会主动拒绝原始 SVG（`MD2002_VECTOR_SVG_NOT_ALLOWED`）；请调用 `rasterizeVector()` 安全校验并栅格化静态 SVG 1.1。
@@ -45,7 +45,7 @@ const out = await runImagePipeline(input, {
     { op: "resize", options: { width: 1200, fit: "inside" } },
     {
       op: "metadata",
-      policy: { stripSensitive: true, retainFields: ["copyright", "orientation"] },
+      policy: { stripAll: true },
     },
     { op: "encode", format: "webp", quality: 82 },
   ],
@@ -115,7 +115,7 @@ const raster = await rasterizeVector(svg, { format: "png", width: 256 });
 | 函数 | 说明 |
 | --- | --- |
 | `runImagePipeline(input, { steps, ... })` | 按顺序执行图像操作（`orient`、`crop`、`resize`、`adjust`、`redact`、`watermark`、`metadata`、`encode`、`optimizeForAi`） |
-| `runImageBatch(inputs, fn, options?)` | 带 `concurrency` 上限、`failFast`、`backpressureStrategy` 与进度回调的批量处理 |
+| `runImageBatch(inputs, options?)` | 带 `concurrency` 上限、`failFast`、`backpressureStrategy` 与进度回调的批量处理 |
 | `initImageWasm(source?)` / `initImageSvgWasm(source?)` | 从自定义 URL、`BufferSource` 或 `WebAssembly.Module` 预加载主 Wasm 或 SVG Wasm |
 | `configureImageRuntime(config)` | 配置 `worker`（`true` \| `false` \| `"auto"`）、`maxWorkers`、`maxConcurrency`、`maxQueuedJobs`、`maxMemoryBytes`、`defaultTimeoutMs` |
 | `disposeImageWorkers()` | 干净地终止活动的 Worker 线程/Web Workers |

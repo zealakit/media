@@ -60,7 +60,7 @@ type MetadataPolicy = {
 - **Runtime & Wasm:** `initVideoWasm(source?)`, `configureVideoRuntime(config)`, `disposeVideoWorkers()`, `getVideoCapabilities()`, `registerVideoCodecAdapter(adapter)`
 - **Probe & Frames:** `probeVideo(input, opts?)`, `probeVideoStream(stream, opts?)`, `extractVideoFrames(input, opts)`, `evaluateFrameQuality(rgba, width, height, filter?)`, `generateFilmstrip(...)`, `buildVideoContactSheet(input, opts?)`
 - **Edit & Audio Mux:** `trimVideo(input, opts)`, `spliceVideo(input, opts)`, `demuxAudioTrack(input, opts?)`, `assignAudioToVideo(videoInput, audioInput, opts?)`, `exportVideoAnimation(input, opts?)`
-- **Subtitles:** `parseSubtitles(text)`, `validateSubtitles(cues, opts?)`, `remapSubtitles(cues, keptSegments)`, `formatSubtitles(cues, "srt" | "vtt")`, `burnSubtitlesOnFrame(rgba, w, h, cues, timestampMs, opts?)`
+- **Subtitles:** `parseSubtitles(text)`, `validateSubtitles(cues, opts?)`, `remapSubtitles(cues, keptSegments)`, `formatSubtitles(cues, "srt" | "vtt")`, `burnSubtitlesOnFrame(rgba, w, h, text, opts?)`
 - **Pipelines & Batch:** `runVideoPipeline(input, steps, opts?)`, `runVideoBatch(inputs, fn, batchOpts?)`
 
 ### `VideoPipelineStep` Union

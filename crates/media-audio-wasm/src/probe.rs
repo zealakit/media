@@ -100,20 +100,50 @@ fn read_u16_be(data: &[u8], off: usize) -> Option<u16> {
         .map(|s| u16::from_be_bytes([s[0], s[1]]))
 }
 
+fn read_u64_be(data: &[u8], off: usize) -> Option<u64> {
+    data.get(off..off + 8).map(|s| {
+        u64::from_be_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]])
+    })
+}
+
+fn next_box_bounds(data: &[u8], pos: usize) -> Option<(usize, usize)> {
+    if pos + 8 > data.len() {
+        return None;
+    }
+    let sz32 = read_u32_be(data, pos)?;
+    let (hdr_len, total_len) = if sz32 == 0 {
+        (8usize, data.len() - pos)
+    } else if sz32 == 1 {
+        let sz64 = read_u64_be(data, pos + 8)?;
+        let sz = usize::try_from(sz64).ok()?;
+        if sz < 16 {
+            return None;
+        }
+        (16usize, sz)
+    } else {
+        let sz = sz32 as usize;
+        if sz < 8 {
+            return None;
+        }
+        (8usize, sz)
+    };
+    let end = pos.checked_add(total_len)?.min(data.len());
+    if pos + hdr_len > end {
+        return None;
+    }
+    Some((pos + hdr_len, end))
+}
+
 fn find_box<'a>(data: &'a [u8], fourcc: &[u8; 4]) -> Option<&'a [u8]> {
     let mut pos = 0usize;
     while pos + 8 <= data.len() {
-        let sz = read_u32_be(data, pos)? as usize;
         let kind = &data[pos + 4..pos + 8];
-        let end = if sz == 0 {
-            data.len()
-        } else if sz < 8 {
-            return None;
-        } else {
-            pos.saturating_add(sz).min(data.len())
-        };
+        let (payload_start, end) = next_box_bounds(data, pos)?;
         if kind == fourcc {
-            return Some(&data[pos + 8..end]);
+            return Some(&data[payload_start..end]);
+        }
+        if end <= pos {
+            break;
         }
         pos = end;
     }
@@ -123,13 +153,9 @@ fn find_box<'a>(data: &'a [u8], fourcc: &[u8; 4]) -> Option<&'a [u8]> {
 fn find_box_in_traks<'a>(moov: &'a [u8], handler: &[u8; 4]) -> Option<&'a [u8]> {
     let mut pos = 0usize;
     while pos + 8 <= moov.len() {
-        let sz = read_u32_be(moov, pos)? as usize;
-        if sz < 8 {
-            break;
-        }
-        let end = pos.saturating_add(sz).min(moov.len());
+        let (payload_start, end) = next_box_bounds(moov, pos)?;
         if &moov[pos + 4..pos + 8] == b"trak" {
-            let trak = &moov[pos + 8..end];
+            let trak = &moov[payload_start..end];
             if let Some(mdia) = find_box(trak, b"mdia") {
                 if let Some(hdlr) = find_box(mdia, b"hdlr") {
                     if hdlr.len() >= 12 && &hdlr[8..12] == handler {
@@ -137,6 +163,9 @@ fn find_box_in_traks<'a>(moov: &'a [u8], handler: &[u8; 4]) -> Option<&'a [u8]> 
                     }
                 }
             }
+        }
+        if end <= pos {
+            break;
         }
         pos = end;
     }

@@ -4,7 +4,7 @@
 
 Gói Rust + WebAssembly không phụ thuộc thư viện ngoài để kiểm tra video, cắt keyframe/chính xác theo khung hình, ghép nối nhiều đoạn, trích xuất khung hình, tạo contact sheet, xử lý phụ đề và xuất GIF/Animated WebP.
 
-Trạng thái: **`1.0.0-beta.5` — bản beta tiền phát hành; API có thể thay đổi cho đến `1.0.0`.** Container: MP4, MOV, WebM, MKV (đọc thông số); chỉnh sửa container MP4/MOV không mất dữ liệu; xuất GIF89a & Animated WebP. Node runtime: `>=20` (`"dependencies": {}`). Giấy phép: MIT (`nqhed - Huy Ed. Nguyen`).
+Trạng thái: **`1.0.0` — bản phát hành ổn định.** Container: MP4, MOV, WebM, MKV (đọc thông số); chỉnh sửa container MP4/MOV không mất dữ liệu; xuất GIF89a & Animated WebP. Node runtime: `>=20` (`"dependencies": {}`). Giấy phép: MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > Trên trình duyệt, `@zealakit/media-video` tự động dùng WebCodecs khi khả dụng (`getVideoCapabilities()`) cho chế độ cắt `accurate` và trích khung hình `uniform`/`interval`/`scene-delta`. Trong Node hoặc môi trường không có WebCodecs, hãy dùng `mode: "keyframe"` / `strategy: "keyframes"`, truyền `fallbackToKeyframe: true`, hoặc gắn bộ giải mã tùy chỉnh qua `registerVideoCodecAdapter()`.
@@ -60,10 +60,10 @@ const spliced = await spliceVideo(mp4, {
 
 // 4. Parse, validate overlaps, remap to kept segments, and export VTT
 const rawSrt = "1\n00:00:01,000 --> 00:00:03,500\nIntro scene\n";
-const cues = parseSubtitles(rawSrt);
+const cues = await parseSubtitles(rawSrt);
 const checked = validateSubtitles(cues, { durationMs: info.durationMs, autoResolveOverlaps: true });
-const shifted = remapSubtitles(checked.normalizedCues, [{ startMs: 10_000, endMs: 18_000 }]);
-const vtt = formatSubtitles(shifted, "vtt");
+const shifted = await remapSubtitles(checked.resolvedCues, [{ startMs: 10_000, endMs: 18_000 }]);
+const vtt = await formatSubtitles(shifted, "vtt");
 
 // 5. Extract representative keyframes (or uniform/scene-delta frames via WebCodecs or adapter)
 const frames = await extractVideoFrames(mp4, {
@@ -116,7 +116,7 @@ await writeFile("contact-sheet.webp", sheet.data);
 | `validateSubtitles(cues, options?)` | Phát hiện chồng lấn, mốc thời gian đảo ngược và cue vượt biên (hỗ trợ tự sửa) |
 | `remapSubtitles(cues, keptSegments)` | Tính lại mốc thời gian phụ đề sau khi cắt hoặc ghép đoạn video |
 | `formatSubtitles(cues, format)` | Xuất các cue ngược lại thành chuỗi `"srt"` hoặc `"vtt"` |
-| `burnSubtitlesOnFrame(rgba, width, height, cues, timestampMs, options?)` | Vẽ chữ phụ đề đang hoạt động lên buffer khung hình RGBA thô |
+| `burnSubtitlesOnFrame(rgba, width, height, text, options?)` | Vẽ chữ phụ đề đang hoạt động lên buffer khung hình RGBA thô |
 | `runVideoPipeline(input, steps, options?)` | Chuỗi các bước `trim`, `splice`, `assignAudio` và `muxSubtitles` kèm tiến độ & `AbortSignal` |
 | `runVideoBatch(inputs, fn, options?)` | Thực thi hàng loạt đồng thời với backpressure và cô lập lỗi |
 | `initVideoWasm(source?)` / `configureVideoRuntime(config)` / `disposeVideoWorkers()` | Khởi tạo Wasm tùy chỉnh và điều khiển worker pool |

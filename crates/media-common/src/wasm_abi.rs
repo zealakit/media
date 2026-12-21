@@ -60,8 +60,17 @@ pub fn try_with_input_bytes<R>(
     len: u32,
     f: impl FnOnce(&[u8]) -> R,
 ) -> Result<R, MediaWasmError> {
-    if len == 0 || ptr == 0 {
+    if len == 0 {
         return Ok(f(&[]));
+    }
+    if ptr == 0 || len > i32::MAX as u32 {
+        return Err(MediaWasmError::new(
+            "MD1004_WASM_TRAP",
+            crate::error::MediaDomain::Runtime,
+            false,
+            "Wasm FFI input pointer is null or length exceeds addressable bounds.",
+            serde_json::json!({ "ptr": ptr, "len": len }),
+        ));
     }
     #[cfg(target_arch = "wasm32")]
     {
@@ -76,10 +85,20 @@ pub fn try_with_input_bytes<R>(
                 serde_json::json!({ "ptr": ptr, "len": len, "memBytes": mem_bytes }),
             ));
         }
+        let slice = core::ptr::slice_from_raw_parts(ptr as *const u8, len as usize);
+        // SAFETY: `slice` is non-null, `len <= isize::MAX`, and bounds-checked against linear memory.
+        Ok(f(unsafe { &*slice }))
     }
-    let slice = core::ptr::slice_from_raw_parts(ptr as *const u8, len as usize);
-    // SAFETY: `slice` is bounds-checked against linear memory and valid for `len` bytes.
-    Ok(f(unsafe { &*slice }))
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        Err(MediaWasmError::new(
+            "MD1004_WASM_TRAP",
+            crate::error::MediaDomain::Runtime,
+            false,
+            "Wasm FFI pointer dereference is only supported on wasm32 targets.",
+            serde_json::json!({ "ptr": ptr, "len": len }),
+        ))
+    }
 }
 
 pub fn with_input_bytes(ptr: u32, len: u32, f: impl FnOnce(&[u8]) -> u32) -> u32 {

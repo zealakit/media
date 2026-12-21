@@ -1,7 +1,7 @@
 use zealakit_media_common::error::MediaWasmError;
 use serde::{Deserialize, Serialize};
 
-use crate::resample::decode_audio_to_f32;
+use crate::resample::{decode_audio_to_f32, DecodedPcm};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -53,10 +53,17 @@ pub fn detect_speaker_hints(
     opts: &DetectSpeakerHintsOpts,
 ) -> Result<Vec<SpeakerHint>, MediaWasmError> {
     let pcm = decode_audio_to_f32(data)?;
+    Ok(detect_speaker_hints_from_pcm(&pcm, opts))
+}
+
+pub fn detect_speaker_hints_from_pcm(
+    pcm: &DecodedPcm,
+    opts: &DetectSpeakerHintsOpts,
+) -> Vec<SpeakerHint> {
     let ch = usize::from(pcm.channels.max(1));
     let frames = pcm.samples_interleaved.len() / ch;
     if frames == 0 || pcm.sample_rate == 0 {
-        return Ok(Vec::new());
+        return Vec::new();
     }
 
     let mut mono = Vec::with_capacity(frames);
@@ -138,5 +145,5 @@ pub fn detect_speaker_hints(
         }
     }
 
-    Ok(turns)
+    turns
 }

@@ -130,8 +130,8 @@ pub fn transform_image(
         opts.flip_vertical.unwrap_or(false),
     );
     if let Some(overlay) = overlay_bytes.filter(|b| !b.is_empty()) {
-        let ov_probe = probe_header(overlay, &LimitsOpts::default())?;
-        let ov = decode_image_rgba(overlay, ov_probe.format)?;
+        let ov_probe = probe_header(overlay, limits)?;
+        let ov = decode_image_rgba_with_limits(overlay, ov_probe.format, max_dim, max_pixels)?;
         let default_wm = WatermarkOpts {
             anchor: Some("bottom-right".to_string()),
             x: None,
@@ -531,6 +531,7 @@ pub fn compress_image_bytes(
     }
     let default_limits = LimitsOpts::default();
     let limits = opts.limits.as_ref().unwrap_or(&default_limits);
+    let (_, max_dim, max_pixels) = effective_limits(limits);
     let probe = probe_header(bytes, limits)?;
     let orig_w = probe.display_width;
     let orig_h = probe.display_height;
@@ -540,7 +541,8 @@ pub fn compress_image_bytes(
     let base_quality = opts.quality.unwrap_or(preset_q).clamp(1, 100);
     let keep_orig = opts.keep_original_if_smaller.unwrap_or(true);
     let strip_all = opts.strip_all.unwrap_or(true);
-    let has_metadata = probe.has_exif || probe.has_gps || probe.has_icc;
+    let has_metadata =
+        probe.has_exif || probe.has_gps || probe.has_icc || probe.has_extra_metadata;
     let must_strip = strip_all && has_metadata;
     let needs_orient = probe.orientation > 1;
 
@@ -601,7 +603,7 @@ pub fn compress_image_bytes(
         ));
     }
 
-    let decoded = decode_image_rgba(bytes, probe.format)?;
+    let decoded = decode_image_rgba_with_limits(bytes, probe.format, max_dim, max_pixels)?;
     let (oriented_w, oriented_h, oriented_rgba) = if needs_orient {
         let (ow, oh, buf) = apply_orientation(
             &decoded.rgba,

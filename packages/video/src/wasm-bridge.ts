@@ -168,11 +168,7 @@ export async function normalizeVideoBufferInput(
         { byteLength: input.byteLength, maxBytes },
       );
     }
-    return new Uint8Array(
-      input.buffer,
-      input.byteOffset,
-      input.byteLength,
-    ).slice();
+    return new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
   }
   if (input instanceof ArrayBuffer) {
     const maxBytes = limits?.maxInputBytes ?? DEFAULT_MAX_UINT8_BYTES;
@@ -185,7 +181,7 @@ export async function normalizeVideoBufferInput(
         { byteLength: input.byteLength, maxBytes },
       );
     }
-    return new Uint8Array(input).slice();
+    return new Uint8Array(input);
   }
   if (isBlobLike(input)) {
     const maxBytes = limits?.maxInputBytes ?? DEFAULT_MAX_BLOB_BYTES;
@@ -331,12 +327,22 @@ function readResult(exp: WasmExports): {
       : new Uint8Array(0);
   const metaText = textDecoder.decode(metaBytes);
   if (status !== 0) {
-    const parsed = JSON.parse(metaText) as WasmErrPayload;
+    let parsed: WasmErrPayload;
+    try {
+      parsed = JSON.parse(metaText) as WasmErrPayload;
+    } catch {
+      throw new MediaError(
+        "MD1004_WASM_TRAP",
+        "video",
+        "Video Wasm operation failed with malformed error metadata.",
+        false,
+      );
+    }
     throw new MediaError(
-      parsed.code,
-      parsed.domain,
-      parsed.message,
-      parsed.recoverable,
+      parsed.code ?? "MD1004_WASM_TRAP",
+      parsed.domain ?? "video",
+      parsed.message ?? "Video Wasm operation failed.",
+      parsed.recoverable ?? false,
       parsed.details ?? {},
     );
   }

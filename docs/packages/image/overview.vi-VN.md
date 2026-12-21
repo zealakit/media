@@ -4,7 +4,7 @@
 
 Lõi xử lý ảnh Rust + WebAssembly không phụ thuộc thư viện ngoài dành cho trình duyệt, Node.js, Workers và AI agents.
 
-Trạng thái: **`1.0.0-beta.5` — bản beta tiền phát hành; API có thể thay đổi cho đến `1.0.0`.** Định dạng: JPEG, PNG, WebP (đọc/ghi), AVIF (mã hóa qua sidecar tải lười), SVG (raster hóa SVG tĩnh 1.1 an toàn qua sidecar tải lười), cùng codec tùy chỉnh qua `registerImageCodecAdapter`. Node runtime: `>=20` (`"dependencies": {}`). Giấy phép: MIT (`nqhed - Huy Ed. Nguyen`).
+Trạng thái: **`1.0.0` — bản phát hành ổn định.** Định dạng: JPEG, PNG, WebP (đọc/ghi), AVIF (mã hóa qua sidecar tải lười), SVG (raster hóa SVG tĩnh 1.1 an toàn qua sidecar tải lười), cùng codec tùy chỉnh qua `registerImageCodecAdapter`. Node runtime: `>=20` (`"dependencies": {}`). Giấy phép: MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > `@zealakit/media-image` có `"dependencies": {}` và `"peerDependencies": {}`. SVG thô bị `probeImage` và `transformImage` từ chối có chủ đích (`MD2002_VECTOR_SVG_NOT_ALLOWED`); hãy gọi `rasterizeVector()` để kiểm tra và chuyển SVG tĩnh 1.1 sang raster an toàn.
@@ -45,7 +45,7 @@ const out = await runImagePipeline(input, {
     { op: "resize", options: { width: 1200, fit: "inside" } },
     {
       op: "metadata",
-      policy: { stripSensitive: true, retainFields: ["copyright", "orientation"] },
+      policy: { stripAll: true },
     },
     { op: "encode", format: "webp", quality: 82 },
   ],
@@ -115,7 +115,7 @@ const raster = await rasterizeVector(svg, { format: "png", width: 256 });
 | Hàm | Mô tả |
 | --- | --- |
 | `runImagePipeline(input, { steps, ... })` | Chạy chuỗi thao tác ảnh theo thứ tự (`orient`, `crop`, `resize`, `adjust`, `redact`, `watermark`, `metadata`, `encode`, `optimizeForAi`) |
-| `runImageBatch(inputs, fn, options?)` | Xử lý hàng loạt với giới hạn `concurrency`, `failFast`, `backpressureStrategy` và callback tiến độ |
+| `runImageBatch(inputs, options?)` | Xử lý hàng loạt với giới hạn `concurrency`, `failFast`, `backpressureStrategy` và callback tiến độ |
 | `initImageWasm(source?)` / `initImageSvgWasm(source?)` | Tải trước Wasm chính hoặc SVG từ URL, `BufferSource` hoặc `WebAssembly.Module` tùy chỉnh |
 | `configureImageRuntime(config)` | Cấu hình `worker` (`true` \| `false` \| `"auto"`), `maxWorkers`, `maxConcurrency`, `maxQueuedJobs`, `maxMemoryBytes`, `defaultTimeoutMs` |
 | `disposeImageWorkers()` | Kết thúc gọn gàng các worker thread/Web Worker đang hoạt động |

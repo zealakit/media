@@ -21,7 +21,11 @@ fn contains_svg_prefix(bytes: &[u8]) -> bool {
     let text = String::from_utf8_lossy(head);
     let trimmed = text.trim_start_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
     let lower = trimmed.to_ascii_lowercase();
-    lower.starts_with("<svg") || (lower.starts_with("<?xml") && lower.contains("<svg"))
+    lower.starts_with("<svg")
+        || ((lower.starts_with("<?xml")
+            || lower.starts_with("<!--")
+            || lower.starts_with("<!doctype"))
+            && lower.contains("<svg"))
 }
 
 fn is_mpeg_audio_sync(bytes: &[u8]) -> bool {

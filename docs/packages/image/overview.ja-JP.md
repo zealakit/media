@@ -4,7 +4,7 @@
 
 ブラウザ、Node.js、Workers、AI エージェント向けのゼロ依存 Rust + WebAssembly 画像処理コアです。
 
-ステータス: **`1.0.0-beta.5` — ベータプレリリース版；`1.0.0` までAPIが変更される可能性があります。** フォーマット: JPEG、PNG、WebP（読み書き）、AVIF（遅延サイドカーによるエンコード）、SVG（遅延サイドカーによる安全な静的 SVG 1.1 ラスタライズ）、さらに `registerImageCodecAdapter` によるカスタムコーデック。Node ランタイム: `>=20`（`"dependencies": {}`）。ライセンス: MIT (`nqhed - Huy Ed. Nguyen`)。
+ステータス: **`1.0.0` — 安定版リリース。** フォーマット: JPEG、PNG、WebP（読み書き）、AVIF（遅延サイドカーによるエンコード）、SVG（遅延サイドカーによる安全な静的 SVG 1.1 ラスタライズ）、さらに `registerImageCodecAdapter` によるカスタムコーデック。Node ランタイム: `>=20`（`"dependencies": {}`）。ライセンス: MIT (`nqhed - Huy Ed. Nguyen`)。
 
 > **Note**
 > `@zealakit/media-image` は `"dependencies": {}` および `"peerDependencies": {}` で提供されます。生の SVG は `probeImage` と `transformImage` により意図的に拒否されます（`MD2002_VECTOR_SVG_NOT_ALLOWED`）。静的 SVG 1.1 を安全に検証・ラスタライズするには `rasterizeVector()` を呼び出してください。
@@ -45,7 +45,7 @@ const out = await runImagePipeline(input, {
     { op: "resize", options: { width: 1200, fit: "inside" } },
     {
       op: "metadata",
-      policy: { stripSensitive: true, retainFields: ["copyright", "orientation"] },
+      policy: { stripAll: true },
     },
     { op: "encode", format: "webp", quality: 82 },
   ],
@@ -115,7 +115,7 @@ const raster = await rasterizeVector(svg, { format: "png", width: 256 });
 | 関数 | 説明 |
 | --- | --- |
 | `runImagePipeline(input, { steps, ... })` | 順序付き画像操作を実行します（`orient`、`crop`、`resize`、`adjust`、`redact`、`watermark`、`metadata`、`encode`、`optimizeForAi`） |
-| `runImageBatch(inputs, fn, options?)` | 制限付き `concurrency`、`failFast`、`backpressureStrategy`、進捗コールバックで複数ファイルを処理します |
+| `runImageBatch(inputs, options?)` | 制限付き `concurrency`、`failFast`、`backpressureStrategy`、進捗コールバックで複数ファイルを処理します |
 | `initImageWasm(source?)` / `initImageSvgWasm(source?)` | カスタム URL、`BufferSource`、または `WebAssembly.Module` からメインまたは SVG Wasm を事前読み込みします |
 | `configureImageRuntime(config)` | `worker`（`true` \| `false` \| `"auto"`）、`maxWorkers`、`maxConcurrency`、`maxQueuedJobs`、`maxMemoryBytes`、`defaultTimeoutMs` を設定します |
 | `disposeImageWorkers()` | アクティブなワーカースレッド/Web Workers をクリーンに終了します |

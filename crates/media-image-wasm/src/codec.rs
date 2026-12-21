@@ -68,7 +68,13 @@ fn check_decoded_dims(
 }
 
 fn decode_png(bytes: &[u8], max_dim: u32, max_pixels: u64) -> Result<DecodedRgba, MediaWasmError> {
-    let mut decoder = png::Decoder::new(Cursor::new(bytes));
+    let max_rgba = usize::try_from(max_pixels)
+        .unwrap_or(usize::MAX / 4)
+        .saturating_mul(4);
+    let png_limits = png::Limits {
+        bytes: max_rgba.saturating_add(16 * 1024 * 1024),
+    };
+    let mut decoder = png::Decoder::new_with_limits(Cursor::new(bytes), png_limits);
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
     let mut reader = decoder
         .read_info()
@@ -81,9 +87,6 @@ fn decode_png(bytes: &[u8], max_dim: u32, max_pixels: u64) -> Result<DecodedRgba
     let buf_size = reader
         .output_buffer_size()
         .ok_or_else(|| MediaWasmError::corrupt_image("PNG output buffer size overflow"))?;
-    let max_rgba = usize::try_from(max_pixels)
-        .unwrap_or(usize::MAX / 4)
-        .saturating_mul(4);
     if buf_size > max_rgba {
         return Err(MediaWasmError::dimensions_exceeded(
             info_w,
@@ -220,7 +223,12 @@ pub fn encode_image_rgba(
             Ok((out, "image/png"))
         }
         "jpeg" => {
-            let mut rgb = Vec::with_capacity((width as usize) * (height as usize) * 3);
+            let jpeg_w = u16::try_from(width)
+                .map_err(|_| MediaWasmError::dimensions_exceeded(width, height, u32::from(u16::MAX), u64::MAX))?;
+            let jpeg_h = u16::try_from(height)
+                .map_err(|_| MediaWasmError::dimensions_exceeded(width, height, u32::from(u16::MAX), u64::MAX))?;
+            let rgb_cap = checked_pixel_bytes(width, height, 3)?;
+            let mut rgb = Vec::with_capacity(rgb_cap);
             let bg_r = f32::from(background[0]);
             let bg_g = f32::from(background[1]);
             let bg_b = f32::from(background[2]);
@@ -233,7 +241,7 @@ pub fn encode_image_rgba(
             }
             let mut out = Vec::new();
             let enc = JpegEncoder::new(&mut out, quality.clamp(1, 100));
-            enc.encode(&rgb, width as u16, height as u16, JpegColorType::Rgb)
+            enc.encode(&rgb, jpeg_w, jpeg_h, JpegColorType::Rgb)
                 .map_err(|_| MediaWasmError::corrupt_image("JPEG encode error"))?;
             Ok((out, "image/jpeg"))
         }

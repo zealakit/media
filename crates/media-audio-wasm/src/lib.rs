@@ -146,7 +146,16 @@ pub extern "C" fn aud_decode_pcm_f32(
 ) -> u32 {
     with_input_bytes(ptr, len, |data| match resample::decode_audio_to_f32(data) {
         Ok(pcm) => {
-            let mut out = Vec::with_capacity(pcm.samples_interleaved.len() * 4);
+            let Some(byte_cap) = pcm.samples_interleaved.len().checked_mul(4) else {
+                return write_err(&MediaWasmError::new(
+                    "MD1004_WASM_TRAP",
+                    MediaDomain::Audio,
+                    false,
+                    "Decoded PCM buffer size overflow.",
+                    json!({}),
+                ));
+            };
+            let mut out = Vec::with_capacity(byte_cap);
             for s in pcm.samples_interleaved {
                 out.extend_from_slice(&s.to_le_bytes());
             }

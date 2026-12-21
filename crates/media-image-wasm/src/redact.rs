@@ -75,6 +75,9 @@ fn contains_pixel(shape: &ResolvedShape, px: usize, py: usize) -> bool {
     }
 }
 
+const MAX_REDACTION_REGIONS: usize = 256;
+const MAX_POLYGON_VERTICES: usize = 4096;
+
 pub fn apply_redactions(
     rgba: &mut [u8],
     w: u32,
@@ -83,6 +86,11 @@ pub fn apply_redactions(
 ) -> Result<(), MediaWasmError> {
     if w == 0 || h == 0 {
         return Err(MediaWasmError::invalid_crop_rect("empty image"));
+    }
+    if regions.len() > MAX_REDACTION_REGIONS {
+        return Err(MediaWasmError::invalid_crop_rect(
+            "redaction region count exceeds maximum limit of 256",
+        ));
     }
     let wf = f64::from(w);
     let hf = f64::from(h);
@@ -100,6 +108,12 @@ pub fn apply_redactions(
                         return Err(MediaWasmError::invalid_mask_polygon(
                             pts_raw.len(),
                             "polygon mask requires at least 3 vertices",
+                        ));
+                    }
+                    if pts_raw.len() > MAX_POLYGON_VERTICES {
+                        return Err(MediaWasmError::invalid_mask_polygon(
+                            pts_raw.len(),
+                            "polygon mask vertex count exceeds maximum limit of 4096",
                         ));
                     }
                     let mut pts = Vec::with_capacity(pts_raw.len());
@@ -231,13 +245,13 @@ pub fn apply_redactions(
                 }
             }
             "pixelate" => {
-                let block = reg.block_size_px.unwrap_or(12).max(2) as usize;
+                let block = reg.block_size_px.unwrap_or(12).clamp(2, 512) as usize;
                 let mut by = y0;
                 while by < y1 {
-                    let by_end = (by + block).min(y1);
+                    let by_end = by.saturating_add(block).min(y1);
                     let mut bx = x0;
                     while bx < x1 {
-                        let bx_end = (bx + block).min(x1);
+                        let bx_end = bx.saturating_add(block).min(x1);
                         let mut sum = [0u64; 4];
                         let mut count = 0u64;
                         for y in by..by_end {
@@ -274,8 +288,13 @@ pub fn apply_redactions(
                 let radius = reg.radius_px.unwrap_or(10).clamp(1, 64) as usize;
                 let rw = x1 - x0;
                 let rh = y1 - y0;
-                let row_stride = rw * 4;
-                let mut horiz = vec![0u8; rw * rh * 4];
+                let row_stride = rw
+                    .checked_mul(4)
+                    .ok_or_else(|| MediaWasmError::invalid_crop_rect("redaction stride overflow"))?;
+                let horiz_len = row_stride
+                    .checked_mul(rh)
+                    .ok_or_else(|| MediaWasmError::invalid_crop_rect("redaction buffer overflow"))?;
+                let mut horiz = vec![0u8; horiz_len];
                 // Pass 1: horizontal 1D box blur cropped to [x0..x1, y0..y1]
                 for ly in 0..rh {
                     let src_row_off = (y0 + ly) * stride + x0 * 4;

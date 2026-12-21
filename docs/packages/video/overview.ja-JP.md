@@ -4,7 +4,7 @@
 
 ゼロ依存の Rust + WebAssembly による動画解析、キーフレーム/フレーム単位のトリミング、複数セグメント結合、フレーム抽出、コンタクトシート、字幕処理、GIF/アニメーション WebP エクスポートパッケージです。
 
-ステータス: **`1.0.0-beta.5` — ベータプレリリース版；`1.0.0` までAPIが変更される可能性があります。** コンテナ: MP4、MOV、WebM、MKV（解析）；MP4/MOV ロスレスコンテナ編集；GIF89a およびアニメーション WebP エクスポート。Node ランタイム: `>=20`（`"dependencies": {}`）。ライセンス: MIT (`nqhed - Huy Ed. Nguyen`)。
+ステータス: **`1.0.0` — 安定版リリース。** コンテナ: MP4、MOV、WebM、MKV（解析）；MP4/MOV ロスレスコンテナ編集；GIF89a およびアニメーション WebP エクスポート。Node ランタイム: `>=20`（`"dependencies": {}`）。ライセンス: MIT (`nqhed - Huy Ed. Nguyen`)。
 
 > **Note**
 > ブラウザでは、利用可能な場合 `@zealakit/media-video` が自動的に WebCodecs（`getVideoCapabilities()`）を使用して `accurate` トリムや `uniform`/`interval`/`scene-delta` フレーム抽出を行います。WebCodecs のない Node やヘッドレス環境では、`mode: "keyframe"` / `strategy: "keyframes"` を使用するか、`fallbackToKeyframe: true` を渡すか、`registerVideoCodecAdapter()` でカスタムデコーダーを登録してください。
@@ -60,10 +60,10 @@ const spliced = await spliceVideo(mp4, {
 
 // 4. Parse, validate overlaps, remap to kept segments, and export VTT
 const rawSrt = "1\n00:00:01,000 --> 00:00:03,500\nIntro scene\n";
-const cues = parseSubtitles(rawSrt);
+const cues = await parseSubtitles(rawSrt);
 const checked = validateSubtitles(cues, { durationMs: info.durationMs, autoResolveOverlaps: true });
-const shifted = remapSubtitles(checked.normalizedCues, [{ startMs: 10_000, endMs: 18_000 }]);
-const vtt = formatSubtitles(shifted, "vtt");
+const shifted = await remapSubtitles(checked.resolvedCues, [{ startMs: 10_000, endMs: 18_000 }]);
+const vtt = await formatSubtitles(shifted, "vtt");
 
 // 5. Extract representative keyframes (or uniform/scene-delta frames via WebCodecs or adapter)
 const frames = await extractVideoFrames(mp4, {
@@ -116,7 +116,7 @@ await writeFile("contact-sheet.webp", sheet.data);
 | `validateSubtitles(cues, options?)` | 重複、逆転タイムスタンプ、範囲外キューを検出します（自動修復オプションあり） |
 | `remapSubtitles(cues, keptSegments)` | 動画セグメントのトリムまたはスプライス後に字幕タイムスタンプを再計算します |
 | `formatSubtitles(cues, format)` | キューを `"srt"` または `"vtt"` テキストへシリアライズします |
-| `burnSubtitlesOnFrame(rgba, width, height, cues, timestampMs, options?)` | アクティブな字幕テキストを生の RGBA フレームバッファに描画します |
+| `burnSubtitlesOnFrame(rgba, width, height, text, options?)` | アクティブな字幕テキストを生の RGBA フレームバッファに描画します |
 | `runVideoPipeline(input, steps, options?)` | `trim`、`splice`、`assignAudio`、`muxSubtitles` ステップを連結し、進捗通知と `AbortSignal` に対応します |
 | `runVideoBatch(inputs, fn, options?)` | バックプレッシャーと障害分離を備えた並列バッチ実行 |
 | `initVideoWasm(source?)` / `configureVideoRuntime(config)` / `disposeVideoWorkers()` | カスタム Wasm 初期化とワーカープール制御 |

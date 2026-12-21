@@ -1,6 +1,6 @@
 {
   "name": "@zealakit/media-monorepo",
-  "version": "1.0.0-beta.5",
+  "version": "1.0.0",
   "private": true,
   "description": "High-performance Rust/Wasm image, video, and audio processing toolkit for browsers, Node.js, Edge, AI agents, and native Rust.",
   "keywords": [
@@ -66,10 +66,10 @@
     "monitor": "node --strip-types monitor/server.ts"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
-    "oxfmt": "0.81.0",
-    "oxlint": "1.96.0",
-    "typescript": "^7.0.2"
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
+    "typescript": "^7.1.2"
   }
 }

@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use zealakit_media_common::error::MediaWasmError;
 
-use crate::codec::{decode_image_rgba, encode_image_rgba};
+use crate::codec::encode_image_rgba;
 use crate::probe::{probe_header, LimitsOpts};
 use crate::transform::{apply_orientation, apply_resize, ResizeOpts};
 
@@ -273,8 +273,10 @@ pub fn analyze_image(
 ) -> Result<ImageAnalysisResult, MediaWasmError> {
     let default_limits = LimitsOpts::default();
     let limits = opts.limits.as_ref().unwrap_or(&default_limits);
+    let (_, max_dim, max_pixels) = crate::probe::effective_limits(limits);
     let probe = probe_header(bytes, limits)?;
-    let decoded = decode_image_rgba(bytes, probe.format)?;
+    let decoded =
+        crate::codec::decode_image_rgba_with_limits(bytes, probe.format, max_dim, max_pixels)?;
     let (w, h, rgba) = apply_orientation(&decoded.rgba, decoded.width, decoded.height, probe.orientation);
 
     let palette = extract_palette(&rgba, w, h, opts.palette_max_colors.unwrap_or(5));

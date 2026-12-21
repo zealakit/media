@@ -27,8 +27,9 @@ pub fn evaluate_frame_quality(
     height: u32,
     opts: &FrameQualityFilterOpts,
 ) -> FrameQualityMetrics {
-    let total = (width as usize).saturating_mul(height as usize);
-    if total == 0 || rgba.len() < total * 4 {
+    let total = (width as usize).checked_mul(height as usize).unwrap_or(0);
+    let required_bytes = total.checked_mul(4);
+    if total == 0 || required_bytes.is_none_or(|req| rgba.len() < req) {
         return FrameQualityMetrics {
             mean_luma: 0.0,
             luma_std_dev: 0.0,
@@ -37,10 +38,11 @@ pub fn evaluate_frame_quality(
             is_blurry_frame: true,
         };
     }
+    let byte_len = total * 4;
 
     let mut luma = Vec::with_capacity(total);
     let mut sum = 0.0f64;
-    for px in rgba[..total * 4].as_chunks::<4>().0 {
+    for px in rgba[..byte_len].as_chunks::<4>().0 {
         let y = 0.299 * f64::from(px[0]) + 0.587 * f64::from(px[1]) + 0.114 * f64::from(px[2]);
         sum += y;
         luma.push(y);

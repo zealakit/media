@@ -111,12 +111,17 @@ pub fn probe_ebml(data: &[u8]) -> Result<VideoProbeMeta, MediaWasmError> {
             }
             0xAE => {
                 // TrackEntry
-                parse_track_entry(payload, &mut video_tracks, &mut audio_tracks)?;
+                if video_tracks.len().saturating_add(audio_tracks.len()) < 64 {
+                    parse_track_entry(payload, &mut video_tracks, &mut audio_tracks)?;
+                }
             }
             0xBB => {
                 // CuePoint -> CueTime (0xB3)
-                if let Some(t) = parse_cue_time(payload) {
-                    keyframe_timestamps_ms.push((t as f64 * timecode_scale_ns as f64) / 1_000_000.0);
+                if keyframe_timestamps_ms.len() < zealakit_media_common::VIDEO_MAX_SAMPLES {
+                    if let Some(t) = parse_cue_time(payload) {
+                        keyframe_timestamps_ms
+                            .push((t as f64 * timecode_scale_ns as f64) / 1_000_000.0);
+                    }
                 }
             }
             0x5035 | 0x47E2 => {
@@ -141,8 +146,13 @@ pub fn probe_ebml(data: &[u8]) -> Result<VideoProbeMeta, MediaWasmError> {
         width,
         height,
         fps,
-        bitrate_bps: if duration_ms > 0.0 {
-            Some(((data.len() as f64 * 8_000.0) / duration_ms) as u64)
+        bitrate_bps: if duration_ms.is_finite() && duration_ms > 0.0 {
+            let bps = (data.len() as f64 * 8_000.0) / duration_ms;
+            if bps.is_finite() && bps >= 0.0 {
+                Some(bps as u64)
+            } else {
+                None
+            }
         } else {
             None
         },

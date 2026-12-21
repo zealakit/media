@@ -123,7 +123,11 @@ pub fn scan_box_ranges(
 pub fn trim_mp4_buffer(data: &[u8], opts: &VideoTrimOpts) -> Result<Vec<u8>, MediaWasmError> {
     let parsed = parse_isobmff(data, data.len() as u64)?;
     let probe = to_probe_meta(&parsed, data.len() as u64);
-    if opts.start_ms < 0.0 || opts.end_ms <= opts.start_ms || opts.end_ms > probe.duration_ms + 1.0
+    if !opts.start_ms.is_finite()
+        || !opts.end_ms.is_finite()
+        || opts.start_ms < 0.0
+        || opts.end_ms <= opts.start_ms
+        || opts.end_ms > probe.duration_ms + 1.0
     {
         return Err(MediaWasmError::invalid_trim_range(opts.start_ms, opts.end_ms));
     }

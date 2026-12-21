@@ -77,6 +77,7 @@ export type MediaRuntimeConfig = {
 };
 
 export type MediaCallOptions = {
+  readonly worker?: boolean | undefined;
   readonly signal?: AbortSignal | undefined;
   readonly limits?: MediaSafetyLimits | undefined;
   readonly onProgress?: ((event: MediaProgressEvent) => void) | undefined;

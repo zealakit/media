@@ -65,7 +65,7 @@ function sanitizeNullProto(val: unknown, depth = 0): unknown {
     return val.map((item) => sanitizeNullProto(item, depth + 1));
   }
   const clean = Object.create(null) as Record<string, unknown>;
-  for (const key of Object.keys(val)) {
+  for (const key of Object.getOwnPropertyNames(val)) {
     if (FORBIDDEN_KEYS.has(key)) {
       throw new MediaError(
         "MD1006_INVALID_TOOL_ARGS",

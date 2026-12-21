@@ -4,7 +4,7 @@
 
 Zero-dependency Rust + WebAssembly image processing core for browsers, Node.js, Workers, and AI agents.
 
-Status: **`1.0.0-beta.5` — beta pre-release; APIs may change until `1.0.0`.** Formats: JPEG, PNG, WebP (read/write), AVIF (encode via lazy sidecar), SVG (safe static 1.1 rasterization via lazy sidecar), plus custom codecs via `registerImageCodecAdapter`. Node runtime: `>=20` (`"dependencies": {}`). License: MIT (`nqhed - Huy Ed. Nguyen`).
+Status: **`1.0.0` — stable release.** Formats: JPEG, PNG, WebP (read/write), AVIF (encode via lazy sidecar), SVG (safe static 1.1 rasterization via lazy sidecar), plus custom codecs via `registerImageCodecAdapter`. Node runtime: `>=20` (`"dependencies": {}`). License: MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > `@zealakit/media-image` ships with `"dependencies": {}` and `"peerDependencies": {}`. Raw SVG is intentionally rejected by `probeImage` and `transformImage` (`MD2002_VECTOR_SVG_NOT_ALLOWED`); call `rasterizeVector()` to validate and rasterize static SVG 1.1 safely.
@@ -45,7 +45,7 @@ const out = await runImagePipeline(input, {
     { op: "resize", options: { width: 1200, fit: "inside" } },
     {
       op: "metadata",
-      policy: { stripSensitive: true, retainFields: ["copyright", "orientation"] },
+      policy: { stripAll: true },
     },
     { op: "encode", format: "webp", quality: 82 },
   ],
@@ -115,7 +115,7 @@ const raster = await rasterizeVector(svg, { format: "png", width: 256 });
 | Function | Description |
 | --- | --- |
 | `runImagePipeline(input, { steps, ... })` | Execute ordered image operations (`orient`, `crop`, `resize`, `adjust`, `redact`, `watermark`, `metadata`, `encode`, `optimizeForAi`) |
-| `runImageBatch(inputs, fn, options?)` | Process many files with bounded `concurrency`, `failFast`, `backpressureStrategy`, and progress callbacks |
+| `runImageBatch(inputs, options?)` | Process many files with bounded `concurrency`, `failFast`, `backpressureStrategy`, and progress callbacks |
 | `initImageWasm(source?)` / `initImageSvgWasm(source?)` | Preload main or SVG Wasm from a custom URL, `BufferSource`, or `WebAssembly.Module` |
 | `configureImageRuntime(config)` | Configure `worker` (`true` \| `false` \| `"auto"`), `maxWorkers`, `maxConcurrency`, `maxQueuedJobs`, `maxMemoryBytes`, `defaultTimeoutMs` |
 | `disposeImageWorkers()` | Terminate active worker threads/Web Workers cleanly |

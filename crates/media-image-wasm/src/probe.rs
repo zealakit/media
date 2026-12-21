@@ -27,6 +27,8 @@ pub struct ProbeMeta {
     pub has_exif: bool,
     pub has_gps: bool,
     pub has_icc: bool,
+    #[serde(skip)]
+    pub has_extra_metadata: bool,
     pub byte_length: usize,
 }
 
@@ -45,7 +47,7 @@ fn read_le_u24_plus1(b: &[u8], off: usize) -> Option<u32> {
     Some((u32::from(s[0]) | (u32::from(s[1]) << 8) | (u32::from(s[2]) << 16)) + 1)
 }
 
-fn probe_png(bytes: &[u8]) -> Result<(u32, u32, bool, bool), MediaWasmError> {
+fn probe_png(bytes: &[u8]) -> Result<(u32, u32, bool, bool, bool, bool), MediaWasmError> {
     if bytes.len() < 26 || &bytes[12..16] != b"IHDR" {
         return Err(MediaWasmError::corrupt_image("missing PNG IHDR chunk"));
     }
@@ -53,15 +55,42 @@ fn probe_png(bytes: &[u8]) -> Result<(u32, u32, bool, bool), MediaWasmError> {
     let h = read_be_u32(bytes, 20).ok_or_else(|| MediaWasmError::corrupt_image("bad PNG height"))?;
     let color_type = bytes[25];
     let has_alpha = color_type == 4 || color_type == 6;
-    let has_icc = bytes.windows(4).any(|w| w == b"iCCP");
-    Ok((w, h, has_alpha, has_icc))
+    let mut has_icc = false;
+    let mut has_exif = false;
+    let mut has_extra_meta = false;
+    let mut pos = 8usize;
+    while pos + 12 <= bytes.len() {
+        let Some(chunk_len) = read_be_u32(bytes, pos) else {
+            break;
+        };
+        let chunk_type = &bytes[pos + 4..pos + 8];
+        match chunk_type {
+            b"iCCP" => has_icc = true,
+            b"eXIf" => has_exif = true,
+            b"tEXt" | b"iTXt" | b"zTXt" => has_extra_meta = true,
+            b"IEND" => break,
+            _ => {}
+        }
+        let Some(next_pos) = pos
+            .checked_add(12)
+            .and_then(|p| p.checked_add(chunk_len as usize))
+        else {
+            break;
+        };
+        if next_pos > bytes.len() {
+            break;
+        }
+        pos = next_pos;
+    }
+    Ok((w, h, has_alpha, has_icc, has_exif, has_extra_meta))
 }
 
-fn probe_jpeg(bytes: &[u8]) -> Result<(u32, u32, ExifSummary, bool), MediaWasmError> {
+fn probe_jpeg(bytes: &[u8]) -> Result<(u32, u32, ExifSummary, bool, bool), MediaWasmError> {
     let mut pos = 2usize;
     let mut dims: Option<(u32, u32)> = None;
     let mut exif = ExifSummary::default();
     let mut has_icc = false;
+    let mut has_extra_meta = false;
 
     while pos + 4 <= bytes.len() {
         if bytes[pos] != 0xFF {
@@ -103,18 +132,27 @@ fn probe_jpeg(bytes: &[u8]) -> Result<(u32, u32, ExifSummary, bool), MediaWasmEr
                 dims = Some(next_dims);
             }
         } else if marker == 0xE1 && payload.starts_with(b"Exif\0\0") {
-            exif = parse_exif_summary(&payload[6..]);
+            let parsed = parse_exif_summary(&payload[6..]);
+            exif.has_exif |= parsed.has_exif;
+            exif.has_gps |= parsed.has_gps;
+            if exif.orientation == 1 && parsed.orientation != 1 {
+                exif.orientation = parsed.orientation;
+            }
+        } else if marker == 0xE1 && payload.starts_with(b"http://ns.adobe.com/xap/1.0/\0") {
+            has_extra_meta = true;
         } else if marker == 0xE2 && payload.starts_with(b"ICC_PROFILE\0") {
             has_icc = true;
+        } else if (marker == 0xED && payload.starts_with(b"Photoshop 3.0\0")) || marker == 0xFE {
+            has_extra_meta = true;
         }
         pos = payload_end;
     }
 
     let (w, h) = dims.ok_or_else(|| MediaWasmError::corrupt_image("missing JPEG SOF dimensions"))?;
-    Ok((w, h, exif, has_icc))
+    Ok((w, h, exif, has_icc, has_extra_meta))
 }
 
-fn probe_webp(bytes: &[u8]) -> Result<(u32, u32, bool, bool), MediaWasmError> {
+fn probe_webp(bytes: &[u8]) -> Result<(u32, u32, bool, bool, bool, bool), MediaWasmError> {
     if bytes.len() < 30 {
         return Err(MediaWasmError::corrupt_image("truncated WebP header"));
     }
@@ -123,7 +161,11 @@ fn probe_webp(bytes: &[u8]) -> Result<(u32, u32, bool, bool), MediaWasmError> {
         let flags = bytes[20];
         let w = read_le_u24_plus1(bytes, 24).ok_or_else(|| MediaWasmError::corrupt_image("bad VP8X width"))?;
         let h = read_le_u24_plus1(bytes, 27).ok_or_else(|| MediaWasmError::corrupt_image("bad VP8X height"))?;
-        return Ok((w, h, (flags & 0x10) != 0, (flags & 0x20) != 0));
+        let has_alpha = (flags & 0x10) != 0;
+        let has_icc = (flags & 0x20) != 0;
+        let has_exif = (flags & 0x08) != 0;
+        let has_xmp = (flags & 0x04) != 0;
+        return Ok((w, h, has_alpha, has_icc, has_exif, has_xmp));
     }
     if chunk == b"VP8L" {
         let b0 = u32::from(bytes[21]);
@@ -134,12 +176,12 @@ fn probe_webp(bytes: &[u8]) -> Result<(u32, u32, bool, bool), MediaWasmError> {
         let w = (bits & 0x3FFF) + 1;
         let h = ((bits >> 14) & 0x3FFF) + 1;
         let has_alpha = ((bits >> 28) & 1) != 0;
-        return Ok((w, h, has_alpha, false));
+        return Ok((w, h, has_alpha, false, false, false));
     }
     if chunk == b"VP8 " {
         let w = u32::from(u16::from_le_bytes([bytes[26], bytes[27]]) & 0x3FFF);
         let h = u32::from(u16::from_le_bytes([bytes[28], bytes[29]]) & 0x3FFF);
-        return Ok((w, h, false, false));
+        return Ok((w, h, false, false, false, false));
     }
     Err(MediaWasmError::corrupt_image("unrecognized WebP chunk"))
 }
@@ -251,22 +293,30 @@ pub fn probe_header(bytes: &[u8], limits: &LimitsOpts) -> Result<ProbeMeta, Medi
         return Err(MediaWasmError::input_too_large(bytes.len() as u64, max_bytes as u64));
     }
     let container = sniff_format(bytes)?;
-    let (format, mime_type, width, height, exif, has_alpha, has_icc) = match container {
+    let (format, mime_type, width, height, exif, has_alpha, has_icc, has_extra_metadata) = match container {
         MediaContainer::Png => {
-            let (w, h, alpha, icc) = probe_png(bytes)?;
-            ("png", "image/png", w, h, ExifSummary::default(), alpha, icc)
+            let (w, h, alpha, icc, has_exif, extra) = probe_png(bytes)?;
+            let ex = ExifSummary {
+                has_exif,
+                ..ExifSummary::default()
+            };
+            ("png", "image/png", w, h, ex, alpha, icc, extra)
         }
         MediaContainer::Jpeg => {
-            let (w, h, ex, icc) = probe_jpeg(bytes)?;
-            ("jpeg", "image/jpeg", w, h, ex, false, icc)
+            let (w, h, ex, icc, extra) = probe_jpeg(bytes)?;
+            ("jpeg", "image/jpeg", w, h, ex, false, icc, extra)
         }
         MediaContainer::WebP => {
-            let (w, h, alpha, icc) = probe_webp(bytes)?;
-            ("webp", "image/webp", w, h, ExifSummary::default(), alpha, icc)
+            let (w, h, alpha, icc, has_exif, has_xmp) = probe_webp(bytes)?;
+            let ex = ExifSummary {
+                has_exif,
+                ..ExifSummary::default()
+            };
+            ("webp", "image/webp", w, h, ex, alpha, icc, has_xmp)
         }
         MediaContainer::Avif => {
             let (w, h) = probe_avif(bytes)?;
-            ("avif", "image/avif", w, h, ExifSummary::default(), true, false)
+            ("avif", "image/avif", w, h, ExifSummary::default(), true, false, false)
         }
         _ => return Err(MediaWasmError::unsupported_format("container is not an image")),
     };
@@ -292,6 +342,7 @@ pub fn probe_header(bytes: &[u8], limits: &LimitsOpts) -> Result<ProbeMeta, Medi
         has_exif: exif.has_exif,
         has_gps: exif.has_gps,
         has_icc,
+        has_extra_metadata,
         byte_length: bytes.len(),
     })
 }

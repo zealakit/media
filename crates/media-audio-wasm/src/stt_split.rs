@@ -47,9 +47,29 @@ pub fn split_for_stt(
     let format = opts.format.as_deref().unwrap_or("wav").to_string();
     let sr = opts.sample_rate.unwrap_or(16_000);
     let ch = opts.channels.unwrap_or(1);
-    let max_dur_ms = opts.max_chunk_duration_ms.unwrap_or(600_000.0).max(100.0);
+    let raw_max_dur_ms = opts.max_chunk_duration_ms.unwrap_or(600_000.0);
+    if !raw_max_dur_ms.is_finite() || raw_max_dur_ms <= 0.0 {
+        return Err(MediaWasmError::new(
+            "MD1006_INVALID_TOOL_ARGS",
+            zealakit_media_common::error::MediaDomain::Audio,
+            true,
+            "maxChunkDurationMs must be a positive finite number.",
+            serde_json::json!({ "maxChunkDurationMs": raw_max_dur_ms }),
+        ));
+    }
+    let max_dur_ms = raw_max_dur_ms.clamp(100.0, 86_400_000.0);
     let max_bytes = opts.max_chunk_bytes.unwrap_or(24_000_000);
-    let lookback_ms = opts.lookback_window_ms.unwrap_or(30_000.0).min(max_dur_ms * 0.8);
+    let raw_lookback_ms = opts.lookback_window_ms.unwrap_or(30_000.0);
+    if !raw_lookback_ms.is_finite() || raw_lookback_ms < 0.0 {
+        return Err(MediaWasmError::new(
+            "MD1006_INVALID_TOOL_ARGS",
+            zealakit_media_common::error::MediaDomain::Audio,
+            true,
+            "lookbackWindowMs must be a non-negative finite number.",
+            serde_json::json!({ "lookbackWindowMs": raw_lookback_ms }),
+        ));
+    }
+    let lookback_ms = raw_lookback_ms.min(max_dur_ms * 0.8);
 
     let converted = convert_channels(&pcm.samples_interleaved, pcm.channels, ch)?;
     let resampled = resample_interleaved(&converted, ch, pcm.sample_rate, sr)?;
@@ -66,9 +86,8 @@ pub fn split_for_stt(
 
     while cursor_frame < total_frames {
         let start_ms = (cursor_frame as f64 / f64::from(sr)) * 1000.0;
-        let max_end_frame = (cursor_frame
-            + ((max_dur_ms / 1000.0) * f64::from(sr)).round() as usize)
-            .min(total_frames);
+        let max_frames_step = (((max_dur_ms / 1000.0) * f64::from(sr)).round() as usize).max(1);
+        let max_end_frame = cursor_frame.saturating_add(max_frames_step).min(total_frames);
 
         let split_frame = if max_end_frame >= total_frames {
             total_frames

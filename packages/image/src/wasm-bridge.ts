@@ -344,13 +344,23 @@ function readResult(exports: {
 }
 
 function throwFromWasmMeta(metaText: string): never {
-  const parsed = JSON.parse(metaText) as {
+  let parsed: {
     readonly code?: MediaError["code"] | undefined;
     readonly domain?: MediaError["domain"] | undefined;
     readonly recoverable?: boolean | undefined;
     readonly message?: string | undefined;
     readonly details?: MediaError["details"] | undefined;
-  };
+  } = {};
+  try {
+    parsed = JSON.parse(metaText) as typeof parsed;
+  } catch {
+    throw new MediaError(
+      "MD1004_WASM_TRAP",
+      "image",
+      "Wasm image operation failed with malformed error metadata.",
+      false,
+    );
+  }
   throw new MediaError(
     parsed.code ?? "MD1004_WASM_TRAP",
     parsed.domain ?? "image",
@@ -360,14 +370,27 @@ function throwFromWasmMeta(metaText: string): never {
   );
 }
 
+const DEFAULT_MAX_IMAGE_INPUT_BYTES = 100 * 1024 * 1024;
+
 export async function normalizeMediaInput(
   input: MediaInput,
+  limits?: MediaSafetyLimits,
 ): Promise<Uint8Array> {
+  const maxBytes = limits?.maxInputBytes ?? DEFAULT_MAX_IMAGE_INPUT_BYTES;
   if (input instanceof Uint8Array) {
     return input.subarray(0, input.byteLength);
   }
   if (input instanceof ArrayBuffer) {
     return new Uint8Array(input);
+  }
+  if (typeof input.size === "number" && input.size > maxBytes) {
+    throw new MediaError(
+      "MD1003_INPUT_TOO_LARGE",
+      "image",
+      `Image input size ${input.size} exceeds maxInputBytes (${maxBytes}).`,
+      false,
+      { byteLength: input.size, maxBytes },
+    );
   }
   return new Uint8Array(await input.arrayBuffer());
 }

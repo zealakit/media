@@ -278,12 +278,15 @@ pub fn parse_moov_only(
     })
 }
 
+const MAX_TRACKS: usize = 64;
+
 fn parse_moov(
     data: &[u8],
     mvhd_ts: &mut u32,
     mvhd_dur: &mut u64,
     tracks: &mut Vec<ParsedTrack>,
 ) -> Result<(), MediaWasmError> {
+    let mut total_samples = 0usize;
     let mut pos = 0usize;
     while pos < data.len() {
         let hdr = read_box_header(data, pos, data.len())?;
@@ -303,7 +306,12 @@ fn parse_moov(
                 }
             }
             b"trak" => {
-                if let Some(trk) = parse_trak(payload)? {
+                if tracks.len() >= MAX_TRACKS {
+                    return Err(MediaWasmError::invalid_container(
+                        "MP4 track count exceeds limit",
+                    ));
+                }
+                if let Some(trk) = parse_trak(payload, &mut total_samples)? {
                     tracks.push(trk);
                 }
             }
@@ -314,7 +322,10 @@ fn parse_moov(
     Ok(())
 }
 
-fn parse_trak(data: &[u8]) -> Result<Option<ParsedTrack>, MediaWasmError> {
+fn parse_trak(
+    data: &[u8],
+    total_samples: &mut usize,
+) -> Result<Option<ParsedTrack>, MediaWasmError> {
     let mut track_id = 1u32;
     let mut width = 0u32;
     let mut height = 0u32;
@@ -367,6 +378,7 @@ fn parse_trak(data: &[u8]) -> Result<Option<ParsedTrack>, MediaWasmError> {
                     &mut stsc,
                     &mut stsz,
                     &mut chunk_offsets,
+                    total_samples,
                 )?;
             }
             _ => {}
@@ -411,6 +423,7 @@ fn parse_mdia(
     stsc: &mut Vec<(u32, u32)>,
     stsz: &mut Vec<u32>,
     chunk_offsets: &mut Vec<u64>,
+    total_samples: &mut usize,
 ) -> Result<(), MediaWasmError> {
     let mut pos = 0usize;
     while pos < data.len() {
@@ -453,6 +466,7 @@ fn parse_mdia(
                             stsc,
                             stsz,
                             chunk_offsets,
+                            total_samples,
                         )?;
                     }
                     mpos += mhdr.total_size;
@@ -479,6 +493,7 @@ fn parse_stbl(
     stsc: &mut Vec<(u32, u32)>,
     stsz: &mut Vec<u32>,
     chunk_offsets: &mut Vec<u64>,
+    total_samples: &mut usize,
 ) -> Result<(), MediaWasmError> {
     let mut pos = 0usize;
     while pos < data.len() {
@@ -566,19 +581,23 @@ fn parse_stbl(
                 if payload.len() >= 12 {
                     let uniform = read_u32_be(payload, 4)?;
                     let count = read_u32_be(payload, 8)? as usize;
-                    if count > zealakit_media_common::VIDEO_MAX_SAMPLES {
+                    let remaining = zealakit_media_common::VIDEO_MAX_SAMPLES
+                        .saturating_sub(*total_samples);
+                    if count > remaining {
                         return Err(MediaWasmError::invalid_container(
-                            "stsz sample count exceeds limit",
+                            "stsz sample count exceeds cumulative limit",
                         ));
                     }
                     if uniform != 0 {
                         stsz.resize(count, uniform);
+                        *total_samples = total_samples.saturating_add(count);
                     } else {
                         let bounded = count.min((payload.len() - 12) / 4);
                         for i in 0..bounded {
                             let off = 12 + i * 4;
                             stsz.push(read_u32_be(payload, off)?);
                         }
+                        *total_samples = total_samples.saturating_add(bounded);
                     }
                 }
             }

@@ -4,7 +4,7 @@
 
 Zero-dependency Rust + WebAssembly video inspection, keyframe/accurate trimming, multi-segment splicing, frame extraction, contact sheets, subtitles, and GIF/Animated WebP export.
 
-Status: **`1.0.0-beta.5` — beta pre-release; APIs may change until `1.0.0`.** Containers: MP4, MOV, WebM, MKV (probe); MP4/MOV lossless container edits; GIF89a & Animated WebP export. Node runtime: `>=20` (`"dependencies": {}`). License: MIT (`nqhed - Huy Ed. Nguyen`).
+Status: **`1.0.0` — stable release.** Containers: MP4, MOV, WebM, MKV (probe); MP4/MOV lossless container edits; GIF89a & Animated WebP export. Node runtime: `>=20` (`"dependencies": {}`). License: MIT (`nqhed - Huy Ed. Nguyen`).
 
 > **Note**
 > In browsers, `@zealakit/media-video` uses WebCodecs automatically when available (`getVideoCapabilities()`) for `accurate` trim and `uniform`/`interval`/`scene-delta` frames. In Node or headless environments without WebCodecs, use `mode: "keyframe"` / `strategy: "keyframes"`, pass `fallbackToKeyframe: true`, or plug in a custom decoder via `registerVideoCodecAdapter()`.
@@ -60,10 +60,10 @@ const spliced = await spliceVideo(mp4, {
 
 // 4. Parse, validate overlaps, remap to kept segments, and export VTT
 const rawSrt = "1\n00:00:01,000 --> 00:00:03,500\nIntro scene\n";
-const cues = parseSubtitles(rawSrt);
+const cues = await parseSubtitles(rawSrt);
 const checked = validateSubtitles(cues, { durationMs: info.durationMs, autoResolveOverlaps: true });
-const shifted = remapSubtitles(checked.normalizedCues, [{ startMs: 10_000, endMs: 18_000 }]);
-const vtt = formatSubtitles(shifted, "vtt");
+const shifted = await remapSubtitles(checked.resolvedCues, [{ startMs: 10_000, endMs: 18_000 }]);
+const vtt = await formatSubtitles(shifted, "vtt");
 
 // 5. Extract representative keyframes (or uniform/scene-delta frames via WebCodecs or adapter)
 const frames = await extractVideoFrames(mp4, {
@@ -116,7 +116,7 @@ await writeFile("contact-sheet.webp", sheet.data);
 | `validateSubtitles(cues, options?)` | Detect overlaps, reversed timestamps, and out-of-bounds cues (optional auto-fix) |
 | `remapSubtitles(cues, keptSegments)` | Re-time subtitles after trimming or splicing video segments |
 | `formatSubtitles(cues, format)` | Serialize cues back into `"srt"` or `"vtt"` text |
-| `burnSubtitlesOnFrame(rgba, width, height, cues, timestampMs, options?)` | Render active subtitle text onto a raw RGBA frame buffer |
+| `burnSubtitlesOnFrame(rgba, width, height, text, options?)` | Render active subtitle text onto a raw RGBA frame buffer |
 | `runVideoPipeline(input, steps, options?)` | Chain `trim`, `splice`, `assignAudio`, and `muxSubtitles` steps with progress & `AbortSignal` |
 | `runVideoBatch(inputs, fn, options?)` | Concurrent batch execution with backpressure and failure isolation |
 | `initVideoWasm(source?)` / `configureVideoRuntime(config)` / `disposeVideoWorkers()` | Custom Wasm initialization and worker pool controls |

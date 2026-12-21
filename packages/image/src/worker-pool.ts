@@ -456,6 +456,12 @@ function dispatchToWorker(pw: PooledWorker, job: PendingJob): void {
           pumpQueue();
         }
       }, 250);
+      if (
+        typeof (job.watchdogTimer as { unref?: () => void }).unref ===
+        "function"
+      ) {
+        (job.watchdogTimer as { unref: () => void }).unref();
+      }
     };
     job.signal.addEventListener("abort", job.abortHandler, { once: true });
   }
